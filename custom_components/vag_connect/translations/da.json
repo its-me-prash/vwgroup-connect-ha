@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blokerer login for {brand}",
       "description": "Din e-mail og din adgangskode er i orden — selve logindet virkede, og autorisationskoden kom tilbage. Volkswagen afviser nu det sidste trin, at bytte den kode til et token, fordi der kræves en Google-signeret enhedsattestering (Play Integrity), som kun den officielle app på en ægte telefon kan lave. At indtaste adgangskoden igen hjælper ikke, og det gør et nyt forsøg heller ikke. Den skrivebeskyttede EU Data Act-portal, som normalt tager over i dette tilfælde, leverede heller ikke noget — og denne besked kan ikke sige hvorfor. Åbn portalen i en browser: hvis den indlæses, så tjek, at datadeling er slået til for din bil. Hvis den ikke indlæses, er portalen selv nede, og der skal ikke ændres noget hos dig. (Følges: #1712.) Audi: vælg Reparer og vælg browser-login med myAudi — det kommer forbi denne mur."
+    },
+    "portal_fallback": {
+      "title": "EU Data Act-portalen har overtaget for {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Tillad en løbende dataanmodning?",
+            "description": "Din {brand}-post blev oprettet med sit eget login. Det login holdt op med at virke, så EU Data Act-portalen overtog som sidste udvej. Portalen er skrivebeskyttet: den giver dig køretøjsdata, men ingen kommandoer (lås, klima, opladning). Data kommer i bundter og kan være flere timer gamle.\n\nPortalen sender kun data, så længe der findes en løbende dataanmodning (en »Custom Data Request«) på din konto dér. Portalen var ikke dit valg til denne post, så Home Assistant har ikke oprettet nogen og gør det kun, hvis du tillader det.\n\nHome Assistant opretter en løbende dataanmodning på din konto i EU Data Act-portalen, så portalen kan sende data for denne bil. Uden den leverer portalen ingenting. Du kan til enhver tid slette anmodningen i portalen. Bekræft for at tillade det, eller luk dette vindue for at lade alt være, som det er."
+          }
+        },
+        "abort": {
+          "entry_gone": "Den integrationspost findes ikke længere."
+        }
+      }
     }
   },
   "services": {

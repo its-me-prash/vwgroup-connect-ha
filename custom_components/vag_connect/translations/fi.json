@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen estää kirjautumisen: {brand}",
       "description": "Sähköpostiosoitteesi ja salasanasi ovat kunnossa — kirjautuminen onnistui ja valtuutuskoodi palautui. Volkswagen hylkää nyt viimeisen vaiheen, kyseisen koodin vaihtamisen tunnisteeseen, koska se vaatii Googlen allekirjoittaman laitetodistuksen (Play Integrity), jonka voi tuottaa vain virallinen sovellus aidossa puhelimessa. Salasanan syöttäminen uudelleen ei auta, eikä uusi yritys myöskään. Vain luku -tilassa oleva EU Data Act -portaali, joka tässä tilanteessa yleensä ottaa tehtävän hoitaakseen, ei toimittanut mitään — eikä tämä ilmoitus osaa kertoa syytä. Avaa portaali selaimessa: jos se latautuu, tarkista, että tietojen jakaminen on käytössä autollesi. Jos se ei lataudu, portaali itse on alhaalla eikä omalla puolellasi tarvitse muuttaa mitään. (Seurataan: #1712.) Audi: valitse Korjaa ja sitten selainkirjautuminen myAudilla — se ohittaa tämän esteen."
+    },
+    "portal_fallback": {
+      "title": "EU Data Act -portaali otti {brand}-merkinnän hoitoonsa",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sallitaanko jatkuva tietopyyntö?",
+            "description": "{brand}-merkintäsi otettiin käyttöön omalla kirjautumisellaan. Kirjautuminen lakkasi toimimasta, joten EU Data Act -portaali otti tehtävän hoitaakseen viimeisenä keinona. Portaali on vain luku -tilassa: se antaa ajoneuvon tietoja mutta ei komentoja (lukitus, ilmastointi, lataus). Tiedot saapuvat erissä ja voivat olla tuntien vanhoja.\n\nPortaali lähettää tietoja vain niin kauan kuin tililläsi siellä on jatkuva tietopyyntö (”Custom Data Request”). Et valinnut portaalia tälle merkinnälle, joten Home Assistant ei ole luonut pyyntöä eikä luo sitä ilman lupaasi.\n\nHome Assistant luo EU Data Act -portaalin tilillesi jatkuvan tietopyynnön, jotta portaali voi lähettää tämän auton tiedot. Ilman sitä portaali ei toimita mitään. Voit poistaa pyynnön portaalissa milloin tahansa. Vahvista salliaksesi sen tai sulje tämä ikkuna jättääksesi kaiken ennalleen."
+          }
+        },
+        "abort": {
+          "entry_gone": "Kyseistä integraatiomerkintää ei enää ole."
+        }
+      }
     }
   },
   "services": {

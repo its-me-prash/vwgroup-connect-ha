@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Geändert / Changed
+
+- **An entry with its own sign-in now tells you when the EU Data Act portal takes over, and asks before it files a data request (#1879).** If an entry was created with a browser or sign-in-code login and that login stops working, the integration can fall back to the EU Data Act portal to keep reading the car. Until now that happened silently, and the portal login then created a standing data request on your portal account without asking. Now, the first time this happens for such an entry, a repair notice appears once. It says the portal took over, that it is read-only (no commands, data arrives in batches and can be hours old), and what the standing data request is. The integration does not create that request until you confirm it in the repair; if you just close the notice, nothing is filed. The notice does not come back on later polls or restarts. Entries created as EU Data Act portal entries (the email and password "Portal" setup) are unchanged and still create their request automatically, and saving the options dialog cannot switch that off or on by accident. Covered by `tests/test_1879_portal_fallback_notice.py`; not tried with a real account.
+
 ## [5.8.0] - 2026-11-28 — "One channel / Ein Kanal"
 
 ### Hinzugefügt / Added

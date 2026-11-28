@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen bloque la connexion pour {brand}",
       "description": "Votre e-mail et votre mot de passe sont corrects — la connexion a bien fonctionné et le code d'autorisation est revenu. Volkswagen refuse désormais la dernière étape, l'échange de ce code contre un jeton, car elle exige une attestation d'appareil signée par Google (Play Integrity) que seule l'application officielle sur un téléphone authentique peut produire. Ressaisir votre mot de passe n'y changera rien, réessayer non plus. Le portail EU Data Act en lecture seule, qui prend normalement le relais dans ce cas, n'a rien livré non plus, et cet avis ne peut pas en dire la raison. Ouvrez le portail dans un navigateur : s'il se charge, vérifiez que le partage des données est activé pour votre voiture. S'il ne se charge pas, c'est le portail lui-même qui est hors service et rien n'est à changer de votre côté. (Suivi : #1712.) Audi : choisissez Réparer puis la connexion dans le navigateur avec myAudi — elle contourne ce blocage."
+    },
+    "portal_fallback": {
+      "title": "Le portail EU Data Act a pris le relais pour {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Autoriser une demande de données permanente ?",
+            "description": "Votre entrée {brand} a été configurée avec sa propre connexion. Cette connexion ne fonctionne plus, le portail EU Data Act a donc pris le relais en dernier recours. Le portail est en lecture seule : il fournit les données du véhicule, mais aucune commande (verrouillage, climatisation, charge). Les données arrivent par lots et peuvent dater de plusieurs heures.\n\nLe portail n'envoie des données que tant qu'une demande de données permanente (« Custom Data Request ») existe sur votre compte. Vous n'avez pas choisi le portail pour cette entrée : Home Assistant n'en a donc pas créé et n'en créera une que si vous l'autorisez.\n\nHome Assistant va créer une demande de données continue sur votre compte du portail EU Data Act, afin que le portail envoie les données de ce véhicule. Sans elle, le portail ne fournit rien. Vous pouvez supprimer la demande à tout moment dans le portail. Confirmez pour l'autoriser, ou fermez cette fenêtre pour ne rien changer."
+          }
+        },
+        "abort": {
+          "entry_gone": "Cette entrée d'intégration n'existe plus."
+        }
+      }
     }
   },
   "services": {

@@ -278,6 +278,41 @@ CONF_CLIENT_ID_OVERRIDE       = "client_id_override"
 # The resolved per-VIN Identifier is persisted under CONF_DATA_ACT_IDENTIFIERS.
 CONF_EU_DATA_ACT_AUTO_KICKOFF = "eu_data_act_auto_kickoff"
 
+# #1879 — an entry that was NOT created as an EU Data Act portal entry can still
+# end up on the portal: the strategy chain ends there as a last-resort read
+# fallback. Reads stay allowed, but the standing Custom Data Request is only
+# filed once the owner confirms it. This key records the owner-visible state per
+# entry: "raised" = the repair notice was shown (once), "confirmed" = the owner
+# allowed the standing request. Lives in entry.data, never in the options form,
+# so saving the options dialog cannot flip it (the auto-kickoff toggle renders
+# default-ON there and would otherwise count as consent).
+CONF_PORTAL_FALLBACK_NOTICE   = "portal_fallback_notice"
+PORTAL_FALLBACK_RAISED        = "raised"
+PORTAL_FALLBACK_CONFIRMED     = "confirmed"
+
+# Token strategies the config flow writes to ``dag_initial_tokens`` for the
+# browser / sign-in-code / myAudi (Auth0) / durable-MBB sign-ins. An entry that
+# carries one of these was created on a native sign-in, not on the portal.
+NATIVE_SIGNIN_STRATEGIES = ("device_grant", "auth0", "mbb")
+
+
+def entry_created_as_portal(data: object) -> bool:
+    """True unless the entry was created through a native sign-in (#1879).
+
+    "Native" means the config flow stored a ``dag_initial_tokens`` block whose
+    strategy is one of ``NATIVE_SIGNIN_STRATEGIES``. Everything else - the
+    email + password "Portal" menu item, and every entry from before this
+    check - counts as a portal entry, so it keeps auto-provisioning exactly as
+    before. The block is written at creation (and by a code / browser reauth)
+    and dropped by a credentials reauth, which is the owner choosing the portal.
+    """
+    get = getattr(data, "get", None)
+    if not callable(get):
+        return True
+    block = get("dag_initial_tokens")
+    strategy = block.get("strategy") if isinstance(block, dict) else None
+    return strategy not in NATIVE_SIGNIN_STRATEGIES
+
 # Stage-1 one-time historical-export lifecycle. The portal accepts AT MOST ONE
 # custom request per VIN at a time, so a one-time export would BLOCK the
 # The portal gives the one-time request no terminal state (it can silently

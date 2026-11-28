@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blocks the sign-in for {brand}",
       "description": "Your email and password are fine — the sign-in itself worked and the authorization code came back. Volkswagen now refuses the final step, trading that code for a token, because it wants a Google-signed device-attestation token (Play Integrity) that only the official app on a genuine phone can produce. Re-entering your password will not help, and neither will retrying. The read-only EU Data Act portal, which normally takes over in this case, did not deliver either — and this notice cannot tell you why. Open the portal in a browser: if it loads, check that data sharing is enabled for your car. If it does not load, the portal itself is down and nothing on your side needs changing. (Tracked: #1712.) Audi: choose Repair and pick the browser sign-in with myAudi — it gets past this wall."
+    },
+    "portal_fallback": {
+      "title": "The EU Data Act portal took over for {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Allow a standing data request?",
+            "description": "Your {brand} entry was set up with its own sign-in. That sign-in stopped working, so the EU Data Act portal took over as a last resort. The portal is read-only: it gives you vehicle data, but no commands (lock, climate, charging). Data arrives in batches and can be hours old.\n\nThe portal only sends data while a standing data request (a \"Custom Data Request\") exists on your account there. You did not choose the portal for this entry, so Home Assistant has not created one and will not unless you allow it.\n\nHome Assistant will create a continuous data request on your EU Data Act portal account so the portal can send data for this car. Without it the portal delivers nothing. You can delete the request in the portal at any time. Confirm to allow it, or close this window to leave things as they are."
+          }
+        },
+        "abort": {
+          "entry_gone": "That integration entry no longer exists."
+        }
+      }
     }
   },
   "services": {

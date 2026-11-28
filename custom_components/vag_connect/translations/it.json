@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blocca l'accesso per {brand}",
       "description": "La tua e-mail e la tua password sono corrette: l'accesso ha funzionato e il codice di autorizzazione è tornato. Volkswagen ora rifiuta l'ultimo passaggio, lo scambio di quel codice con un token, perché richiede un'attestazione del dispositivo firmata da Google (Play Integrity) che solo l'app ufficiale su un telefono autentico può produrre. Reinserire la password non aiuta, e nemmeno riprovare. Il portale EU Data Act in sola lettura, che di solito subentra in questo caso, non ha restituito nulla, e questo avviso non può dirti perché. Apri il portale in un browser: se si carica, verifica che la condivisione dei dati sia attiva per la tua auto. Se non si carica, è il portale stesso a essere fuori servizio e dalla tua parte non c'è nulla da cambiare. (Tracciato: #1712.) Audi: scegli Ripara e poi l'accesso nel browser con myAudi — supera questo blocco."
+    },
+    "portal_fallback": {
+      "title": "Il portale EU Data Act è subentrato per {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Consentire una richiesta di dati permanente?",
+            "description": "La tua voce {brand} è stata configurata con un accesso proprio. Quell'accesso ha smesso di funzionare, quindi il portale EU Data Act è subentrato come ultima risorsa. Il portale è di sola lettura: fornisce i dati del veicolo, ma nessun comando (blocco, climatizzatore, ricarica). I dati arrivano a blocchi e possono avere anche ore di ritardo.\n\nIl portale invia dati solo finché sul tuo account esiste una richiesta di dati permanente («Custom Data Request»). Non hai scelto il portale per questa voce, quindi Home Assistant non ne ha creata nessuna e lo farà solo se lo consenti.\n\nHome Assistant creerà una richiesta di dati continua sul tuo account del portale EU Data Act, così che il portale possa inviare i dati di questo veicolo. Senza di essa il portale non consegna nulla. Puoi eliminare la richiesta nel portale in qualsiasi momento. Conferma per consentirlo, oppure chiudi questa finestra per lasciare tutto com'è."
+          }
+        },
+        "abort": {
+          "entry_gone": "Quella voce di integrazione non esiste più."
+        }
+      }
     }
   },
   "services": {
