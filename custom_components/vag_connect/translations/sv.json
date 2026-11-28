@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blockerar inloggningen för {brand}",
       "description": "Din e-post och ditt lösenord är korrekta — själva inloggningen fungerade och auktoriseringskoden kom tillbaka. Volkswagen vägrar nu det sista steget, att byta den koden mot en token, eftersom de kräver ett Google-signerat enhetsintyg (Play Integrity) som bara den officiella appen på en äkta telefon kan skapa. Att skriva lösenordet igen hjälper inte, och inte heller att försöka igen. Den skrivskyddade EU Data Act-portalen, som normalt tar över i det här fallet, levererade inte heller något — och det här meddelandet kan inte säga varför. Öppna portalen i en webbläsare: om den laddar, kontrollera att datadelning är påslagen för din bil. Om den inte laddar är det portalen själv som ligger nere, och inget behöver ändras hos dig. (Spåras: #1712.) Audi: välj Reparera och sedan webbläsarinloggning med myAudi — den tar sig förbi den här spärren."
+    },
+    "portal_fallback": {
+      "title": "EU Data Act-portalen har tagit över för {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Tillåta en löpande dataförfrågan?",
+            "description": "Din {brand}-post konfigurerades med en egen inloggning. Den inloggningen slutade fungera, så EU Data Act-portalen tog över som sista utväg. Portalen är skrivskyddad: den ger fordonsdata men inga kommandon (låsa, klimat, laddning). Data kommer i omgångar och kan vara flera timmar gammal.\n\nPortalen skickar bara data så länge det finns en pågående dataförfrågan (en ”Custom Data Request”) på ditt konto där. Du valde inte portalen för den här posten, så Home Assistant har inte skapat någon och gör det bara om du tillåter det.\n\nHome Assistant skapar en löpande dataförfrågan på ditt konto i EU Data Act-portalen så att portalen kan skicka data för den här bilen. Utan den levererar portalen ingenting. Du kan ta bort förfrågan i portalen när som helst. Bekräfta för att tillåta det, eller stäng det här fönstret för att låta allt vara som det är."
+          }
+        },
+        "abort": {
+          "entry_gone": "Den integrationsposten finns inte längre."
+        }
+      }
     }
   },
   "services": {

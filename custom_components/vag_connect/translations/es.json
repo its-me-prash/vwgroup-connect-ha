@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen bloquea el inicio de sesión de {brand}",
       "description": "Tu correo y tu contraseña son correctos: el inicio de sesión funcionó y el código de autorización volvió. Volkswagen ahora rechaza el último paso, canjear ese código por un token, porque exige una atestación de dispositivo firmada por Google (Play Integrity) que solo la aplicación oficial en un teléfono auténtico puede producir. Volver a escribir la contraseña no ayuda, y reintentar tampoco. El portal EU Data Act de solo lectura, que normalmente toma el relevo en este caso, tampoco entregó nada, y este aviso no puede decirte por qué. Abre el portal en un navegador: si carga, comprueba que el intercambio de datos está activado para tu coche. Si no carga, el portal está caído y no hace falta cambiar nada por tu parte. (Seguimiento: #1712.) Audi: elige Reparar y selecciona el inicio de sesión en el navegador con myAudi; supera este bloqueo."
+    },
+    "portal_fallback": {
+      "title": "El portal EU Data Act ha tomado el relevo para {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "¿Permitir una solicitud de datos permanente?",
+            "description": "Tu entrada de {brand} se configuró con su propio inicio de sesión. Ese inicio de sesión dejó de funcionar, así que el portal EU Data Act tomó el relevo como último recurso. El portal es de solo lectura: ofrece datos del vehículo, pero ningún comando (bloqueo, climatización, carga). Los datos llegan por lotes y pueden tener varias horas de antigüedad.\n\nEl portal solo envía datos mientras exista en tu cuenta una solicitud de datos permanente («Custom Data Request»). No elegiste el portal para esta entrada, así que Home Assistant no ha creado ninguna y solo lo hará si lo permites.\n\nHome Assistant creará una solicitud de datos continua en tu cuenta del portal EU Data Act para que el portal pueda enviar datos de este vehículo. Sin ella, el portal no entrega nada. Puedes eliminar la solicitud en el portal en cualquier momento. Confirma para permitirlo, o cierra esta ventana para dejarlo todo como está."
+          }
+        },
+        "abort": {
+          "entry_gone": "Esa entrada de integración ya no existe."
+        }
+      }
     }
   },
   "services": {

@@ -1868,6 +1868,71 @@ def _clear_carried_marker(vehicle: dict[str, Any], key: str) -> None:
         vehicle.pop("field_carried_since", None)
 
 
+def _portal_fallback_unconfirmed(coordinator: Any, active_strategy: str) -> bool:
+    """#1879 - True when the portal is only a FALLBACK for this entry and
+    the owner has not yet allowed a standing data request.
+
+    A portal entry (``entry_created_as_portal``) is never held; neither is an
+    entry whose owner added the portal as a read channel themselves
+    (``CONF_SUPPLEMENTARY_EU_PORTAL``) - both chose the portal.
+    """
+    from .const import (  # noqa: PLC0415
+        CONF_PORTAL_FALLBACK_NOTICE,
+        CONF_SUPPLEMENTARY_EU_PORTAL,
+        PORTAL_FALLBACK_CONFIRMED,
+        entry_created_as_portal,
+    )
+
+    data = coordinator.entry.data
+    if active_strategy != "data_act_portal":
+        return False
+    if entry_created_as_portal(data) or data.get(CONF_SUPPLEMENTARY_EU_PORTAL):
+        return False
+    return bool(data.get(CONF_PORTAL_FALLBACK_NOTICE) != PORTAL_FALLBACK_CONFIRMED)
+
+
+def _note_portal_fallback(coordinator: Any) -> None:
+    """#1879 (c) - the first time an entry that was NOT created as a portal
+    entry is served by the portal, raise ONE repair that says so and carries
+    the confirmation for the standing data request. "Once" is persisted in
+    ``entry.data`` (``CONF_PORTAL_FALLBACK_NOTICE``), so later polls and
+    restarts stay quiet; the issue itself is persistent, so it is still there
+    after a restart until the owner acts on it. Fail-soft: a notice must
+    never break a poll."""
+    try:
+        from .const import (  # noqa: PLC0415
+            CONF_PORTAL_FALLBACK_NOTICE,
+            PORTAL_FALLBACK_RAISED,
+        )
+
+        tokens = getattr(getattr(coordinator, "_cariad_client", None), "_tokens", None)
+        strategy = getattr(tokens, "strategy", "") if tokens else ""
+        if not _portal_fallback_unconfirmed(coordinator, strategy):
+            return
+        if coordinator.entry.data.get(CONF_PORTAL_FALLBACK_NOTICE):
+            return  # already raised (or confirmed): once per entry
+        # Persist FIRST: if the write failed we would rather stay silent than
+        # repeat the card on every poll.
+        _self_update_entry(
+            coordinator,
+            data={
+                **coordinator.entry.data,
+                CONF_PORTAL_FALLBACK_NOTICE: PORTAL_FALLBACK_RAISED,
+            },
+        )
+        from .repairs import raise_issue_portal_fallback  # noqa: PLC0415
+
+        raise_issue_portal_fallback(
+            coordinator.hass,
+            coordinator.entry.entry_id,
+            coordinator.entry.data.get(CONF_BRAND, ""),
+        )
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug(
+            "Portal fallback notice skipped (%s)", type(exc).__name__,
+        )
+
+
 class VagConnectCoordinator(DataUpdateCoordinator):
     """Coordinates vehicle data via own CARIAD API client (direct async polling).
 
@@ -3423,6 +3488,10 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         if not force and getattr(self, "primary_refusal_reason", None):
             return
 
+        # #1879 — tell the owner of a native entry that the portal took over
+        # (once), before any gate below can return.
+        _note_portal_fallback(self)
+
         # v2.17.1 — default ON. The integration is useless in portal mode
         # without an active Custom Data Request, and the other community
         # EU-Data-Act readers simply refuse to install without one — so a user
@@ -3466,6 +3535,20 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             _LOGGER.debug(
                 "Data Act kickoff: skipped (strategy %r, no supplementary "
                 "portal)", active_strategy,
+            )
+            return
+
+        # #1879 (b) — an entry NOT created as a portal entry that the strategy
+        # chain dropped onto the portal may READ there, but must not file a
+        # standing Custom Data Request until the owner confirms it in the repair
+        # (state "confirmed" in entry.data). The auto-kickoff option cannot stand
+        # in for that consent: the options dialog renders it default-ON, so a
+        # plain save would set it. The manual button (force) is explicit intent.
+        if not force and _portal_fallback_unconfirmed(self, active_strategy):
+            _LOGGER.debug(
+                "Data Act kickoff: skipped - this entry was not created as a "
+                "portal entry and the owner has not confirmed a standing "
+                "request (see the repair notice)",
             )
             return
 
@@ -6164,6 +6247,9 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                         # toggle + portal-strategy gate inside the helper.
                         if getattr(result, "no_data", False):
                             await self._maybe_runtime_data_act_kickoff()
+                        # #1879 - the portal may take over mid-run (CUPRA/SEAT
+                        # runtime fallback); persisted check, cheap, once.
+                        _note_portal_fallback(self)
                         # v2.15.0a10 (#481-residue) — a no-data poll (e.g. EU
                         # Data Act portal timeout/outage) returns a bare
                         # VehicleData carrying only the VIN. If we already hold

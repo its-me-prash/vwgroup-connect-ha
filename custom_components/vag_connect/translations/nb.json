@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blokkerer innloggingen for {brand}",
       "description": "E-posten og passordet ditt er i orden — selve påloggingen virket, og autorisasjonskoden kom tilbake. Volkswagen nekter nå det siste trinnet, å bytte den koden mot et token, fordi de krever en Google-signert enhetsattestering (Play Integrity) som bare den offisielle appen på en ekte telefon kan lage. Å skrive passordet på nytt hjelper ikke, og det gjør heller ikke et nytt forsøk. Den skrivebeskyttede EU Data Act-portalen, som vanligvis tar over i dette tilfellet, leverte heller ikke noe — og denne meldingen kan ikke si hvorfor. Åpne portalen i en nettleser: hvis den laster, sjekk at datadeling er slått på for bilen din. Hvis den ikke laster, er portalen selv nede, og ingenting trenger å endres hos deg. (Spores: #1712.) Audi: velg Reparer og velg nettleserinnlogging med myAudi — den kommer forbi denne sperren."
+    },
+    "portal_fallback": {
+      "title": "EU Data Act-portalen har tatt over for {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Tillate en løpende dataforespørsel?",
+            "description": "{brand}-oppføringen din ble satt opp med sin egen innlogging. Den innloggingen sluttet å fungere, så EU Data Act-portalen tok over som siste utvei. Portalen er skrivebeskyttet: den gir kjøretøydata, men ingen kommandoer (låse, klima, lading). Dataene kommer i bunter og kan være flere timer gamle.\n\nPortalen sender bare data så lenge det finnes en løpende dataforespørsel («Custom Data Request») på kontoen din der. Portalen var ikke ditt valg for denne oppføringen, så Home Assistant har ikke opprettet noen og gjør det bare hvis du tillater det.\n\nHome Assistant oppretter en løpende dataforespørsel på kontoen din i EU Data Act-portalen, slik at portalen kan sende data for denne bilen. Uten den leverer portalen ingenting. Du kan slette forespørselen i portalen når som helst. Bekreft for å tillate det, eller lukk dette vinduet for å la alt være som det er."
+          }
+        },
+        "abort": {
+          "entry_gone": "Den integrasjonsoppføringen finnes ikke lenger."
+        }
+      }
     }
   },
   "services": {

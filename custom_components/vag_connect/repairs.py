@@ -1144,6 +1144,96 @@ class _SkodaOfficialKeyRepairFlow(RepairsFlow):
         )
 
 
+def raise_issue_portal_fallback(
+    hass: HomeAssistant, entry_id: str, brand: str = ""
+) -> None:
+    """#1879 - an entry that was NOT created as an EU Data Act portal entry has
+    been taken over by the portal (the last step of the strategy chain). Say so
+    once, and carry the one-step confirmation for the standing data request.
+
+    Fixable: the fix flow is the confirmation. Persistent, so it survives a
+    restart until the owner acts; ``is_persistent`` also keeps the "raised once"
+    record in ``entry.data`` honest (the coordinator never raises it twice).
+    """
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{entry_id}_portal_fallback",
+        is_fixable=True,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="portal_fallback",
+        translation_placeholders={"brand": brand or "VW Group"},
+        # A fixable issue has no description of its own (hassfest); its text
+        # lives in the fix-flow step, which needs the brand again.
+        data={"entry_id": entry_id, "reason": "portal_fallback", "brand": brand},
+    )
+
+
+def clear_issue_portal_fallback(hass: HomeAssistant, entry_id: str) -> None:
+    """Remove the portal-fallback notice (confirmed, or the entry is removed)."""
+    ir.async_delete_issue(hass, DOMAIN, f"{entry_id}_portal_fallback")
+
+
+class _PortalFallbackRepairFlow(RepairsFlow):
+    """#1879 - the owner's one-step confirmation that the portal may file its
+    standing Custom Data Request for an entry that was not created for it."""
+
+    def __init__(self, entry_id: str, brand: str = "") -> None:
+        self._entry_id = entry_id
+        self._brand = brand or "VW Group"
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        from .const import (  # noqa: PLC0415
+            CONF_EU_DATA_ACT_AUTO_KICKOFF,
+            CONF_PORTAL_FALLBACK_NOTICE,
+            PORTAL_FALLBACK_CONFIRMED,
+        )
+
+        if user_input is None:
+            return self.async_show_form(
+                step_id="confirm",
+                description_placeholders={"brand": self._brand},
+            )
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            return self.async_abort(reason="entry_gone")
+        update: dict[str, Any] = {
+            "data": {
+                **entry.data,
+                CONF_PORTAL_FALLBACK_NOTICE: PORTAL_FALLBACK_CONFIRMED,
+                CONF_EU_DATA_ACT_AUTO_KICKOFF: True,
+            },
+        }
+        # The update listener folds options over data; an old "off" there would
+        # win over the confirmation the owner just gave.
+        if CONF_EU_DATA_ACT_AUTO_KICKOFF in (entry.options or {}):
+            update["options"] = {
+                **entry.options, CONF_EU_DATA_ACT_AUTO_KICKOFF: True,
+            }
+        self.hass.config_entries.async_update_entry(entry, **update)
+        clear_issue_portal_fallback(self.hass, self._entry_id)
+        # Run the kickoff now instead of waiting for the next 6 h window.
+        coordinator = getattr(entry, "runtime_data", None)
+        ensure = getattr(coordinator, "_ensure_data_act_custom_request_kickoff", None)
+        if callable(ensure):
+            try:
+                await ensure()
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Portal fallback confirm: kickoff skipped (%s)",
+                    type(exc).__name__,
+                )
+        return self.async_create_entry(title="", data={})
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
@@ -1158,4 +1248,9 @@ async def async_create_fix_flow(
     # #1717 — needs the OPTIONS flow, which _AuthRepairFlow cannot start.
     if reason == "supplementary_reauth":
         return _SupplementaryReauthRepairFlow(entry_id)
+    # #1879 - one-step confirmation of the portal's standing data request.
+    if reason == "portal_fallback":
+        return _PortalFallbackRepairFlow(
+            entry_id, str((data or {}).get("brand") or "")
+        )
     return _AuthRepairFlow(entry_id, reason)

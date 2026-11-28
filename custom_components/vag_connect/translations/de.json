@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blockiert die Anmeldung für {brand}",
       "description": "Deine E-Mail-Adresse und dein Passwort sind in Ordnung — die Anmeldung selbst hat funktioniert und der Autorisierungscode kam zurück. Volkswagen verweigert jetzt den letzten Schritt, das Eintauschen dieses Codes gegen ein Token, weil dafür ein von Google signierter Geräte-Nachweis (Play Integrity) verlangt wird, den nur die offizielle App auf einem echten Telefon erzeugen kann. Das Passwort erneut einzugeben hilft nicht, ein weiterer Versuch auch nicht. Das nur lesende EU-Data-Act-Portal, das in diesem Fall normalerweise übernimmt, hat ebenfalls nichts geliefert — warum, kann dieser Hinweis nicht sagen. Öffne das Portal im Browser: lädt es, dann prüfe, ob die Datenfreigabe für dein Auto aktiv ist. Lädt es nicht, ist das Portal selbst ausgefallen und auf deiner Seite muss nichts geändert werden. (Verfolgt: #1712.) Audi: wähle Reparieren und dann die Browser-Anmeldung mit myAudi — sie kommt an dieser Sperre vorbei."
+    },
+    "portal_fallback": {
+      "title": "Das EU-Data-Act-Portal ist für {brand} eingesprungen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Laufende Datenanfrage erlauben?",
+            "description": "Dein {brand}-Eintrag wurde mit einer eigenen Anmeldung eingerichtet. Diese Anmeldung funktioniert nicht mehr, deshalb hat das EU-Data-Act-Portal als letzte Möglichkeit übernommen. Das Portal liefert nur Daten zum Lesen: keine Befehle (Verriegeln, Klima, Laden). Die Daten kommen gebündelt und können mehrere Stunden alt sein.\n\nDas Portal schickt nur Daten, solange in deinem dortigen Konto eine laufende Datenanfrage („Custom Data Request“) besteht. Du hast das Portal für diesen Eintrag nicht gewählt. Deshalb hat Home Assistant keine angelegt und tut das nur mit deiner Erlaubnis.\n\nHome Assistant legt in deinem EU-Data-Act-Portal-Konto eine fortlaufende Datenanfrage an, damit das Portal Daten für dieses Fahrzeug schicken kann. Ohne sie liefert das Portal nichts. Du kannst die Anfrage jederzeit im Portal löschen. Bestätige, um sie zu erlauben, oder schließe das Fenster, um alles beim Alten zu lassen."
+          }
+        },
+        "abort": {
+          "entry_gone": "Dieser Integrationseintrag existiert nicht mehr."
+        }
+      }
     }
   },
   "selector": {

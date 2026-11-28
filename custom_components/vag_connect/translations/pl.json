@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blokuje logowanie dla {brand}",
       "description": "Twój e-mail i hasło są poprawne — samo logowanie się powiodło, a kod autoryzacyjny wrócił. Volkswagen odmawia teraz ostatniego kroku, wymiany tego kodu na token, ponieważ wymaga podpisanego przez Google poświadczenia urządzenia (Play Integrity), które potrafi wytworzyć tylko oficjalna aplikacja na prawdziwym telefonie. Ponowne wpisanie hasła nie pomoże, kolejna próba również nie. Portal EU Data Act tylko do odczytu, który zwykle przejmuje dane w takiej sytuacji, również nic nie dostarczył — a ten komunikat nie potrafi powiedzieć dlaczego. Otwórz portal w przeglądarce: jeśli się wczyta, sprawdź, czy udostępnianie danych jest włączone dla Twojego auta. Jeśli się nie wczyta, to sam portal jest niedostępny i po Twojej stronie nic nie trzeba zmieniać. (Śledzone: #1712.) Audi: wybierz Napraw, a następnie logowanie w przeglądarce przez myAudi — omija tę blokadę."
+    },
+    "portal_fallback": {
+      "title": "Portal EU Data Act przejął odczyt dla {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Zezwolić na stałe żądanie danych?",
+            "description": "Twój wpis {brand} został skonfigurowany z własnym logowaniem. To logowanie przestało działać, więc portal EU Data Act przejął odczyt jako ostatnia możliwość. Portal jest tylko do odczytu: podaje dane pojazdu, ale nie przyjmuje poleceń (blokada, klimatyzacja, ładowanie). Dane przychodzą partiami i mogą mieć kilka godzin.\n\nPortal wysyła dane tylko wtedy, gdy na Twoim koncie istnieje stałe żądanie danych („Custom Data Request”). Portal nie był Twoim wyborem dla tego wpisu, dlatego Home Assistant żadnego nie utworzył i zrobi to tylko za Twoją zgodą.\n\nHome Assistant utworzy na Twoim koncie w portalu EU Data Act ciągłe żądanie danych, aby portal mógł wysyłać dane tego pojazdu. Bez niego portal niczego nie dostarcza. Żądanie możesz w każdej chwili usunąć w portalu. Potwierdź, aby zezwolić, albo zamknij to okno, by nic nie zmieniać."
+          }
+        },
+        "abort": {
+          "entry_gone": "Ten wpis integracji już nie istnieje."
+        }
+      }
     }
   },
   "services": {

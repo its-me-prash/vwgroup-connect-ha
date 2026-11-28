@@ -2793,6 +2793,20 @@
     "eu_signin_attestation": {
       "title": "Volkswagen blokuje přihlášení pro {brand}",
       "description": "Váš e-mail i heslo jsou v pořádku — samotné přihlášení proběhlo a autorizační kód se vrátil. Volkswagen nyní odmítá poslední krok, výměnu tohoto kódu za token, protože vyžaduje Googlem podepsané ověření zařízení (Play Integrity), které dokáže vytvořit jen oficiální aplikace na skutečném telefonu. Opětovné zadání hesla nepomůže a další pokus také ne. Portál EU Data Act určený jen pro čtení, který v takovém případě obvykle převezme data, také nic nedodal — a toto hlášení nedokáže říct proč. Otevřete portál v prohlížeči: pokud se načte, zkontrolujte, že je pro váš vůz zapnuté sdílení dat. Pokud se nenačte, je mimo provoz sám portál a na vaší straně není potřeba nic měnit. (Sledováno: #1712.) Audi: zvolte Opravit a vyberte přihlášení v prohlížeči přes myAudi — to tuto bariéru obejde."
+    },
+    "portal_fallback": {
+      "title": "Portál EU Data Act převzal čtení pro {brand}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Povolit trvalý požadavek na data?",
+            "description": "Váš záznam {brand} byl nastaven s vlastním přihlášením. To přestalo fungovat, a tak portál EU Data Act převzal čtení jako poslední možnost. Portál je jen pro čtení: poskytuje data vozidla, ale žádné příkazy (zamykání, klimatizace, nabíjení). Data chodí po dávkách a mohou být několik hodin stará.\n\nPortál posílá data jen tehdy, když na vašem účtu existuje trvalý požadavek na data („Custom Data Request“). Portál jste si pro tento záznam nevybrali, proto Home Assistant žádný nevytvořil a vytvoří ho jen s vaším svolením.\n\nHome Assistant vytvoří na vašem účtu v portálu EU Data Act průběžný požadavek na data, aby portál mohl posílat data tohoto vozidla. Bez něj portál nedodává nic. Požadavek můžete v portálu kdykoli smazat. Potvrďte pro povolení, nebo toto okno zavřete a nic se nezmění."
+          }
+        },
+        "abort": {
+          "entry_gone": "Tento záznam integrace již neexistuje."
+        }
+      }
     }
   },
   "services": {
