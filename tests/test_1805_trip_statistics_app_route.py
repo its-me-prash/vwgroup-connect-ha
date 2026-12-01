@@ -213,6 +213,15 @@ def test_the_trip_list_replaces_the_single_last_trip_when_it_has_more() -> None:
     assert short["units"] == "final"
 
 
+def test_a_list_that_lags_behind_the_last_trip_keeps_the_last_trip_first() -> None:
+    c, _asked = _client({
+        f"{_APP}/shortterm/last": {"data": _trip_n(9)},
+        _LIST: {"data": [_trip_n(n) for n in range(1, 4)]},
+    })
+    short, _long, _cyclic = _fetch(c)
+    assert [t["id"] for t in short["tripData"]] == ["9", "3", "2", "1"]
+
+
 @pytest.mark.parametrize(
     "answer",
     [

@@ -1040,7 +1040,14 @@ class VWEUClient(CariadBaseClient):
                 await self._get(f"{base}/vehicle/v1/trips/{vin}/shortterm")
             )
             if len(listed.get("tripData", ())) > 1:
-                short = listed
+                # The ``/last`` trip stays in, so a list that lags behind it
+                # can never move the last-trip values back to an older trip.
+                seen = {str(t.get("tripEndTimestamp")) for t in listed["tripData"]}
+                missing = [
+                    t for t in short.get("tripData", ())
+                    if str(t.get("tripEndTimestamp")) not in seen
+                ]
+                short = self._trip_envelope({"data": missing + listed["tripData"]})
         except Exception:  # noqa: BLE001 - optional, a miss is not a failure
             pass
         rest: list[dict[str, Any]] = []
