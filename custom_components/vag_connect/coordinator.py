@@ -1112,7 +1112,16 @@ def _normal_path_first(coord: Any, vin: str, command_id: str) -> bool:
     (``_audi_normal_path_live``), with the Car-Net channel armed, and where
     the normal path positively offers THIS command: the same quirk table and
     BFF capability check the entity gate uses, answering True. Not offered or
-    unknown -> False: Car-Net first, exactly as before."""
+    unknown -> False: Car-Net first, exactly as before. Any error in the
+    decision itself also gives False, so it can never stop a command."""
+    try:
+        return _normal_path_first_checked(coord, vin, command_id)
+    except Exception:  # noqa: BLE001 - the routing hint must not block a command
+        _LOGGER.debug("#2161: normal-path check failed, Car-Net stays first", exc_info=True)
+        return False
+
+
+def _normal_path_first_checked(coord: Any, vin: str, command_id: str) -> bool:
     if not _audi_normal_path_live(coord):
         return False
     client = getattr(coord, "_cariad_client", None)
