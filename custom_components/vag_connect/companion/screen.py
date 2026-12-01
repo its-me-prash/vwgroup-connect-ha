@@ -400,12 +400,22 @@ def screen_bounds(nodes: list[UiNode]) -> tuple[int, int, int, int] | None:
     return best[1] if best else None
 
 
-def tap_point_for(node: UiNode, fraction: tuple[float, float] | None) -> tuple[int, int] | None:
+def tap_point_for(
+    node: UiNode, fraction: tuple[float, float] | None, nodes: list[UiNode] | None = None,
+) -> tuple[int, int] | None:
     """Where to tap on a node: its centre, or a fraction of its own box.
 
     v4.4.0 — the parked-car marker is drawn on the map but is absent from the
     accessibility tree, so the only way to open it is a point inside the map
     node. Expressed as a fraction so it holds across screen sizes.
+
+    #968 — with the screen's ``nodes``, the height comes from the part of the
+    map above the bottom sheet instead. "Vehicle location" centres the car in
+    that part, and the sheet's height is not fixed: on app 4.10.1 it holds a
+    search bar and favourites and covers the map from 65 % of its height down,
+    against 83 % on 4.8.1, so the car sits at a third of the map, not at 43 %.
+    The sheet is the topmost clickable row spanning the map's whole width in
+    its lower three quarters. Without one, the fraction applies as before.
     """
     if fraction is None:
         return node.tap_point
@@ -413,9 +423,15 @@ def tap_point_for(node: UiNode, fraction: tuple[float, float] | None) -> tuple[i
         return None
     left, top, right, bottom = node.bounds
     frac_x, frac_y = fraction
+    sheet = min(
+        (n.bounds[1] for n in nodes or () if n.clickable and n.bounds
+         and n.bounds[0] <= left and n.bounds[2] >= right
+         and top + (bottom - top) // 4 < n.bounds[1] < bottom),
+        default=None,
+    )
     return (
         int(left + (right - left) * frac_x),
-        int(top + (bottom - top) * frac_y),
+        (top + sheet) // 2 if sheet is not None else int(top + (bottom - top) * frac_y),
     )
 
 
