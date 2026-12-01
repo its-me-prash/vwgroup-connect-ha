@@ -54,6 +54,7 @@ from .const import (
     DOMAIN,
     EVENT_PUSH,
     advised_scan_interval_from_budget,
+    audi_signin_sends_commands,
 )
 from homeassistant.helpers import device_registry as dr
 from .cariad._channel_merge import (
@@ -5235,7 +5236,15 @@ class VagConnectCoordinator(DataUpdateCoordinator):
 
         # ── b12: MBB COMMAND channel (commands on a read-only primary) ──────
         arm_cmd = getattr(client, "arm_mbb_command_channel", None)
-        if data.get(CONF_MBB_COMMAND_CHANNEL) and arm_cmd is not None:
+        # #2161 (maintainer decision 2026-12-01) — an Audi entry whose own
+        # sign-in can send commands uses the normal path FIRST; its Car-Net
+        # channel is armed below in fallback-only mode instead of here.
+        _audi_main_first = audi_signin_sends_commands(data)
+        if (
+            data.get(CONF_MBB_COMMAND_CHANNEL)
+            and not _audi_main_first
+            and arm_cmd is not None
+        ):
             from .cariad.models import TokenSet  # noqa: PLC0415
             from .const import (  # noqa: PLC0415
                 CONF_MBB_COMMAND_CLIENT_ID,
@@ -5290,7 +5299,13 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # device-grant (Škoda precedent 2026-08). No operationList warm-up here on
         # purpose — the fallback must NOT change command-entity visibility (that
         # stays on the BFF capability gate); the retry gates itself.
-        if data.get(CONF_MBB_COMMAND_FALLBACK) and arm_cmd is not None:
+        if (
+            (
+                data.get(CONF_MBB_COMMAND_FALLBACK)
+                or (data.get(CONF_MBB_COMMAND_CHANNEL) and _audi_main_first)
+            )
+            and arm_cmd is not None
+        ):
             from .cariad.models import TokenSet  # noqa: PLC0415
             from .const import (  # noqa: PLC0415
                 CONF_MBB_COMMAND_CLIENT_ID,
@@ -11802,8 +11817,17 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # ``getattr(client, "_mbb_fallback")`` alone, which a MagicMock test
         # client would auto-vivify to a truthy value (mirrors the MagicMock-safe
         # gating in ``_mbb_command_channel_client``). Also the cheapest guard.
+        # #2161 — an Audi entry with a working sign-in arms its Car-Net channel
+        # as this same fallback, so the channel flag counts there too.
         try:
-            if not self.entry.data.get(CONF_MBB_COMMAND_FALLBACK):
+            _d = self.entry.data
+            if not (
+                _d.get(CONF_MBB_COMMAND_FALLBACK)
+                or (
+                    _d.get(CONF_MBB_COMMAND_CHANNEL)
+                    and audi_signin_sends_commands(_d)
+                )
+            ):
                 return None
         except Exception:  # noqa: BLE001
             return None
