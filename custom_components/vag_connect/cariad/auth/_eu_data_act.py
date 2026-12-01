@@ -4916,23 +4916,23 @@ def map_dataset_to_vehicle_data(
     # re-file them on every poll.
     def _light_side(
         enum_name: str, plain: str, nested: str,
-    ) -> tuple[str | None, bool]:
-        """Return (usable raw value, a plain boolean was suppressed)."""
+    ) -> str | None:
+        """The usable raw value for one side; a plain true/false gives None."""
         kept = first(enum_name)
         plain_val = first(plain, nested)
         if kept is not None:
-            return kept, False
+            return kept
         if plain_val is not None and str(plain_val).strip().lower() in (
             "true", "false",
         ):
-            return None, True
-        return plain_val, False
+            return None
+        return plain_val
 
-    _pll, _pll_sup = _light_side(
+    _pll = _light_side(
         "parking_lights_info.left_status.value",
         "parking_light_left", "parkinglightstate.parking_light_left",
     )
-    _plr, _plr_sup = _light_side(
+    _plr = _light_side(
         "parking_lights_info.right_status.value",
         "parking_light_right", "parkinglightstate.parking_light_right",
     )
@@ -4962,10 +4962,6 @@ def map_dataset_to_vehicle_data(
     if d.parking_light is None:
         if _pll_b is not None or _plr_b is not None:
             d.parking_light = bool(_pll_b) or bool(_plr_b)
-        elif _pll_sup or _plr_sup:
-            # #2174 — the per-side booleans were present but not trusted; the
-            # container flag comes from the same dialect, so it does not fill in.
-            pass
         elif _pls is not None:
             d.parking_light = str(_pls).strip().lower() in ("true", "1", "set")
 
