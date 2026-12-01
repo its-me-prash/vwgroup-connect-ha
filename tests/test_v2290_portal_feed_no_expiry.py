@@ -127,17 +127,20 @@ async def test_2xx_but_inert_request_falls_back_to_one_month() -> None:
 
 @pytest.mark.asyncio
 async def test_2xx_but_inert_on_both_reports_no_feed() -> None:
-    sess = _ScriptedSession([201, 201])
+    # #2178 — both durations are tried with the extra cluster, then both again
+    # with the six default clusters alone.
+    sess = _ScriptedSession([201, 201, 201, 201])
     s = _scraper(sess, readback=None)
     assert await s.kickoff_custom_data_request(_VIN) is None
-    assert len(sess.post_calls) == 2
+    assert len(sess.post_calls) == 4
 
 
 @pytest.mark.asyncio
 async def test_both_rejected_reports_no_feed() -> None:
-    sess = _ScriptedSession([400, 400])
+    # #2178 — two durations with the extra cluster, then two without it.
+    sess = _ScriptedSession([400, 400, 400, 400])
     assert await _scraper(sess).kickoff_custom_data_request(_VIN) is None
-    assert len(sess.post_calls) == 2
+    assert len(sess.post_calls) == 4
 
 
 @pytest.mark.asyncio

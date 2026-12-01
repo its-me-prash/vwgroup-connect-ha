@@ -113,8 +113,8 @@ async def test_retry_branch_logs_redacted_snippet(
     with caplog.at_level(logging.INFO):
         await _scraper(sess).kickoff_custom_data_request(_VIN)
     text = caplog.text
-    assert "attempt with Duration='No Expiry'" in text
-    assert "trying 'One Month' next" in text
+    assert "attempt with Duration='No Expiry' (7 clusters)" in text
+    assert "trying 'One Month' (7 clusters) next" in text
     assert "x-sky-isauth=0" in text
     assert "body (" in text
     # redaction held on the retry line too
