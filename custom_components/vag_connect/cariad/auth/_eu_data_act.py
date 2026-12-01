@@ -4904,17 +4904,37 @@ def map_dataset_to_vehicle_data(
     # parking_light_left / _right → aggregate parking_light + per-side fields.
     # #1780 — the one-time export spells these per side under its own container
     # and sends ON / OFF, which ``_truthy_light`` below already reads correctly.
-    _pll = first(
-        "parking_light_left", "parking_lights_info.left_status.value",
-        # #1949/#2064/#2066 — the dialect that nests the per-side lights under a
-        # ``parkinglightstate`` container (VW / CUPRA / VW-commercial). Reads onto
-        # the existing parking_light_left/_right binary sensors and stops the
-        # Scout re-filing the nested spelling as new.
-        "parkinglightstate.parking_light_left",
+    #
+    # #2174 — maintainer's decision of 2026-12-01 (reverses the #1949 reading of
+    # the plain portal booleans). An Audi Q4 sends parking_light_left / _right
+    # as ``true`` while the lights are off (raw delivery checked against the car
+    # by the reporter). A plain true/false is therefore not read: where the light
+    # would come only from it, the three fields stay None. The enum
+    # (parking_lights_info.*_status.value) and the export dialect's ON / OFF
+    # under the same plain name (#1780) are not booleans and still fill them.
+    # The suppressed names are still consumed by first() so the Scout does not
+    # re-file them on every poll.
+    def _light_side(
+        enum_name: str, plain: str, nested: str,
+    ) -> tuple[str | None, bool]:
+        """Return (usable raw value, a plain boolean was suppressed)."""
+        kept = first(enum_name)
+        plain_val = first(plain, nested)
+        if kept is not None:
+            return kept, False
+        if plain_val is not None and str(plain_val).strip().lower() in (
+            "true", "false",
+        ):
+            return None, True
+        return plain_val, False
+
+    _pll, _pll_sup = _light_side(
+        "parking_lights_info.left_status.value",
+        "parking_light_left", "parkinglightstate.parking_light_left",
     )
-    _plr = first(
-        "parking_light_right", "parking_lights_info.right_status.value",
-        "parkinglightstate.parking_light_right",
+    _plr, _plr_sup = _light_side(
+        "parking_lights_info.right_status.value",
+        "parking_light_right", "parkinglightstate.parking_light_right",
     )
 
     def _truthy_light(raw: str | None) -> bool | None:
@@ -4942,6 +4962,10 @@ def map_dataset_to_vehicle_data(
     if d.parking_light is None:
         if _pll_b is not None or _plr_b is not None:
             d.parking_light = bool(_pll_b) or bool(_plr_b)
+        elif _pll_sup or _plr_sup:
+            # #2174 — the per-side booleans were present but not trusted; the
+            # container flag comes from the same dialect, so it does not fill in.
+            pass
         elif _pls is not None:
             d.parking_light = str(_pls).strip().lower() in ("true", "1", "set")
 

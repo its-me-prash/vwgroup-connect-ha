@@ -67,6 +67,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Vehicle Data Scout: the request counter of the auxiliary-heating timers is no longer reported as a new field (#2273).** `climatisationTimers.auxiliaryHeatingTimersStatus.requests` is a queue of pending requests, not vehicle data, like the counter on the auxiliary-heating status that #1154 silenced. Covered by `tests/test_2273_auxheating_timers_requests_silenced.py`.
 
+- **Parking light sensors no longer read the portal's plain true/false values (#2174).** On the EU Data Act portal an Audi Q4 sends `parking_light_left` and `parking_light_right` as `true` while the lights are off, so "Parking Light" and both side sensors showed on all the time. When the value comes only from a plain `true`/`false` (bare or under `parkinglightstate`), the three sensors now show unknown instead of a wrong "on". The enum `parking_lights_info.*_status.value`, the plural `parking_lights` code and the ON/OFF values of the one-time export still fill them, and if such a value is present it wins over a plain boolean. Covered by `tests/test_2174_portal_parking_light_booleans.py`; three older tests that expected the boolean to be read were changed. Not tried on a car; a car that sends correct true/false values will also show unknown for these sensors now.
+
 ## [5.8.0] - 2026-11-28 — "One channel / Ein Kanal"
 
 ### Hinzugefügt / Added
