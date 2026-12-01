@@ -8,7 +8,10 @@ API endpoints verified against skodaconnect/myskoda (MIT) model classes.
 from __future__ import annotations
 
 import asyncio
+import base64
+import csv
 from datetime import datetime, timedelta, timezone
+import io
 import logging
 import math
 import re
@@ -79,6 +82,76 @@ def _charging_details(entry: dict[str, Any]) -> dict[str, Any]:
         if isinstance(det, dict) and det:
             return det
     return {}
+
+
+# #2077 — a duration as the app shows it: "9h 55min", "45min" or "2h". Anything
+# else (a comma, seconds, a day count) is not guessed at.
+_CHARGING_DURATION_RE: Final = re.compile(
+    r"^\s*(?:(\d{1,3})\s*h)?\s*(?:(\d{1,4})\s*min)?\s*$", re.IGNORECASE
+)
+# The statistics CSV covers 90 days of sessions; anything far bigger is not it.
+_CHARGING_CSV_MAX_CHARS: Final = 2_000_000
+
+
+def _charging_duration_min(sv: Any) -> int | None:
+    """Minutes from a charging-statistics duration: {value} object or display text."""
+    if isinstance(sv, dict):
+        val = sv.get("value")
+        if (
+            isinstance(val, (int, float))
+            and not isinstance(val, bool)
+            and math.isfinite(val)
+        ):
+            return int(val)
+        return None
+    if isinstance(sv, str):
+        m = _CHARGING_DURATION_RE.match(sv)
+        if m and (m.group(1) or m.group(2)):
+            return int(m.group(1) or 0) * 60 + int(m.group(2) or 0)
+    return None
+
+
+def _charging_csv_starts(stats: Any) -> dict[str, str]:
+    """#2077 — session id to start time (ISO 8601, UTC) from the answer's CSV.
+
+    ``csvFile`` is base64 text with the columns ``Session ID``, ``Started on``
+    and ``Ended on`` in ISO 8601 UTC (myskoda PR #586). The display text of a
+    session names no time zone, so the start is only ever taken from here.
+    A row without a zone-aware time is skipped; a broken file gives ``{}``.
+    """
+    raw = stats.get("csvFile") if isinstance(stats, dict) else None
+    if not isinstance(raw, str) or not raw or len(raw) > _CHARGING_CSV_MAX_CHARS:
+        return {}
+    try:
+        text = base64.b64decode(raw, validate=True).decode("utf-8-sig")
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for row in csv.DictReader(io.StringIO(text)):
+            sid = str(row.get("Session ID") or "").strip()
+            started = str(row.get("Started on") or "").strip()
+            if not sid or not started:
+                continue
+            try:
+                parsed = datetime.fromisoformat(started.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if parsed.tzinfo is None:
+                continue
+            out[sid] = parsed.astimezone(timezone.utc).isoformat()
+    except csv.Error:
+        return {}
+    return out
+
+
+def _charging_session_start(det: dict[str, Any], csv_starts: dict[str, str]) -> str | None:
+    """The start of a session: the legacy ``startedAt``, else its CSV row."""
+    started = det.get("startedAt")
+    if isinstance(started, str) and started:
+        return started
+    sid = det.get("sessionId")
+    return csv_starts.get(sid.strip()) if isinstance(sid, str) else None
 
 
 # #2077 — how many session keys the charged-energy count keeps per car. The
@@ -2814,20 +2887,21 @@ class SkodaClient(CariadBaseClient):
             # and restarts (vehicle cache). Sessions in the 90-day window at the
             # first read are part of the starting value.
             self._fold_charging_total(vin, all_entries)
+            # #2077 — start times come only from the answer's CSV (UTC), matched
+            # by session id; the duration from its display text ("9h 55min").
+            csv_starts = _charging_csv_starts(charging_stats_v2)
             # Last session = first entry (newest first per myskoda model).
             if all_entries:
                 last = all_entries[0]
-                sv_last = last.get("secondaryValue") or {}
                 details = _charging_details(last)
                 last_kwh = _charging_kwh(last.get("primaryValue"))
                 if last_kwh is not None:
                     d.last_charging_session_kwh = last_kwh
-                if isinstance(sv_last, dict):
-                    last_min = sv_last.get("value")
-                    if isinstance(last_min, (int, float)):
-                        d.last_charging_session_duration_min = int(last_min)
-                started_at = details.get("startedAt") if isinstance(details, dict) else None
-                if isinstance(started_at, str) and started_at:
+                last_min = _charging_duration_min(last.get("secondaryValue"))
+                if last_min is not None:
+                    d.last_charging_session_duration_min = last_min
+                started_at = _charging_session_start(details, csv_starts)
+                if started_at:
                     d.last_charging_session_start = started_at
                 # #2077: live shape carries ``details.chargingPowerType``
                 # (myskoda PR #586 ChargingStatisticsSessionDetails).
@@ -2839,20 +2913,15 @@ class SkodaClient(CariadBaseClient):
                 # recent_charging_sessions = compact list of last 10
                 recent: list[dict[str, Any]] = []
                 for e in all_entries[:10]:
-                    e_sv = e.get("secondaryValue") or {}
                     e_det = _charging_details(e)
                     recent.append({
-                        "started_at": (
-                            e_det.get("startedAt")
-                            if isinstance(e_det, dict) else None
-                        ),
+                        "started_at": _charging_session_start(e_det, csv_starts),
                         # One reader for both shapes, the same one the
                         # last-session value uses: a {value, unit} object
                         # counts only when its unit is kWh.
                         "kwh": _charging_kwh(e.get("primaryValue")),
-                        "duration_min": (
-                            e_sv.get("value")
-                            if isinstance(e_sv, dict) else None
+                        "duration_min": _charging_duration_min(
+                            e.get("secondaryValue")
                         ),
                     })
                 d.recent_charging_sessions = recent

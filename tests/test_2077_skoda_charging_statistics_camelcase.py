@@ -200,9 +200,11 @@ def test_f_live_shape_does_not_guess_a_start_time_or_a_duration() -> None:
     """The live shape carries start and duration only as display text.
 
     ``secondaryValue`` is a string such as "8h 16min", and the start is a
-    locale-formatted local time with no zone. Neither is parsed: a guessed zone
-    would put a wrong time on the sensor. The read must still not raise on
-    those strings, and the energy and the AC/DC type must still fill.
+    locale-formatted local time with no zone. The start is not parsed from that
+    text: a guessed zone would put a wrong time on the sensor (it comes only
+    from the answer's CSV, see tests/test_2077_skoda_session_start_duration.py,
+    and this answer has none). The duration text is read since the second
+    #2077 change. The energy and the AC/DC type must still fill.
     """
     d = _status([
         {
@@ -216,8 +218,8 @@ def test_f_live_shape_does_not_guess_a_start_time_or_a_duration() -> None:
     ])
     assert d.last_charging_session_kwh == 17.0
     assert d.last_charging_session_current_type == "AC"
-    assert d.last_charging_session_duration_min is None
+    assert d.last_charging_session_duration_min == 496
     assert d.last_charging_session_start is None
     assert d.recent_charging_sessions == [
-        {"started_at": None, "kwh": 17.0, "duration_min": None},
+        {"started_at": None, "kwh": 17.0, "duration_min": 496},
     ]
