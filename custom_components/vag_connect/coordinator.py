@@ -670,6 +670,36 @@ def _retry_5xx_snapshot(client: Any) -> dict[str, Any]:
     return out if isinstance(out, dict) else {}
 
 
+def _charge_ledger_snapshot(client: Any) -> dict[str, Any]:
+    """#2077 — the client's charged-energy counts for the vehicle cache, or
+    ``{}``. Same contract as ``_retry_5xx_snapshot``: a client without counts
+    or a failing export never stops the vehicle snapshot from being written.
+    """
+    export = getattr(client, "export_charge_ledger", None)
+    if not callable(export):
+        return {}
+    try:
+        out = export()
+    except Exception:  # noqa: BLE001
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
+def _history_fields_for(client: Any, parsed: dict[str, Any]) -> dict[str, Any]:
+    """#2077 — the legacy charging-history fields this client may write.
+
+    The legacy history total is a sum over the last 50 sessions, the same window
+    problem as the statistics endpoint. A client that counts the charged energy
+    itself (``charging_total_kwh``) owns the total, so the history must not
+    write a second, different series into the same clamped field. Looked up
+    on the client's type, so a test double's auto-created attribute does not
+    count as a client that counts.
+    """
+    if callable(getattr(type(client), "charging_total_kwh", None)):
+        return {k: v for k, v in parsed.items() if k != "total_charged_energy_kwh"}
+    return parsed
+
+
 def _drop_anchor_advanced(
     previous: datetime | None, current: datetime | None,
 ) -> bool:
@@ -2583,6 +2613,20 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     "for %s — it belongs to a different account than this "
                     "re-authenticated entry (#1878).", brand,
                 )
+        # #2077 — the charged-energy count belongs to the account like the
+        # vehicle snapshot, so it is restored under the same identity check.
+        if _identity_ok and isinstance(cached, dict):
+            _restore_ledger = getattr(
+                self._cariad_client, "restore_charge_ledger", None
+            )
+            if callable(_restore_ledger):
+                try:
+                    _restore_ledger(cached.get("charge_ledger"))
+                except Exception:  # noqa: BLE001
+                    pass
+            _saved_ledger = cached.get("charge_ledger")
+            if isinstance(_saved_ledger, dict) and _saved_ledger:
+                self._charge_ledger_last = _saved_ledger
         if _identity_ok and cached and isinstance(cached.get("vehicles"), dict):
             _restored_vins: list[str] = []
             with self._vehicles_lock:
@@ -8428,10 +8472,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         parsed = _parse_charging_history(resp)
         if not parsed:
             return  # empty → keep stale cache
+        fields = _history_fields_for(client, parsed)
         with self._vehicles_lock:
             v = self.vehicles.get(vin)
             if isinstance(v, dict):
-                v.update(parsed)
+                v.update(fields)
         self._charging_history_fetched_at[vin] = datetime.now(tz=timezone.utc)
         _LOGGER.debug(
             "Charging-history updated for %s: total %.2f kWh, last session %s",
@@ -9649,6 +9694,20 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             if seen is not None:
                 restore(seen)
 
+    def _charge_ledger_for_cache(self) -> dict[str, Any]:
+        """#2077 — the counts to save, or the last ones saved.
+
+        The save runs 30 s after it is scheduled. If the client is gone by then
+        (shutdown, reload), an empty export must not overwrite the stored count,
+        or the next start would count the statistics window again.
+        """
+        out = _charge_ledger_snapshot(getattr(self, "_cariad_client", None))
+        if out:
+            self._charge_ledger_last = out
+            return out
+        last = getattr(self, "_charge_ledger_last", None)
+        return last if isinstance(last, dict) else {}
+
     def _save_vehicle_cache(self) -> None:
         """Persist the last-known-good vehicle snapshot (debounced 30s).
 
@@ -9686,6 +9745,10 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 "retry_5xx": _retry_5xx_snapshot(
                     getattr(self, "_cariad_client", None)
                 ),
+                # #2077 — the Škoda charged-energy count per car (a total and
+                # the session keys already in it), so a restart does not count
+                # the statistics window a second time.
+                "charge_ledger": self._charge_ledger_for_cache(),
                 # #1878 — fingerprint of the account this snapshot belongs to, so
                 # a reauth onto a DIFFERENT account (same entry id) discards it
                 # rather than resurrecting the old account's SoC / position.

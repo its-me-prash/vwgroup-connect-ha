@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 import logging
+import math
 import re
 import time
 import uuid
@@ -56,6 +57,7 @@ def _charging_kwh(pv: Any) -> float | None:
             unit in ("kwh", "kw_h")
             and isinstance(val, (int, float))
             and not isinstance(val, bool)
+            and math.isfinite(val)
         ):
             return float(val)
         return None
@@ -77,6 +79,85 @@ def _charging_details(entry: dict[str, Any]) -> dict[str, Any]:
         if isinstance(det, dict) and det:
             return det
     return {}
+
+
+# #2077 — how many session keys the charged-energy count keeps per car. The
+# statistics window is 90 days, so 1000 sessions is far more than one answer can
+# hold; a key that ages out of the window cannot come back into it.
+_CHARGE_LEDGER_MAX_KEYS: Final = 1000
+# A single session above this is not a real charge (the largest Škoda pack is
+# well below 100 kWh), so it is not added to the count.
+_CHARGE_SESSION_MAX_KWH: Final = 250.0
+
+
+def _charging_session_key(entry: dict[str, Any]) -> str | None:
+    """A stable key for one charging session, or ``None`` when there is none.
+
+    ``details.sessionId`` is the id the app shows as copyable and asks for the
+    charging curve with. Without it, the start, end and energy text of the
+    session serve as the key: they no longer change once the session is over.
+    """
+    det = _charging_details(entry)
+    sid = det.get("sessionId")
+    if isinstance(sid, str) and sid.strip():
+        return "sid:" + sid.strip()
+    parts = (
+        det.get("formattedChargingStartTime"),
+        det.get("formattedChargingEndTime"),
+        entry.get("primaryValue"),
+    )
+    texts = [p.strip() for p in parts if isinstance(p, str) and p.strip()]
+    if len(texts) == len(parts):
+        return "txt:" + "|".join(texts)
+    return None
+
+
+def fold_charging_sessions(
+    ledger: Any, entries: list[Any],
+) -> tuple[dict[str, Any], int]:
+    """#2077 — add each finished session's energy to the count exactly once.
+
+    ``ledger`` is ``{"total_kwh": float, "seen": [key, ...]}`` (anything else
+    starts from zero). A session still running (``isActiveSession``), one
+    without a stable key and one whose energy cannot be read are left out; they
+    are looked at again on the next answer. Returns the new ledger and the
+    number of sessions added.
+    """
+    raw_total = ledger.get("total_kwh") if isinstance(ledger, dict) else None
+    raw_seen = ledger.get("seen") if isinstance(ledger, dict) else None
+    total = (
+        float(raw_total)
+        if isinstance(raw_total, (int, float))
+        and not isinstance(raw_total, bool)
+        and math.isfinite(raw_total)
+        and raw_total >= 0
+        else 0.0
+    )
+    seen = [k for k in raw_seen if isinstance(k, str)] if isinstance(raw_seen, list) else []
+    known = set(seen)
+    added = 0
+    # Oldest first (the answer lists the newest first), so trimming the key list
+    # below drops the oldest keys.
+    for entry in reversed(entries):
+        if not isinstance(entry, dict):
+            continue
+        if _charging_details(entry).get("isActiveSession") is True:
+            continue
+        key = _charging_session_key(entry)
+        kwh = _charging_kwh(entry.get("primaryValue"))
+        if (
+            key is None or kwh is None or key in known
+            or not 0 <= kwh <= _CHARGE_SESSION_MAX_KWH
+        ):
+            continue
+        total += kwh
+        seen.append(key)
+        known.add(key)
+        added += 1
+    return {
+        "total_kwh": round(total, 3),
+        "seen": seen[-_CHARGE_LEDGER_MAX_KEYS:],
+    }, added
 _BASE = "https://mysmob.api.connect.skoda-auto.cz"
 
 # Official public-API key management (mysmob BFF, RE'd from MyŠkoda 8.16 —
@@ -489,6 +570,10 @@ class SkodaClient(CariadBaseClient):
         # the Škoda push channel could never arm, with nothing in the log to say
         # why. SEAT/CUPRA and VW US/CA already carry this attribute.
         self._user_id: str | None = None
+        # #2077 — per-VIN count of the charged energy, built from the charging
+        # sessions (see fold_charging_sessions). Saved in the vehicle cache by
+        # the coordinator, so a restart does not count the window again.
+        self._charge_ledger: dict[str, dict[str, Any]] = {}
         # Per-VIN powertrain learned from driving-range.carType. Lets get_status
         # skip the battery-only /charging read on a confirmed combustion car so it
         # stops 403-hammering that endpoint. Empty on a fresh restart → charging is
@@ -1035,6 +1120,67 @@ class SkodaClient(CariadBaseClient):
             url, params={"userTimezone": "UTC", "limit": limit}
         )
         return data if isinstance(data, dict) else {}
+
+    def _fold_charging_total(self, vin: str, entries: list[Any]) -> None:
+        """#2077 — add this answer's finished sessions to ``vin``'s count."""
+        ledgers = getattr(self, "_charge_ledger", None)
+        if not isinstance(ledgers, dict):
+            ledgers = {}
+            self._charge_ledger = ledgers
+        ledger, added = fold_charging_sessions(ledgers.get(vin), entries)
+        if added or vin in ledgers:
+            ledgers[vin] = ledger
+        if added:
+            _LOGGER.debug(
+                "Škoda charged-energy count: %d new session(s) added (#2077)",
+                added,
+            )
+
+    def charging_total_kwh(self, vin: str) -> float | None:
+        """#2077 — the counted charged energy of ``vin``, or ``None`` before any
+        session was counted."""
+        ledgers = getattr(self, "_charge_ledger", None)
+        ledger = ledgers.get(vin) if isinstance(ledgers, dict) else None
+        if not isinstance(ledger, dict) or not ledger.get("seen"):
+            return None
+        total = ledger.get("total_kwh")
+        return float(total) if isinstance(total, (int, float)) else None
+
+    def export_charge_ledger(self) -> dict[str, dict[str, Any]]:
+        """#2077 — the per-VIN counts in the form the vehicle cache stores."""
+        ledgers = getattr(self, "_charge_ledger", None)
+        if not isinstance(ledgers, dict):
+            return {}
+        return {
+            vin: {
+                "total_kwh": ledger.get("total_kwh"),
+                "seen": list(ledger.get("seen") or []),
+            }
+            for vin, ledger in ledgers.items()
+            if isinstance(vin, str) and isinstance(ledger, dict)
+        }
+
+    def restore_charge_ledger(self, raw: Any) -> int:
+        """#2077 — load saved counts. Never raises; returns how many cars were
+        taken over. A count the live client already holds wins."""
+        try:
+            if not isinstance(raw, dict):
+                return 0
+            ledgers = getattr(self, "_charge_ledger", None)
+            if not isinstance(ledgers, dict):
+                ledgers = {}
+                self._charge_ledger = ledgers
+            taken = 0
+            for vin, saved in raw.items():
+                if not isinstance(vin, str) or vin in ledgers:
+                    continue
+                clean, _ = fold_charging_sessions(saved, [])
+                if clean["seen"]:
+                    ledgers[vin] = clean
+                    taken += 1
+            return taken
+        except Exception:  # noqa: BLE001
+            return 0
 
     async def get_charging_statistics(
         self, vin: str, days_back: int = 90
@@ -2663,6 +2809,11 @@ class SkodaClient(CariadBaseClient):
             # request did not reach the backend until #2077. A true cumulative
             # has to be built from the sessions themselves.
             #
+            # #2077 — the lifetime count: each finished session's energy is added
+            # once, keyed by its session id, and the count is kept across polls
+            # and restarts (vehicle cache). Sessions in the 90-day window at the
+            # first read are part of the starting value.
+            self._fold_charging_total(vin, all_entries)
             # Last session = first entry (newest first per myskoda model).
             if all_entries:
                 last = all_entries[0]
@@ -2705,6 +2856,11 @@ class SkodaClient(CariadBaseClient):
                         ),
                     })
                 d.recent_charging_sessions = recent
+        # #2077 — published on every poll once the count exists, also when the
+        # statistics read failed this time or a restart restored the count.
+        _counted = self.charging_total_kwh(vin)
+        if _counted is not None:
+            d.total_charged_energy_kwh = _counted
 
         # v2.11.0 (myskoda Health model source-verified): per-category
         # warning lights from the dedicated health endpoint. Shape:

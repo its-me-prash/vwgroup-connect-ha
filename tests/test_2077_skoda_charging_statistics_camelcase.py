@@ -131,12 +131,31 @@ def test_d3_no_total_is_published_from_the_90_day_window() -> None:
     ``total_charged_energy_kwh`` feeds a TOTAL_INCREASING energy sensor, and the
     cache clamps it so it cannot fall. A 90-day sum would therefore rise once
     and then stall near its peak while sessions age out as fast as new ones
-    arrive — the Energy dashboard would record almost no charging. So the
-    sessions are read and the total is left alone, in either response shape.
+    arrive — the Energy dashboard would record almost no charging. Since the
+    second #2077 change the total is a count of sessions instead (see
+    tests/test_2077_skoda_charged_energy_counter.py): each session is added
+    once by a stable key. Entries without one (no session id, no start and end
+    text) are read but never counted, so here the total stays empty.
     """
     d = _status([_e("~ 16 kWh"), _e("~ 20 kWh"), _e({"value": 12.5, "unit": "kWh"})])
     assert d.total_charged_energy_kwh is None
     assert _kwhs(d) == [16.0, 20.0, 12.5], "the sessions themselves are still read"
+
+
+def test_d3b_the_total_counts_keyed_sessions_once_across_polls() -> None:
+    """Through ``get_status``: the first poll counts the window, a second poll
+    with the same sessions adds nothing, a new session adds its energy."""
+    sessions = [
+        _e("~ 16 kWh", {"sessionId": "b", "isActiveSession": False}),
+        _e("~ 24 kWh", {"sessionId": "a", "isActiveSession": False}),
+        _e("~ 5 kWh", {"sessionId": "running", "isActiveSession": True}),
+    ]
+    stats: dict[str, Any] = {"monthSections": [{"title": "x", "entries": sessions}]}
+    c = _client(stats)
+    assert asyncio.run(c.get_status(VIN)).total_charged_energy_kwh == 40.0
+    assert asyncio.run(c.get_status(VIN)).total_charged_energy_kwh == 40.0
+    sessions.insert(0, _e("~ 7 kWh", {"sessionId": "c", "isActiveSession": False}))
+    assert asyncio.run(c.get_status(VIN)).total_charged_energy_kwh == 47.0
 
 
 def test_d4_the_request_asks_for_a_trailing_window_not_a_lifetime() -> None:
