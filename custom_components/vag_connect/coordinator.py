@@ -5927,7 +5927,8 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         primary failed, plus on a healthy cycle in the merge modes
         (``_merge_official_live``). Brand-isolated: the method exists only on the
         Škoda client, so getattr → None for every other brand. Not in
-        ``mysmob_only``.
+        ``mysmob_only``, and not in ``official_only``, where ``get_status``
+        already asked the official API first in the same poll.
 
         #2284 (@EosReborn) — the no-data case is new. When the mysmob login
         fails and the entry falls back to the EU Data Act portal, a portal
@@ -5940,7 +5941,12 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         """
         client = self._cariad_client
         official = getattr(client, "official_failover_read", None)
-        if official is None or self._skoda_official_mode() == "mysmob_only":
+        # Not in "official_only" either: there get_status already asked the
+        # official API first in this poll, and a second request seconds later
+        # (after a rejected key, say) only spends the budget again.
+        if official is None or self._skoda_official_mode() in (
+            "mysmob_only", "official_only",
+        ):
             return None
         try:
             off_data: VehicleData | None = await official(vin)

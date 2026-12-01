@@ -162,6 +162,34 @@ def test_the_helper_stays_off_in_mysmob_only() -> None:
     read.assert_not_awaited()
 
 
+def test_the_helper_does_not_ask_twice_in_official_only() -> None:
+    """In "official_only" get_status already asked the official API first. A
+    rejected key does not start the pause any more, so without this the no-data
+    fallback would send a second request in the same poll."""
+    read = AsyncMock(return_value=VehicleData(vin="VIN1", battery_soc=50))
+    client = SimpleNamespace(official_failover_read=read)
+
+    assert asyncio.run(_bare(client, "official_only")._revive_from_official("VIN1")) is None
+    read.assert_not_awaited()
+
+
+def test_official_only_with_a_rejected_key_asks_once_per_poll() -> None:
+    """End to end on the client and the helper: a 401 in get_status, then the
+    portal's no-data answer, then the coordinator's fallback — one request."""
+    from custom_components.vag_connect.cariad.exceptions import AuthenticationError
+
+    c = _portal_client("official_only", None)
+    c._supplementary_official.get_status = AsyncMock(
+        side_effect=AuthenticationError("key rejected (401)")
+    )
+    coord = _bare(c, "official_only")
+
+    got = asyncio.run(c.get_status("VIN1"))
+    assert got.no_data is True
+    assert asyncio.run(coord._revive_from_official("VIN1")) is None
+    assert c._supplementary_official.get_status.await_count == 1
+
+
 def test_the_helper_is_a_no_op_for_other_brands_and_fail_soft() -> None:
     assert asyncio.run(_bare(SimpleNamespace())._revive_from_official("VIN1")) is None
     client = SimpleNamespace(
