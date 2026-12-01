@@ -289,7 +289,8 @@ def _safe_url(url: str) -> str:
 # A refusal field value is recorded only when it is a short word like
 # ``invalid_token`` or a code of at most six digits like ``4007``: no spaces
 # (never a sentence) and no mixed letters and digits (never a VIN, UUID or id).
-_REFUSAL_TOKEN_RE = re.compile(r"^(?:\d{1,6}|[A-Za-z_.:-]{1,40})$")
+_REFUSAL_TOKEN_RE = re.compile(r"\d{1,6}|[A-Za-z_.:-]{1,40}")
+_MEDIA_TYPE_RE = re.compile(r"[a-z0-9.+-]{1,30}/[a-z0-9.+-]{1,60}")
 _REFUSAL_FIELDS = ("code", "errorCode", "error", "status")
 
 
@@ -320,14 +321,18 @@ def _refusal_detail(body: str, content_type: str) -> str:
             if isinstance(value, bool) or value is None:
                 continue
             token = str(value)
-            if _REFUSAL_TOKEN_RE.match(token):
+            if _REFUSAL_TOKEN_RE.fullmatch(token):
                 parts.append(f"{key}={token}")
         if parts:
             return f" ({', '.join(parts)})"
-        keys = sorted(k for k in parsed if isinstance(k, str) and _REFUSAL_TOKEN_RE.match(k))
+        keys = sorted(
+            k for k in parsed if isinstance(k, str) and _REFUSAL_TOKEN_RE.fullmatch(k)
+        )
         return f" (json keys: {', '.join(keys[:8]) or 'none'})"
-    ctype = (content_type or "unknown type").split(";")[0].strip() or "unknown type"
-    return f" ({ctype}, {len(body)} bytes)"
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    if not _MEDIA_TYPE_RE.fullmatch(ctype):
+        ctype = "unknown type"
+    return f" ({ctype}, {len(body)} chars)"
 
 
 def _http_status_from_exc(exc: BaseException) -> str:

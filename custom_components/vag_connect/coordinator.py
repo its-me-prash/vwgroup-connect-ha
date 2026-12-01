@@ -3743,7 +3743,8 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 # portal refuses for an account-state reason (e.g. 400-0011,
                 # "primary user relation is missing tag EUDA_SCOPED") was re-POSTed
                 # on every setup/reload and every 6 h runtime retry — two requests
-                # per pass, since both durations are tried. A refusal like that
+                # per pass, since both durations are tried (up to four since
+                # #2178 adds a cluster set before the default one). A refusal like that
                 # cannot be fixed by asking again, so wait out the same window; the
                 # manual button (force=True) still bypasses it, which is the lever
                 # for a user who has just fixed something on VW's side.

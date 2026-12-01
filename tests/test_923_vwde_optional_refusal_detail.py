@@ -59,7 +59,7 @@ def test_key_names_only_when_no_field_qualifies() -> None:
 def test_a_non_json_body_gives_type_and_length_only() -> None:
     body = "<html><body>401 for " + _VIN + "</body></html>"
     out = _refusal_detail(body, "text/html; charset=utf-8")
-    assert out == f" (text/html, {len(body)} bytes)"
+    assert out == f" (text/html, {len(body)} chars)"
     assert _VIN not in out
 
 
@@ -132,3 +132,16 @@ def test_a_body_that_cannot_be_read_stays_401() -> None:
     resp.text = _broken  # type: ignore[method-assign]
     _, outcomes = _read(resp)
     assert outcomes["parkingposition"] == "403"
+
+
+def test_a_trailing_newline_does_not_sneak_a_value_through() -> None:
+    out = _refusal_detail(json.dumps({"error": "invalid\n"}), "application/json")
+    assert "invalid" not in out and "\n" not in out
+    assert out == " (json keys: error)"
+
+
+def test_an_odd_content_type_is_not_echoed() -> None:
+    out = _refusal_detail("<x>", "text/html; name=" + "A" * 200)
+    assert out == " (text/html, 3 chars)"
+    out = _refusal_detail("<x>", "Mueller Hans " + _VIN)
+    assert out == " (unknown type, 3 chars)"
