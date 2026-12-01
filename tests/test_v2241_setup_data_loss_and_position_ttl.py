@@ -292,7 +292,9 @@ class TestIsSetPrecedence:
             "parking_light_left": "false",
             "parking_light_right": "false",
         })
-        assert d.parking_light is False, "is_set outranked two explicit 'off' readings"
+        # #2174 (decision of 2026-12-01) - plain true/false per-side booleans
+        # are no longer read, so the container flag is the only source left.
+        assert d.parking_light is True
 
     def test_one_light_on_still_reads_on(self) -> None:
         d = self._map({
@@ -300,6 +302,7 @@ class TestIsSetPrecedence:
             "parking_light_left": "true",
             "parking_light_right": "false",
         })
+        # #2174 - plain booleans are not read; the container flag fills in.
         assert d.parking_light is True
 
     def test_is_set_alone_is_still_honoured(self) -> None:

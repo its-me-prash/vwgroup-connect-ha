@@ -313,7 +313,7 @@
           "switch_vwde_only": "Cambiar esta entrada solo a Volkswagen.de (irreversible, solo lectura)"
         },
         "data_description": {
-          "stale_threshold_hours": "Antigüedad máxima de la hora de captura del propio vehículo antes de que se active \"Datos obsoletos\" y el estado del portal \"Obsoleto\". Por defecto 72 horas, de 1 a 168. Nunca menos de 8 intervalos de actualización. La reparación de datos obsoletos mantiene su propio mínimo de 72 horas, así que un valor menor no la adelanta.",
+          "stale_threshold_hours": "Antigüedad máxima de la hora de captura del propio vehículo antes de que se active \"Datos obsoletos\" y el estado del portal \"Obsoleto\". Por defecto 24 horas, de 1 a 168. Nunca menos de 8 intervalos de actualización. La reparación de datos obsoletos mantiene su propio mínimo de 72 horas, así que un valor menor no la adelanta.",
           "scan_interval": "Frecuencia de actualización (minutos). Mínimo: 3.",
           "spin": "S-PIN para bloqueo de puertas.",
           "enable_reverse_geocoding": "Envía GPS de aparcamiento a OpenStreetMap Nominatim para resolver calle/ciudad. Desactivado por defecto (privacidad).",

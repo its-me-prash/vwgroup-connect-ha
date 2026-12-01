@@ -557,7 +557,10 @@ MIN_SCAN_INTERVAL     = 5    # minutes (was 3 — quota protection)
 # #2209 - how old the car's capture stamp may get before "Data stale" and the
 # portal health state "Stale" switch on. 8 x scan interval stays on top.
 CONF_STALE_THRESHOLD_HOURS    = "stale_threshold_hours"
-DEFAULT_STALE_THRESHOLD_HOURS = 72
+# #1917 - 24 h since the maintainer's decision of 2026-12-01 (was 72 h, set in
+# #2209): a 47 h old capture on a Q6 still read as fresh. An explicit value
+# the user saved is kept; the stale-data Repair keeps its own 72 h floor.
+DEFAULT_STALE_THRESHOLD_HOURS = 24
 MIN_STALE_THRESHOLD_HOURS     = 1
 MAX_STALE_THRESHOLD_HOURS     = 168
 MAX_SCAN_INTERVAL     = 60   # minutes — the config-flow selectable ceiling (#1115)

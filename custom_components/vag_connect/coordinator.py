@@ -7251,7 +7251,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         The same figure ``_enrich`` uses, lifted out so the verdict can be
         re-decided without re-running the enrichment.
 
-        #2209 - the floor is the option ``stale_threshold_hours`` (default 72,
+        #2209 - the floor is the option ``stale_threshold_hours`` (default 24 since #1917,
         1 to 168); eight scan intervals still apply on top of it. The Repair
         does not use this figure alone, see ``_enrich``.
         """
@@ -9360,6 +9360,20 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 # derived here, channel-agnostically, for every brand, so the
                 # sensor was unknown on EVERY portal-fed car of every brand.
                 data["vehicle_state"] = "PARKED"
+            elif data.get("parking_brake_engaged") is True:
+                # #2076 (@EcksteinU, ID.3 on the EU Data Act portal) — the
+                # maintainer's decision of 2026-12-01, which relaxes the #1415
+                # "only clear evidence" rule for exactly this one signal: with
+                # no other evidence (online unknown, no driving/charging
+                # reading above), an engaged parking brake reads as PARKED.
+                # Every branch above keeps priority, and a released or unknown
+                # brake still leaves the state unknown. This is an inference
+                # from the brake, not a state the car sent, so it is recorded
+                # in field_sources. is_driving is left alone.
+                data["vehicle_state"] = "PARKED"
+                _fs_vs = data.get("field_sources")
+                if isinstance(_fs_vs, dict):
+                    _fs_vs["vehicle_state"] = "derived:parking_brake_engaged"
             # else: nothing affirmative either way → leave unset (unknown)
 
         # Derive is_driving from vehicle_state if client didn't set it

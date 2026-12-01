@@ -36,6 +36,8 @@ from dataclasses import fields
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from ._util import odometer_jump_ceiling_km
+
 if TYPE_CHECKING:
     from .models import VehicleData
 
@@ -109,7 +111,9 @@ _LIVE_TELEMETRY = frozenset({
 # NOT a safe proxy for "freshest":
 #   - odometer_km: monotonic and monotonic-protected elsewhere; a lower-priority
 #     live channel could hold a staler (lower) value → regression (see the
-#     odometer test). Gap-fill / primary must stand.
+#     odometer test). Gap-fill / primary must stand, except for the #2072
+#     rule further down: a strictly higher, plausible live value displaces a
+#     batch-owned odometer.
 #   - position (lat/lon/position_captured_at): governed by its own carry-forward
 #     TTL in vehicle_cache.reconcile, which already reasons about capture age.
 #   - service_*/master data: effectively static, so the batch's capture age is
@@ -310,6 +314,46 @@ def merge_channels(
                     field_sources[f_name] = nm
                     contributors.add(nm)
                     break
+
+    # #2072 (Mogsug, Tayron: EU-DA portal + volkswagen.de) — odometer: a live
+    # channel's strictly HIGHER, plausible reading wins over a batch-owned one,
+    # even without a capture time. Maintainer decision of 2026-12-01; it reverses
+    # the earlier "primary wins" rule (the odometer stays out of _LIVE_SUPERSEDE
+    # because a lower-priority live source can hold a staler, LOWER value — the
+    # strictly-higher test keeps that guarantee). Plausibility is the #2054 ingest
+    # ceiling: burst + rate * elapsed days between the two sources' odometer
+    # capture stamps when both parse, the burst alone otherwise.
+    _odo_cur = merged.odometer_km
+    if (
+        field_sources.get("odometer_km") in _BATCH_SOURCES
+        and isinstance(_odo_cur, (int, float))
+        and not isinstance(_odo_cur, bool)
+    ):
+        _odo_owner = field_sources["odometer_km"]
+        _odo_batch_vd = next((vd for nm, vd in sources if nm == _odo_owner), None)
+        _odo_batch_ts = _parse_ts(_captured_ts(_odo_batch_vd, "odometer_km"))
+        for nm, vd in sources:
+            if nm in _BATCH_SOURCES or never_counts_as_live(nm):
+                continue
+            live_odo = getattr(vd, "odometer_km", None)
+            if (
+                not isinstance(live_odo, (int, float))
+                or isinstance(live_odo, bool)
+                or live_odo <= _odo_cur
+            ):
+                continue
+            live_ts = _parse_ts(_captured_ts(vd, "odometer_km"))
+            elapsed_days = 0.0
+            if _odo_batch_ts is not None and live_ts is not None:
+                elapsed_days = max(
+                    0.0, (live_ts - _odo_batch_ts).total_seconds() / 86400.0
+                )
+            if live_odo - _odo_cur > odometer_jump_ceiling_km(elapsed_days):
+                continue
+            merged.odometer_km = int(live_odo)  # the field is typed int
+            field_sources["odometer_km"] = nm
+            contributors.add(nm)
+            break
 
     # Held supersede: a held value may displace a batch value only when BOTH
     # carry a capture stamp and the held one is newer by the margin. Without two

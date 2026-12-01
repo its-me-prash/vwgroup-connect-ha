@@ -37,6 +37,7 @@ import pytest
 
 from custom_components.vag_connect.const import CONF_SCAN_INTERVAL
 from custom_components.vag_connect.coordinator import VagConnectCoordinator
+from custom_components.vag_connect.const import DEFAULT_STALE_THRESHOLD_HOURS
 from custom_components.vag_connect.repairs import STALE_DATA_MIN_AGE_S
 
 
@@ -109,10 +110,13 @@ def test_an_unknown_age_stays_unknown() -> None:
 
 
 def test_the_floor_is_the_shared_constant() -> None:
-    """A short poll interval must not drag the threshold below the floor: a
-    parked car sleeps, and 72 hours is the figure chosen to clear that."""
+    """A short poll interval must not drag the threshold below the option
+    default. #1917: that default is 24 h since the maintainer's decision of
+    2026-12-01 (it was the 72 h ``STALE_DATA_MIN_AGE_S``, which the Repair
+    still keeps as its own floor)."""
     coord = _coordinator(interval_min=1)
-    assert coord._stale_threshold_s() == STALE_DATA_MIN_AGE_S
+    assert coord._stale_threshold_s() == DEFAULT_STALE_THRESHOLD_HOURS * 3600
+    assert STALE_DATA_MIN_AGE_S == 72 * 3600
 
 
 def test_a_long_interval_raises_the_threshold() -> None:

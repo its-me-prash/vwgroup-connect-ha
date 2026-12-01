@@ -27,13 +27,15 @@ def test_nested_parkinglightstate_maps_to_the_per_side_fields() -> None:
         "parkinglightstate.parking_light_left": "true",
         "parkinglightstate.parking_light_right": "false",
     })
-    assert d.parking_light_left is True
-    assert d.parking_light_right is False
-    # aggregate derived from the per-side values
-    assert d.parking_light is True
+    # #2174 — the plain true/false spelling is no longer read (an Audi Q4
+    # sends true with the lights off); the fields stay unknown.
+    assert d.parking_light_left is None
+    assert d.parking_light_right is None
+    assert d.parking_light is None
 
 
-def test_the_bare_spelling_still_works() -> None:
+def test_the_bare_boolean_spelling_is_not_read_any_more() -> None:
+    # #2174 — see tests/test_2174_portal_parking_light_booleans.py.
     d = _map({"parking_light_left": "true", "parking_light_right": "true"})
-    assert d.parking_light_left is True
-    assert d.parking_light_right is True
+    assert d.parking_light_left is None
+    assert d.parking_light_right is None

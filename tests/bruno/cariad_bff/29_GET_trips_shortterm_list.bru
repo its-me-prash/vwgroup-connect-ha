@@ -1,0 +1,36 @@
+meta {
+  name: GET trips shortterm list (#1805)
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{base_url}}/vehicle/v1/trips/{{vin}}/shortterm
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  #1805 follow-up: the list of short-term trips, the same address as
+  /vehicle/v1/trips/{vin}/shortterm/last without the "/last". The answer is
+  expected to carry a list of trips under "data".
+
+  The integration asks this once, right after the "/last" request answered with
+  a trip. A list of more than one trip replaces the single last trip; a 404, an
+  error or any other answer keeps the single trip. It is asked at most once per
+  hour (the trip statistics cache).
+
+  The "/last" form was read from the app's request format; this list address is
+  inferred from it. Not confirmed on a car.
+
+  Implementation: VWEUClient._fetch_trips_app_route() in
+  cariad/api/vw_eu.py. Audi inherits.
+}
