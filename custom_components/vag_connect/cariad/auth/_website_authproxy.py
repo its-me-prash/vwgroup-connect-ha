@@ -40,6 +40,7 @@ pair, the ``len(warningLights)`` warning-count, and the ``transactionhistory``
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import re
@@ -283,6 +284,50 @@ def _safe_url(url: str) -> str:
         return _URL_VIN_RE.sub("<vin>", safe) or "<empty-url>"
     except Exception:  # noqa: BLE001
         return "<unparseable-url>"
+
+
+# A refusal field value is recorded only when it is a short word like
+# ``invalid_token`` or a code of at most six digits like ``4007``: no spaces
+# (never a sentence) and no mixed letters and digits (never a VIN, UUID or id).
+_REFUSAL_TOKEN_RE = re.compile(r"^(?:\d{1,6}|[A-Za-z_.:-]{1,40})$")
+_REFUSAL_FIELDS = ("code", "errorCode", "error", "status")
+
+
+def _refusal_detail(body: str, content_type: str) -> str:
+    """#923 — a label for the body of an optional read's 401/403, without PII.
+
+    A known BFF code gives its number and name. Otherwise the short token
+    values of ``code``, ``errorCode``, ``error`` and ``status`` (top level or
+    under ``error``) are kept, then the top-level key names, then only the
+    content type and length. Free text and other values are never kept. An
+    empty body gives ``""``, so such a refusal still reads as the bare status.
+    """
+    if not body or not body.strip():
+        return ""
+    decoded = decode_bff_error(body)
+    if decoded is not None:
+        return f" (BFF {decoded[0]} {decoded[1]})"
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        err = parsed.get("error")
+        container = err if isinstance(err, dict) else parsed
+        parts = []
+        for key in _REFUSAL_FIELDS:
+            value = container.get(key)
+            if isinstance(value, bool) or value is None:
+                continue
+            token = str(value)
+            if _REFUSAL_TOKEN_RE.match(token):
+                parts.append(f"{key}={token}")
+        if parts:
+            return f" ({', '.join(parts)})"
+        keys = sorted(k for k in parsed if isinstance(k, str) and _REFUSAL_TOKEN_RE.match(k))
+        return f" (json keys: {', '.join(keys[:8]) or 'none'})"
+    ctype = (content_type or "unknown type").split(";")[0].strip() or "unknown type"
+    return f" ({ctype}, {len(body)} bytes)"
 
 
 def _http_status_from_exc(exc: BaseException) -> str:
@@ -2186,13 +2231,25 @@ class WebsiteAuthProxyConnector:
                     return None
                 if resp.status in _AUTH_FAIL_STATUSES:
                     if optional:
+                        # #923 — record what the refusal says (a known BFF code,
+                        # a bare code or the body's shape), not only "401", so
+                        # a diagnostics file can tell refusals apart.
+                        try:
+                            _refusal = _refusal_detail(
+                                await resp.text(errors="replace"),
+                                (getattr(resp, "headers", None) or {}).get(
+                                    "Content-Type", ""
+                                ),
+                            )
+                        except Exception:  # noqa: BLE001
+                            _refusal = ""
                         _LOGGER.debug(
-                            "Website authproxy GET %s → HTTP %s (optional read "
+                            "Website authproxy GET %s → HTTP %s%s (optional read "
                             "unavailable for this car — not a session failure)",
-                            _safe_url(url), resp.status,
+                            _safe_url(url), resp.status, _refusal,
                         )
                         if record_as:
-                            self.probe_outcomes[record_as] = str(resp.status)
+                            self.probe_outcomes[record_as] = f"{resp.status}{_refusal}"
                         return None
                     # #2 — decode a KNOWN BFF error code from the body so a
                     # plain auth wall (dead session) is distinguishable from a

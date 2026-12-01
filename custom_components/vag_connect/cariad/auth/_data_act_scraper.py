@@ -152,6 +152,14 @@ _DEFAULT_DATA_CLUSTERS = (
     "Vehicle Warning Lights",
 )
 
+# #2178 — VW's data dictionary lists 14 fields only under "Vehicle Status",
+# none of them under the six above: among them boardnetBatteryVoltageIndication
+# (the 12 V reading) and the primary engine's oil temperature. The portal UI
+# trace above did not send this cluster, so whether the portal takes it is not
+# verified: the kickoff asks with it first and, if that is refused or does not
+# show up, again with the six alone.
+_EXTRA_DATA_CLUSTERS = ("Vehicle Status",)
+
 
 # DataActSessionExpiredError is defined right after DataActScraperError
 # below; both subclass Exception.
@@ -1148,9 +1156,21 @@ class DataActScraper:
 
         identifier = _secrets.token_hex(16)  # 32 chars
         now = datetime.now(timezone.utc).replace(microsecond=0)
-        clusters = list(data_clusters or _DEFAULT_DATA_CLUSTERS)
+        # #2178 — the six default clusters first WITH the extra ones, then
+        # alone: a 4xx, or a request that does not show up on readback, moves
+        # on to the next attempt exactly as for the durations below, so an
+        # extra cluster the portal does not take costs at most two attempts
+        # and never the feed. An explicit ``data_clusters`` is sent as given.
+        cluster_sets: list[list[str]] = (
+            [list(data_clusters)] if data_clusters else [
+                [*_DEFAULT_DATA_CLUSTERS, *_EXTRA_DATA_CLUSTERS],
+                list(_DEFAULT_DATA_CLUSTERS),
+            ]
+        )
 
-        def _body(duration: str, days: int | None) -> dict[str, Any]:
+        def _body(
+            duration: str, days: int | None, clusters: list[str]
+        ) -> dict[str, Any]:
             body: dict[str, Any] = {
                 "Name": name,
                 "Identifier": identifier,
@@ -1189,12 +1209,17 @@ class DataActScraper:
         # no-expiry body shape against the live portal from here, and a
         # rejected kickoff means NO data feed at all. Asking for less is far
         # better than asking for nothing.
-        attempts: list[tuple[str, int | None]] = [
+        durations: list[tuple[str, int | None]] = [
             ("No Expiry", None),            # UI-native: null EndDate, not now+3650d
             ("One Month", duration_days),   # proven-emitting finite fallback
         ]
+        attempts: list[tuple[str, int | None, list[str]]] = [
+            (duration, days, clusters)
+            for clusters in cluster_sets
+            for duration, days in durations
+        ]
         url = _PORTAL_BASE + _CUSTOM_REQUEST_POST_PATH.format(vin=vin)
-        for index, (duration, days) in enumerate(attempts):
+        for index, (duration, days, clusters) in enumerate(attempts):
             last = index == len(attempts) - 1
             headers = {
                 "Accept": "application/json",
@@ -1214,7 +1239,7 @@ class DataActScraper:
             try:
                 async with self._session.post(
                     url,
-                    json=_body(duration, days),
+                    json=_body(duration, days, clusters),
                     timeout=ClientTimeout(total=30),
                     headers=self._hdrs(headers),
                 ) as resp:
@@ -1251,10 +1276,11 @@ class DataActScraper:
                             return confirmed
                         if not last:
                             _LOGGER.info(
-                                "kickoff_custom_data_request: Duration=%r returned "
-                                "%s but no active request appeared on readback — "
-                                "retrying with %r",
-                                duration, resp.status, attempts[index + 1][0],
+                                "kickoff_custom_data_request: Duration=%r (%d "
+                                "clusters) returned %s but no active request "
+                                "appeared on readback — retrying with %r (%d clusters)",
+                                duration, len(clusters), resp.status,
+                                attempts[index + 1][0], len(attempts[index + 1][2]),
                             )
                             continue
                         # b11 (#1273 steemandavid) — on an anonymous-AEM portal
@@ -1284,9 +1310,11 @@ class DataActScraper:
                     if not last:
                         _LOGGER.info(
                             "kickoff_custom_data_request: attempt with "
-                            "Duration=%r → HTTP %s; trying %r next; "
+                            "Duration=%r (%d clusters) → HTTP %s; trying %r "
+                            "(%d clusters) next; "
                             "x-sky-isauth=%s ct=%s; body (%d bytes): %s",
-                            duration, resp.status, attempts[index + 1][0],
+                            duration, len(clusters), resp.status,
+                            attempts[index + 1][0], len(attempts[index + 1][2]),
                             is_auth, ctype, len(body_text), snippet,
                         )
                         continue
