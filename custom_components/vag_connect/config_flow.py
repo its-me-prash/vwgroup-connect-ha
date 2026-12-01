@@ -3936,7 +3936,7 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                     ),
                 ): _LITERS_SELECTOR,
                 # #2209 - hours of capture age before "Data stale" and the portal
-                # health state "Stale" switch on (default 72; 8 x interval on top).
+                # health state "Stale" switch on (default 24 since #1917; 8 x interval on top).
                 vol.Optional(
                     CONF_STALE_THRESHOLD_HOURS,
                     default=current_options.get(

@@ -313,7 +313,7 @@
           "switch_vwde_only": "Passer cette entrée à Volkswagen.de seul (irréversible, lecture seule)"
         },
         "data_description": {
-          "stale_threshold_hours": "Âge maximal de l'horodatage de saisie du véhicule avant que « Données périmées » et l'état du portail « Périmé » ne s'activent. Par défaut 72 heures, de 1 à 168. Jamais moins de 8 intervalles de mise à jour. La réparation pour données périmées garde son propre seuil minimal de 72 heures : une valeur plus basse ne la déclenche donc pas plus tôt.",
+          "stale_threshold_hours": "Âge maximal de l'horodatage de saisie du véhicule avant que « Données périmées » et l'état du portail « Périmé » ne s'activent. Par défaut 24 heures, de 1 à 168. Jamais moins de 8 intervalles de mise à jour. La réparation pour données périmées garde son propre seuil minimal de 72 heures : une valeur plus basse ne la déclenche donc pas plus tôt.",
           "scan_interval": "Fréquence de mise à jour (minutes). Minimum: 3.",
           "spin": "S-PIN pour le verrouillage des portes.",
           "enable_reverse_geocoding": "Envoie le GPS de stationnement à OpenStreetMap Nominatim pour obtenir rue/ville. Désactivé par défaut (confidentialité).",

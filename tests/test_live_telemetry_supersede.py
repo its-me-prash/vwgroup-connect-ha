@@ -77,11 +77,13 @@ class TestScopedAndSafe:
         assert m.field_sources["battery_soc"] == "eu_data_act"
 
     def test_non_live_telemetry_field_is_not_superseded(self):
-        # odometer is monotonic-protected elsewhere and is NOT in the live set:
-        # the plain gap-fill (primary wins) must still stand.
+        # odometer is monotonic-protected elsewhere and is NOT in the live set.
+        # #2072 (maintainer decision 2026-12-01): a strictly HIGHER plausible live
+        # reading now takes over via its own rule (test_2072_odometer_live_higher);
+        # an equal or LOWER live reading must still leave the batch value alone.
         assert "odometer_km" not in _LIVE_TELEMETRY
         eu = _v(odometer_km=1000)
-        live = _v(odometer_km=1005)
+        live = _v(odometer_km=995)
         m = merge_channels([("eu_data_act", eu), ("website_authproxy", live)])
         assert m.odometer_km == 1000  # EU-DA primary keeps it (not superseded)
 
@@ -162,7 +164,7 @@ class TestClosureSupersede:
         assert "service_km" not in _LIVE_CLOSURE
         assert "fuel_level" not in _LIVE_CLOSURE
         eu = _v(odometer_km=1000, service_km=15000)
-        live = _v(odometer_km=1005, service_km=14000)
+        live = _v(odometer_km=995, service_km=14000)  # lower: #2072 does not apply
         m = merge_channels([("eu_data_act", eu), ("website_authproxy", live)])
         assert m.odometer_km == 1000            # batch primary keeps it
         assert m.service_km == 15000

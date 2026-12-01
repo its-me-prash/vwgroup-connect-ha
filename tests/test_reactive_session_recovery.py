@@ -216,7 +216,7 @@ def test_the_proactive_remint_is_still_gated_to_one_strategy() -> None:
 
     from custom_components.vag_connect.cariad.api import base as _base
 
-    src = inspect.getsource(_base.CariadBaseClient._request)
+    src = inspect.getsource(_base.CariadBaseClient._request_locked)
     idx = src.index("_DEVICE_GRANT_REMINT_SKEW_S")
     window = src[max(0, idx - 900):idx + 200]
     assert 'strategy", "") == "device_grant"' in window
