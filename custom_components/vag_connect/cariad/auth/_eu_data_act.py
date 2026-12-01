@@ -1038,6 +1038,10 @@ _PAIRED_VALUE_UUIDS: frozenset[str] = frozenset({
 # neighbouring capture entry. The stamp itself is recorded either way; the
 # borrowed ones are listed in ``field_captured_inherited`` (display only).
 _DISPLAY_OWN_STAMP_TARGETS: frozenset[str] = frozenset({"battery_soc", "odometer_km"})
+# #1881 — targets whose OWN stamp is marked for ``reconcile`` only. Only an own
+# stamp gets an entry (False); a borrowed one gets none. The display skips a
+# stamp only on True, so what a sensor shows does not change for these.
+_GUARD_OWN_STAMP_TARGETS: frozenset[str] = frozenset({"climatisation_state"})
 
 
 def _collect_paired_ts(payload: Any) -> dict[str, float]:
@@ -2530,6 +2534,11 @@ def map_dataset_to_vehicle_data(
                         d.field_captured_inherited[attr] = (
                             chosen in (field_ts_inherited or ())
                         )
+                    elif (
+                        attr in _GUARD_OWN_STAMP_TARGETS
+                        and chosen not in (field_ts_inherited or ())
+                    ):
+                        d.field_captured_inherited[attr] = False
         for cand in [c for c in (chosen, *names) if c]:
             vals = (contested or {}).get(cand)
             if vals and len(vals) > 1:

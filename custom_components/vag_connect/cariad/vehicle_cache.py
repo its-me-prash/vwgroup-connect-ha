@@ -620,6 +620,26 @@ def _soc_own_ts(snapshot: dict[str, Any], now: datetime) -> datetime | None:
     return at
 
 
+def _climate_own_ts(snapshot: dict[str, Any], now: datetime) -> datetime | None:
+    """The climate state's own capture time, or None when it is no evidence (#1881).
+
+    The portal mapper marks an own time with False in ``field_captured_inherited``
+    and leaves a borrowed one unmarked. A snapshot without the mark (an older
+    version, another channel) gives no evidence, and neither does a time later
+    than ``now`` plus ``SOC_TS_FUTURE_MARGIN_S``.
+    """
+    ts = snapshot.get("field_captured_ts")
+    inherited = snapshot.get("field_captured_inherited")
+    if not isinstance(ts, dict) or not isinstance(inherited, dict):
+        return None
+    if inherited.get("climatisation_state") is not False:
+        return None
+    at = _as_aware_dt(ts.get("climatisation_state"))
+    if at is None or (at - now).total_seconds() > SOC_TS_FUTURE_MARGIN_S:
+        return None
+    return at
+
+
 def _soc_older_than_recorded(
     fresh: dict[str, Any], previous: dict[str, Any], now: datetime,
 ) -> bool:
@@ -664,6 +684,13 @@ def _restore_provenance(
             mine.pop(field, None)
         if mine or key in merged:
             merged[key] = mine
+
+
+# #1881 — what the portal fills beside the climate state and what is kept with it.
+_CLIMATE_TRAVELLING_FIELDS: tuple[str, ...] = (
+    "climatisation_state", "climatisation_active",
+    "climate_remaining_time_min", "climatisation_reason",
+)
 
 
 def _restore_soc_provenance(
@@ -1656,6 +1683,33 @@ def reconcile(
         )
         merged["last_seen_at"] = previous["last_seen_at"]
 
+    # #1881 — never replace a climate reading with an older one. Only an own
+    # capture time on both sides counts; equal times change nothing (the
+    # tie-break is a later part of #1881). The state keeps the fields that
+    # travel with it, and this runs before the #1231 gate below so that gate
+    # sees the kept state. Which dataset fills climatisation_active and the
+    # ETA is not recorded per field, so they are kept with the state: the
+    # conservative choice, one consistent reading instead of a mix.
+    if merged.get("climatisation_state") is not None and previous.get(
+        "climatisation_state"
+    ) is not None:
+        _now_c = datetime.now(tz=timezone.utc)
+        _clim_then = _climate_own_ts(previous, _now_c)
+        _clim_new = _climate_own_ts(fresh, _now_c)
+        if _clim_then is not None and _clim_new is not None and _clim_new < _clim_then:
+            if merged.get("climatisation_state") != previous["climatisation_state"]:
+                notes.append(
+                    f"climatisation_state {merged.get('climatisation_state')} is an "
+                    f"older sample than the recorded {previous['climatisation_state']}; "
+                    "kept the recorded reading (#1881)"
+                )
+            for _cf in _CLIMATE_TRAVELLING_FIELDS:
+                if previous.get(_cf) is None:
+                    merged.pop(_cf, None)
+                else:
+                    merged[_cf] = previous[_cf]
+            _keep_recorded_provenance(merged, previous, "climatisation_state")
+            _keep_recorded_provenance(merged, previous, "climatisation_reason")
     # #1231 (Ra72xx) — climate ETA idle-gate. "Time remaining to target temp" is
     # only meaningful while climatisation is actually running. On a multi-channel
     # car the state is live-superseded to OFF (from a live channel) while the ETA

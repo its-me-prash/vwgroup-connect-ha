@@ -67,6 +67,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Vehicle Data Scout: the request counter of the auxiliary-heating timers is no longer reported as a new field (#2273).** `climatisationTimers.auxiliaryHeatingTimersStatus.requests` is a queue of pending requests, not vehicle data, like the counter on the auxiliary-heating status that #1154 silenced. Covered by `tests/test_2273_auxheating_timers_requests_silenced.py`.
 
+- **A climate state with an older reading no longer replaces a newer one (#1881).** On the EU Data Act portal, an older climate reading (for example VENTILATION captured the day before) could replace a newer one (HEATING) between polls, and the shown capture time went backwards. When the fresh climate state and the recorded one both carry a capture time of their own, and the fresh one is strictly older, the recorded state is kept together with its active flag, remaining time, reason and capture times. A borrowed capture time, a missing one, equal times and a missing fresh state change nothing. Covered by `tests/test_1881_climate_older_sample.py`. This is part 1; the tie-break for equal times waits for the reporter's export, and it has not been tried on a car.
+
 ## [5.8.0] - 2026-11-28 — "One channel / Ein Kanal"
 
 ### Hinzugefügt / Added
