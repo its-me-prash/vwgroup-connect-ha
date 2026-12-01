@@ -1803,9 +1803,27 @@ class CariadBaseClient:
         """Authenticated request; see ``_request_locked`` for the retry rules.
 
         #1850 — this wrapper only adds the single probe out of a Škoda 430 hold.
-        The probe runs under the lock exemption of its own task; if it comes
-        back without a rate-limit error the hold is lifted, if it comes back
-        429 / 430 ``_request_locked`` has already started the full hold again.
+        The probe runs under the lock exemption of its own task, and it is ONE
+        request: ``_request_locked`` sends no retry for a 5xx or a network error
+        while ``_probing``. Outcomes:
+
+        * success: the hold is lifted and the next poll runs normally;
+        * 429 / 430: ``_request_locked`` has already started the full 2 h hold
+          again from now, with no new probe;
+        * anything else (404 / 403, 5xx, network error, a failed token
+          refresh): the probe says nothing about the limit, so the hold stays
+          and a new probe is armed ``_SKODA_430_PROBE_S`` from now. Without
+          this the account would stay shut for the rest of the 2 h, because
+          the probe was already used.
+
+        Which call is the probe: whichever call reaches this point first after
+        the delay, which can be an optional read or a user command, not
+        necessarily the main status call. That is acceptable because the probe
+        only has to show whether Škoda still answers 430 / 429; any answer
+        other than those ends the question or re-arms it, and a command that
+        fails here raises as it would anywhere else. The other calls of the
+        same poll still meet the local hold until the probe has succeeded;
+        polling resumes on the next poll.
         """
         if _attempt != 0 or not self._claim_rate_probe():
             return await self._request_locked(
@@ -1820,6 +1838,12 @@ class CariadBaseClient:
             result = await self._request_locked(
                 method, url, retry, _attempt, send_once=send_once, **kwargs
             )
+        except BaseException as err:
+            if not (isinstance(err, APIError) and err.status in (429, 430)):
+                # Not a verdict on the limit: keep the hold, try once more later.
+                # Only while the hold still runs; it never gets longer here.
+                self._rate_probe_at = time.monotonic() + _SKODA_430_PROBE_S
+            raise
         finally:
             self._rate_probe_task = None
         self._rate_limit_locked_until = None
@@ -2036,7 +2060,15 @@ class CariadBaseClient:
                             else None
                         ),
                     )
-                if resp.status in (500, 502, 503, 504) and _send_once:
+                if resp.status in (500, 502, 503, 504) and _probing:
+                    # #1850 — the probe is exactly one request: no repeat 3, 6
+                    # and 12 s later while the account is held. The error is
+                    # raised below and the probe is re-armed by ``_request``.
+                    _LOGGER.debug(
+                        "Server error %d from %s on the 430 probe — not retrying",
+                        resp.status, _redact_url(url),
+                    )
+                elif resp.status in (500, 502, 503, 504) and _send_once:
                     # #2241 — a command is not sent again after a server error.
                     # The backend accepts a command and runs it on the car
                     # later, so a 5xx does not show whether this one already
@@ -2100,7 +2132,13 @@ class CariadBaseClient:
                     return await resp.json()
                 return await resp.text()
         except _TRANSIENT_NET_ERRORS as err:
-            if _send_once:
+            if _probing:
+                # #1850 — one request only; ``_request`` re-arms the probe.
+                _LOGGER.debug(
+                    "Transient network error (%s) on the 430 probe — not retrying",
+                    type(err).__name__,
+                )
+            elif _send_once:
                 # #2241 — the same for a broken connection: a timeout, a
                 # dropped connection or a broken answer can come after the
                 # command was delivered. A failed connect could not have, but

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 
 from custom_components.vag_connect.cariad.api import base
@@ -47,6 +48,8 @@ def _client(cls: type, responses: list[AsyncMock]) -> tuple[object, dict]:
     def side_effect(*_a: object, **_k: object) -> AsyncMock:
         r = responses[min(calls["i"], len(responses) - 1)]
         calls["i"] += 1
+        if isinstance(r, BaseException):
+            raise r
         return r
 
     session = MagicMock()
@@ -196,3 +199,68 @@ async def test_other_brands_keep_the_flat_hold(clock: _Clock) -> None:
     with pytest.raises(APIError):
         await _get(client)
     assert calls["i"] == 1
+
+
+# --- review round: exactly one request, and a probe that fails for another reason
+
+@pytest.mark.asyncio
+async def test_probe_503_is_one_request_and_arms_a_new_probe(clock: _Clock) -> None:
+    client, calls = await _held_by_430([_resp(503), _resp(200)])
+    clock.now += _SKODA_430_PROBE_S + 1
+    with pytest.raises(APIError) as ei:
+        await _get(client)
+    assert ei.value.status == 503
+    assert calls["i"] == 2, "the probe was retried after a 5xx"
+    assert client._rate_lockout_remaining() > 0
+    assert client._rate_probe_at is not None
+    assert abs(client._rate_probe_at - (clock.now + _SKODA_430_PROBE_S)) < 1
+
+
+@pytest.mark.asyncio
+async def test_probe_connection_error_is_one_request_and_arms_a_new_probe(
+    clock: _Clock,
+) -> None:
+    client, calls = await _held_by_430(
+        [aiohttp.ServerDisconnectedError("down"), _resp(200)]
+    )
+    clock.now += _SKODA_430_PROBE_S + 1
+    with pytest.raises(APIError):
+        await _get(client)
+    assert calls["i"] == 2, "the probe was retried after a network error"
+    assert client._rate_lockout_remaining() > 0
+    assert client._rate_probe_at is not None
+
+
+@pytest.mark.asyncio
+async def test_probe_404_keeps_the_hold_and_arms_a_new_probe(clock: _Clock) -> None:
+    client, calls = await _held_by_430([_resp(404), _resp(200)])
+    clock.now += _SKODA_430_PROBE_S + 1
+    with pytest.raises(APIError) as ei:
+        await _get(client)
+    assert ei.value.status == 404
+    assert calls["i"] == 2
+    assert client._rate_lockout_remaining() > 0
+    assert abs(client._rate_probe_at - (clock.now + _SKODA_430_PROBE_S)) < 1
+    # before the new probe time: still held, no request
+    clock.now += _SKODA_430_PROBE_S - 5
+    with pytest.raises(APIError):
+        await _get(client)
+    assert calls["i"] == 2
+    # 30 min after the first probe: the next one goes out and lifts the hold
+    clock.now += 10
+    assert await _get(client) == {"ok": True}
+    assert calls["i"] == 3
+    assert client._rate_lockout_remaining() == 0
+
+
+@pytest.mark.asyncio
+async def test_rearmed_probe_never_outlives_the_hold(clock: _Clock) -> None:
+    client, calls = await _held_by_430([_resp(404)])
+    # first probe late in the hold: the re-armed time lies after the hold ends
+    clock.now += _LOCKOUT_430_S - 60
+    with pytest.raises(APIError):
+        await _get(client)
+    assert calls["i"] == 2
+    clock.now += _SKODA_430_PROBE_S + 1  # hold is over, nothing claims a probe
+    assert client._rate_lockout_remaining() == 0
+    assert not client._claim_rate_probe()
