@@ -17,7 +17,12 @@ import math
 from datetime import datetime, timezone
 from typing import Any
 
-from ._util import SOC_TS_FUTURE_MARGIN_S, drop_odometer_sentinel
+from ._util import (
+    ODOMETER_ABS_JUMP_KM,
+    SOC_TS_FUTURE_MARGIN_S,
+    drop_odometer_sentinel,
+    odometer_jump_ceiling_km,
+)
 
 VEHICLE_CACHE_VERSION = 1
 
@@ -420,9 +425,8 @@ MONOTONIC_INCREASING_FIELDS: tuple[str, ...] = (
 #     offline-then-resume gap (a seasonal car offline for months).
 #   * ABS   — absolute catastrophic ceiling, used only when the elapsed time
 #     cannot be established; no real poll ever adds this many km.
-_ODOMETER_BURST_KM = 800.0
-_ODOMETER_RATE_KM_PER_DAY = 1500.0
-_ODOMETER_ABS_JUMP_KM = 50_000.0
+# The three values live in ``_util`` (#2072: the channel merge uses the same
+# ceiling and must not import this module).
 
 # Raw portal field name -> the entity attribute it fills, for the contested
 # reading resolver below. Deliberately explicit and NUMERIC-only: comparing a
@@ -500,17 +504,17 @@ def _odometer_jump_note(
     t_new = _as_aware_dt(fresh.get("last_seen_at"))
     if t_old is not None and t_new is not None and t_new > t_old:
         elapsed_days = (t_new - t_old).total_seconds() / 86400.0
-        ceiling = _ODOMETER_BURST_KM + _ODOMETER_RATE_KM_PER_DAY * elapsed_days
+        ceiling = odometer_jump_ceiling_km(elapsed_days)
         if jump > ceiling:
             return (
                 f"odometer_km jumped {old}->{new} (+{jump:.0f} km in "
                 f"{elapsed_days:.3f} d, ceiling {ceiling:.0f}); kept {old} (#2054)"
             )
         return None
-    if jump > _ODOMETER_ABS_JUMP_KM:
+    if jump > ODOMETER_ABS_JUMP_KM:
         return (
             f"odometer_km jumped {old}->{new} (+{jump:.0f} km, no usable "
-            f"capture-time delta; absolute ceiling {_ODOMETER_ABS_JUMP_KM:.0f}); "
+            f"capture-time delta; absolute ceiling {ODOMETER_ABS_JUMP_KM:.0f}); "
             f"kept {old} (#2054)"
         )
     return None
@@ -1639,7 +1643,7 @@ def reconcile(
     # #2054 — reject an implausible odometer UP-jump BEFORE the monotonic guard
     # below can freeze it forever. INGEST-only: this prevents a new car from
     # latching; it does not heal a cache already stuck high (those users reload
-    # the integration once). Thresholds + rationale at _ODOMETER_BURST_KM.
+    # the integration once). Thresholds + rationale in the #2054 comment above ``_CONTESTED_ATTR``.
     _odo_old = previous.get("odometer_km")
     _jump_note = _odometer_jump_note(
         merged.get("odometer_km"), _odo_old, fresh, previous
