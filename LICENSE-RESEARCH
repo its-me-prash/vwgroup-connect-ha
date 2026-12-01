@@ -48,8 +48,9 @@ Notices:
 This license applies ONLY to research artifacts. The integration
 source code (everything under `custom_components/vag_connect/`,
 `scripts/`, `tests/`, and the top-level Python/JSON/YAML files)
-remains licensed under the Apache License 2.0 — see the separate
-`LICENSE` file.
+remains licensed under the GNU Affero General Public License v3.0
+or later — see the separate `LICENSE` file and the additional terms
+in `ATTRIBUTION.md`.
 
 If you wish to use research artifacts in a commercial product,
 fork them as derivative works, or otherwise act outside the scope of
