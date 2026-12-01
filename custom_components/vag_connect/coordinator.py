@@ -670,6 +670,21 @@ def _retry_5xx_snapshot(client: Any) -> dict[str, Any]:
     return out if isinstance(out, dict) else {}
 
 
+def _charge_ledger_snapshot(client: Any) -> dict[str, Any]:
+    """#2077 — the client's charged-energy counts for the vehicle cache, or
+    ``{}``. Same contract as ``_retry_5xx_snapshot``: a client without counts
+    or a failing export never stops the vehicle snapshot from being written.
+    """
+    export = getattr(client, "export_charge_ledger", None)
+    if not callable(export):
+        return {}
+    try:
+        out = export()
+    except Exception:  # noqa: BLE001
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
 def _drop_anchor_advanced(
     previous: datetime | None, current: datetime | None,
 ) -> bool:
@@ -2583,6 +2598,17 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     "for %s — it belongs to a different account than this "
                     "re-authenticated entry (#1878).", brand,
                 )
+        # #2077 — the charged-energy count belongs to the account like the
+        # vehicle snapshot, so it is restored under the same identity check.
+        if _identity_ok and isinstance(cached, dict):
+            _restore_ledger = getattr(
+                self._cariad_client, "restore_charge_ledger", None
+            )
+            if callable(_restore_ledger):
+                try:
+                    _restore_ledger(cached.get("charge_ledger"))
+                except Exception:  # noqa: BLE001
+                    pass
         if _identity_ok and cached and isinstance(cached.get("vehicles"), dict):
             _restored_vins: list[str] = []
             with self._vehicles_lock:
@@ -9684,6 +9710,12 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 ),
                 # #1973 — the 5xx retry memory (method + path per entry).
                 "retry_5xx": _retry_5xx_snapshot(
+                    getattr(self, "_cariad_client", None)
+                ),
+                # #2077 — the Škoda charged-energy count per car (a total and
+                # the session keys already in it), so a restart does not count
+                # the statistics window a second time.
+                "charge_ledger": _charge_ledger_snapshot(
                     getattr(self, "_cariad_client", None)
                 ),
                 # #1878 — fingerprint of the account this snapshot belongs to, so
