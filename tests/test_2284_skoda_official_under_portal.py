@@ -78,6 +78,56 @@ def test_auto_mode_still_reads_the_portal_first() -> None:
     c._supplementary_official.get_status.assert_not_awaited()
 
 
+def test_a_car_without_a_key_is_not_asked_and_pauses_nothing() -> None:
+    """A no-data poll now reaches the official read for every car of the entry.
+    A car without a key must not count as a failed read: the failure streak is
+    channel-wide, so it would pause the official reads of the keyed cars too."""
+    c = SkodaClient.__new__(SkodaClient)
+    c._session = object()
+    c._spin = "1234"
+    c._official_5xx_streak = 0
+    c._official_skip_until = 0.0
+    c.arm_supplementary_official(api_key="", keys_by_vin={"VIN1": "key-1"})
+    c._supplementary_official.get_status = AsyncMock(
+        return_value=VehicleData(vin="VIN1", battery_soc=50)
+    )
+
+    assert asyncio.run(c._official_read_rate_safe("VIN2")) is None
+    c._supplementary_official.get_status.assert_not_awaited()
+    assert c._official_skip_until == 0.0
+    assert c._official_5xx_streak == 0
+
+    got = asyncio.run(c._official_read_rate_safe("VIN1"))
+    assert got is not None and got.battery_soc == 50
+
+
+def test_a_rejected_key_pauses_nothing_but_a_server_error_still_does() -> None:
+    from custom_components.vag_connect.cariad.exceptions import (
+        APIError,
+        AuthenticationError,
+    )
+
+    c = SkodaClient.__new__(SkodaClient)
+    c._official_5xx_streak = 0
+    c._official_skip_until = 0.0
+    c._supplementary_official = _official(None)
+    c._supplementary_official.get_status = AsyncMock(
+        side_effect=AuthenticationError("key rejected (401)")
+    )
+
+    assert asyncio.run(c._official_read_rate_safe("VIN2")) is None
+    assert c._official_skip_until == 0.0
+    assert c._official_5xx_streak == 0
+
+    # the #1850 brake is unchanged for a server error
+    c._supplementary_official.get_status = AsyncMock(
+        side_effect=APIError(500, "vehicles/VIN1", "boom")
+    )
+    assert asyncio.run(c._official_read_rate_safe("VIN1")) is None
+    assert c._official_5xx_streak == 1
+    assert c._official_skip_until > 0.0
+
+
 # ── the shared helper ────────────────────────────────────────────────────────
 
 
@@ -131,6 +181,36 @@ def test_no_second_official_request_for_a_payload_it_served() -> None:
 
     read.assert_not_awaited()
     assert enriched["battery_soc"] == 50
+
+
+def test_no_second_request_when_a_supplementary_channel_was_merged_in() -> None:
+    read = AsyncMock(return_value=VehicleData(vin="VIN1", battery_soc=60))
+    coord = _bare(SimpleNamespace(official_live_read=read))
+    enriched = {"vin": "VIN1", "source_channel": "skoda_official+eu_data_act"}
+
+    asyncio.run(coord._merge_official_live("VIN1", enriched))
+
+    read.assert_not_awaited()
+
+
+def test_a_failover_reading_keeps_its_channel_through_the_merge() -> None:
+    """The hard-failure path sends the revived snapshot through
+    ``_merge_supplementary``. It used to label it with the primary channel, which
+    booked the official values to the channel that had failed and let
+    ``_merge_official_live`` ask the official API again in the same poll."""
+    from custom_components.vag_connect.cariad._channel_merge import annotate_provenance
+
+    coord = _bare(SimpleNamespace(supplementary_readers=lambda vin: []))
+    coord._primary_channel_name = lambda: "skoda"  # type: ignore[method-assign]
+
+    served = annotate_provenance("skoda_official", VehicleData(vin="VIN1", battery_soc=50))
+    got = asyncio.run(coord._merge_supplementary("VIN1", served))
+    assert got.source_channel == "skoda_official"
+    assert got.field_sources["battery_soc"] == "skoda_official"
+
+    plain = VehicleData(vin="VIN1", battery_soc=50)
+    got = asyncio.run(coord._merge_supplementary("VIN1", plain))
+    assert got.source_channel == "skoda"
 
 
 def test_a_portal_payload_still_gets_the_official_merge() -> None:

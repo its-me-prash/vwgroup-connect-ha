@@ -756,6 +756,13 @@ class SkodaClient(CariadBaseClient):
         off = self._supplementary_official
         if off is None:
             return None
+        # #2284 — a car without a key of its own (and no manual key) is not asked.
+        # The request would be refused before it is sent, and counting that as a
+        # failed read would start the #1850 pause below for every car of the
+        # entry, also for the ones whose key works.
+        has_key = getattr(off, "has_key_for", None)
+        if callable(has_key) and not has_key(vin):
+            return None
         # #2165 (@matroeh) — ask for this VIN's key. The shared flag blocked every
         # VIN as soon as one key's budget ran out.
         if off.over_rate_limit_for(vin) is True:
@@ -768,6 +775,11 @@ class SkodaClient(CariadBaseClient):
             return None
         try:
             got = await off.get_status(vin)
+        except AuthenticationError:
+            # #2284 — this car's key was rejected (expired, or bound to another
+            # car). That says nothing about the other keys, so it does not start
+            # the channel-wide pause; the car is asked again on the next poll.
+            return None
         except Exception:  # noqa: BLE001
             # #2165 — a rate-limit answer already blocks THIS VIN's key for the
             # window the server gave; counting it toward the channel-wide failure

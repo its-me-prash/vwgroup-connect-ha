@@ -5674,6 +5674,15 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         never sink the poll, and command routing is never touched."""
         from .cariad._channel_merge import annotate_provenance  # noqa: PLC0415
 
+        # #2284 — a snapshot the Škoda official failover served after a failed
+        # primary read keeps that channel's name. Labelled as the primary, its
+        # values were booked to the channel that had just failed, and
+        # _merge_official_live asked the official API a second time this poll.
+        origin = (
+            "skoda_official"
+            if getattr(primary, "source_channel", None) == "skoda_official"
+            else self._primary_channel_name()
+        )
         client = self._cariad_client
         readers = getattr(client, "supplementary_readers", None)
         suppliers = list(readers(vin)) if readers is not None else []
@@ -5702,11 +5711,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # still has an origin. Record it so a single-channel car can name
             # its source like everyone else; nothing else about the snapshot is
             # touched.
-            return annotate_provenance(self._primary_channel_name(), primary)
+            return annotate_provenance(origin, primary)
         from .cariad._channel_merge import gather_and_merge  # noqa: PLC0415
         try:
             merged = await gather_and_merge(
-                self._primary_channel_name(), primary, suppliers,
+                origin, primary, suppliers,
                 preferred=self._read_priority_channel(vin),
                 # #1827 — hand the client's probe sink along so a supplementary
                 # channel dropping out shows up in the diagnostics instead of
@@ -5728,7 +5737,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     pass
             # Still attribute what we did get — losing provenance exactly when
             # a channel misbehaves is when it's most worth having.
-            return annotate_provenance(self._primary_channel_name(), primary)
+            return annotate_provenance(origin, primary)
         # v4.7.10 (#465, toglo) — when every supplier failed or returned nothing,
         # gather_and_merge hands back the bare primary with no provenance, and the
         # rare all-default merge leaves source_channel None too. A healthy cycle
@@ -5737,7 +5746,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # sensor between polls. Attribute it to the primary channel like every
         # other single-channel reading.
         if getattr(merged, "source_channel", None) is None:
-            merged = annotate_provenance(self._primary_channel_name(), merged)
+            merged = annotate_provenance(origin, merged)
         if getattr(primary, "no_data", False) and merged is not primary:
             # The primary brought nothing and the held source is the only one
             # that did. A dongle reading is not a contact with the car, so it
@@ -5977,9 +5986,10 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         read = getattr(client, "official_live_read", None)
         if read is None:
             return
-        # #2284 — a payload that already IS the official read (the failover served
-        # it this poll) needs no second request against the 20/hour budget.
-        if enriched.get("source_channel") == "skoda_official":
+        # #2284 — a payload the official failover served this poll (alone, or
+        # merged with a supplementary channel) needs no second request against
+        # the 20/hour budget.
+        if "skoda_official" in str(enriched.get("source_channel") or "").split("+"):
             return
         try:
             off = await read(vin)
