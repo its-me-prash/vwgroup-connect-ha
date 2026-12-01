@@ -83,6 +83,10 @@ _REDACT_KEYS = frozenset({
     CONF_ABRP_USER_TOKEN,
     CONF_USERNAME,
     "vin",
+    # #923 (@Joassens, 5.8.0) — the vgql ``csid`` is the car's stable
+    # Customer Service ID (cariad/models.py), an identifier of the same kind
+    # as the VIN, and it reached the download in clear text.
+    "csid",
     "address",
     "parking_address",
     # b7 (grounded audit P0-2a) — parking_address is redacted but its sibling
@@ -406,6 +410,15 @@ _GPS_KEYS = frozenset({
 })
 
 
+_FIELD_META_KEYS = frozenset({
+    "field_sources",
+    "field_captured_ts",
+    "field_captured_inherited",
+    "field_source_leaf",
+    "field_carried_since",
+})
+
+
 def _redact_charging_profiles(value: Any, *, gps_round: bool = False) -> Any:
     """Mask the owner's label on each charging profile, keep the rest.
 
@@ -514,6 +527,17 @@ def _scrub(value: Any, *, gps_round: bool = False) -> Any:
                 # ({VIN: {key, id, validUntil}}): mask each record (the ``key`` is a
                 # live credential) while keeping the masked-VIN count for triage.
                 scrubbed[sk] = _redact_identifier_map(v)
+            elif k in _FIELD_META_KEYS and isinstance(v, dict):
+                # #923 (@Joassens, 5.8.0) — per-field bookkeeping: the KEYS are
+                # our own field names and the values a channel, a leaf name, a
+                # time or a flag. The ``latitude`` key in ``field_sources`` is
+                # not a coordinate, yet the _GPS_KEYS branch masked the channel
+                # name behind it, so the file hid where the position came from.
+                # The values still pass the string branch, which masks a VIN,
+                # an e-mail or a coordinate pair by pattern.
+                scrubbed[sk] = {
+                    _mask_key(fk): _scrub(fv, gps_round=gps_round) for fk, fv in v.items()
+                }
             elif k == "charging_profiles":
                 # #923 follow-up — the per-profile label; the coordinates in the
                 # same objects are caught by the _GPS_KEYS branch above.

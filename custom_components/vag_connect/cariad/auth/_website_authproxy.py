@@ -2327,6 +2327,14 @@ class WebsiteAuthProxyConnector:
                 self._vin_backend[v.vin] = v.mod_backend or ""
                 # Observability only (diagnostics) — the pre-flight MBB verdict.
                 self.mbb_eligibility[v.vin] = mbb_eligibility(v)
+            # #923 (@RobBuijs, ID. Buzz) — every gdc read answered 412 on a car
+            # that is not MBB, and the file could not say which backend the
+            # relations reported, so the gdc pick could not be checked. Record
+            # the backend labels (no VIN) next to the 412 outcomes.
+            if self._vin_backend:
+                self.probe_outcomes["vwde_backend"] = ", ".join(
+                    sorted({b or "(none)" for b in self._vin_backend.values()})
+                )
         return rels
 
     def _gdc(self, vin: str) -> str:

@@ -1094,7 +1094,7 @@ class CompanionChannel:
                 # absent stops the walk as usual.
                 nodes = await self._scroll_up(nodes)
             node = self._step_node(nodes, step)
-            point = tap_point_for(node, step.tap_fraction) if node is not None else None
+            point = tap_point_for(node, step.tap_fraction, nodes) if node is not None else None
             if point is None:
                 _LOGGER.debug(
                     "companion %s: nav step '%s' is not on the current screen; "
