@@ -111,7 +111,9 @@ _LIVE_TELEMETRY = frozenset({
 # NOT a safe proxy for "freshest":
 #   - odometer_km: monotonic and monotonic-protected elsewhere; a lower-priority
 #     live channel could hold a staler (lower) value → regression (see the
-#     odometer test). Gap-fill / primary must stand.
+#     odometer test). Gap-fill / primary must stand, except for the #2072
+#     rule further down: a strictly higher, plausible live value displaces a
+#     batch-owned odometer.
 #   - position (lat/lon/position_captured_at): governed by its own carry-forward
 #     TTL in vehicle_cache.reconcile, which already reasons about capture age.
 #   - service_*/master data: effectively static, so the batch's capture age is
