@@ -73,6 +73,13 @@ from .cariad.models import VehicleData
 
 _LOGGER = logging.getLogger(__name__)
 
+# #2272 — the continuous feed's no-data bookkeeping on the EU Data Act portal
+# object (cariad/auth/_eu_data_act.py ``_note_no_data`` / ``_note_data_ok``).
+# A one-time export fetch must leave it as the feed left it.
+_PORTAL_FEED_STATE = (
+    "last_no_data_reason", "last_no_data_at", "no_data_count", "last_snapshot_at",
+)
+
 
 def _portal_scraper_session(client: Any, shared: Any) -> Any:
     """The session that holds this entry's portal cookies.
@@ -3841,7 +3848,19 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 translation_domain=DOMAIN,
                 translation_key="historical_portal_not_ready",
             )
-        historical = await portal.get_vehicle_data(vin, request_type="all")
+        # #2272 (@peetervalk) — the export is fetched through the same portal
+        # object as the continuous feed, and a "not ready yet" answer went into
+        # the feed's no-data state: the "no vehicle data yet" repair came up
+        # with every 30-minute export retry and the next feed poll cleared it,
+        # and the no-data poll sensors counted the retries. Keep the export's
+        # outcome out of that state; its own reason is read before restoring.
+        saved = {a: getattr(portal, a) for a in _PORTAL_FEED_STATE if hasattr(portal, a)}
+        try:
+            historical = await portal.get_vehicle_data(vin, request_type="all")
+            export_reason = getattr(portal, "last_no_data_reason", "") or "unknown"
+        finally:
+            for attr, value in saved.items():
+                setattr(portal, attr, value)
         if getattr(historical, "no_data", True):
             # v2.24.2 — say which of the failure modes this was. This service
             # returned a bare False for several completely different outcomes
@@ -3851,7 +3870,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # connector already recorded the discriminator, we just never
             # showed it. Relevant right now because the people most likely to
             # run this are the ones recovering from the restart data loss.
-            reason = getattr(portal, "last_no_data_reason", "") or "unknown"
+            reason = export_reason
             _LOGGER.warning(
                 "EU Data Act: the one-time historical export for %s returned no "
                 "data (%s), so nothing was imported. If this says no_request, "

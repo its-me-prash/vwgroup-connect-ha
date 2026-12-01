@@ -1068,6 +1068,10 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             "climatisationTimers.auxiliaryHeatingTimersStatus.value.*",
             "climatisationTimers.auxiliaryHeatingTimersStatus.error",
             "climatisationTimers.auxiliaryHeatingTimersStatus.error.*",
+            # #2273 (neuweddemer, Audi A6 40 TDI) — the same request-queue
+            # counter as the #1154 entry above, on the timers status.
+            "climatisationTimers.auxiliaryHeatingTimersStatus.requests",
+            "climatisationTimers.auxiliaryHeatingTimersStatus.requests.*",
             "climatisationTimers.climatisationTimersStatus.error",
             "climatisationTimers.climatisationTimersStatus.error.*",
             # v2.2.0 Phase 7 PR #5 (#245 Scout 2026-05-11/12/13) —

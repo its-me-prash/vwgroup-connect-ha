@@ -218,6 +218,13 @@ def build_tlm(vehicle: dict[str, Any], utc: int) -> dict[str, Any]:
     if ext_temp is not None:
         tlm["ext_temp"] = float(ext_temp)
     batt_temp = vehicle.get("battery_temp")
+    if batt_temp is None:
+        # #2271 — on the EU Data Act portal some cars send the pack's lowest and
+        # highest temperature but neither leaf that fills ``battery_temp``. The
+        # cloud channel's ``battery_temp`` IS the pack minimum
+        # (``temperatureHvBatteryMin_K``), so the minimum is the same value
+        # under its own name, not a guess.
+        batt_temp = vehicle.get("hv_battery_min_temperature_c")
     if batt_temp is not None:
         tlm["batt_temp"] = float(batt_temp)
 

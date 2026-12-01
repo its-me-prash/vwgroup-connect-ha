@@ -410,10 +410,11 @@ def tap_point_for(
     node. Expressed as a fraction so it holds across screen sizes.
 
     #968 — with the screen's ``nodes``, the height comes from the part of the
-    map above the bottom sheet instead. "Vehicle location" centres the car in
+    map above the bottom sheet instead. In the 4.8.1 capture and the 4.10.1
+    dump the clickable spot that "Vehicle location" centres sits halfway down
     that part, and the sheet's height is not fixed: on app 4.10.1 it holds a
     search bar and favourites and covers the map from 65 % of its height down,
-    against 83 % on 4.8.1, so the car sits at a third of the map, not at 43 %.
+    against 83 % on 4.8.1, so that spot is at a third of the map, not at 43 %.
     The sheet is the topmost clickable row spanning the map's whole width in
     its lower three quarters. Without one, the fraction applies as before.
     """
