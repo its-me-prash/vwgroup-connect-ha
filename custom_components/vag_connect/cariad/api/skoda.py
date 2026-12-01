@@ -107,7 +107,12 @@ def _charging_duration_min(sv: Any) -> int | None:
     if isinstance(sv, str):
         m = _CHARGING_DURATION_RE.match(sv)
         if m and (m.group(1) or m.group(2)):
-            return int(m.group(1) or 0) * 60 + int(m.group(2) or 0)
+            hours, minutes = int(m.group(1) or 0), int(m.group(2) or 0)
+            # "9h 75min" is not a time the app writes; with hours given, the
+            # minutes must be a clock minute.
+            if m.group(1) and minutes > 59:
+                return None
+            return hours * 60 + minutes
     return None
 
 
@@ -123,8 +128,13 @@ def _charging_csv_starts(stats: Any) -> dict[str, str]:
     if not isinstance(raw, str) or not raw or len(raw) > _CHARGING_CSV_MAX_CHARS:
         return {}
     try:
-        text = base64.b64decode(raw, validate=True).decode("utf-8-sig")
+        # Line breaks of wrapped base64 are dropped first; anything else that
+        # is not base64 makes the whole file unreadable.
+        text = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode(
+            "utf-8-sig"
+        )
     except (ValueError, UnicodeDecodeError):
+        _LOGGER.debug("Škoda charging CSV: not readable base64 UTF-8 text (#2077)")
         return {}
     out: dict[str, str] = {}
     try:
@@ -135,13 +145,14 @@ def _charging_csv_starts(stats: Any) -> dict[str, str]:
                 continue
             try:
                 parsed = datetime.fromisoformat(started.replace("Z", "+00:00"))
-            except ValueError:
+                if parsed.tzinfo is None:
+                    continue
+                out[sid] = parsed.astimezone(timezone.utc).isoformat()
+            except (ValueError, OverflowError):
                 continue
-            if parsed.tzinfo is None:
-                continue
-            out[sid] = parsed.astimezone(timezone.utc).isoformat()
     except csv.Error:
-        return {}
+        # The rows read up to the broken one are kept.
+        _LOGGER.debug("Škoda charging CSV: stopped at a malformed row (#2077)")
     return out
 
 

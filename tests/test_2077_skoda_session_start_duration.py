@@ -126,3 +126,34 @@ def test_without_a_csv_row_the_start_stays_empty() -> None:
     })
     assert d.last_charging_session_start is None
     assert d.last_charging_session_duration_min == 496
+
+
+# ── review findings ─────────────────────────────────────────────────────────
+
+
+def test_an_out_of_range_time_does_not_break_the_status() -> None:
+    starts = _charging_csv_starts({"csvFile": _csv([
+        ("lo", "0001-01-01T00:00:00+01:00", ""),
+        ("hi", "9999-12-31T23:59:59-05:00", ""),
+        (SID_NEW, "2026-06-10T05:14:55Z", "2026-06-10T13:31:51Z"),
+    ])})
+    assert starts == {SID_NEW: "2026-06-10T05:14:55+00:00"}
+
+
+def test_wrapped_base64_is_read() -> None:
+    raw = _csv([(SID_NEW, "2026-06-10T05:14:55Z", "2026-06-10T13:31:51Z")])
+    wrapped = "\n".join(raw[i:i + 20] for i in range(0, len(raw), 20))
+    assert _charging_csv_starts({"csvFile": wrapped}) == {SID_NEW: "2026-06-10T05:14:55+00:00"}
+
+
+def test_minutes_past_59_with_hours_are_not_read() -> None:
+    assert _charging_duration_min("9h 75min") is None
+    assert _charging_duration_min("75min") == 75
+
+
+def test_rows_before_a_malformed_row_are_kept() -> None:
+    text = ('"Session ID","Started on","Ended on"\n'
+            f'"{SID_NEW}","2026-06-10T05:14:55Z","2026-06-10T13:31:51Z"\n'
+            '"x","' + "y" * 200_000 + '","z"\n')
+    raw = base64.b64encode(text.encode()).decode()
+    assert _charging_csv_starts({"csvFile": raw}) == {SID_NEW: "2026-06-10T05:14:55+00:00"}
