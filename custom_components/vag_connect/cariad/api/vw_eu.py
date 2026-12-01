@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Iterator
+import contextlib
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import json
 import logging
@@ -35,6 +38,23 @@ from ..models import BRAND_VW_EU, MYAUDI_APP_VERSION, VehicleData
 from .base import CariadBaseClient
 
 _LOGGER = logging.getLogger(__name__)
+
+# #2161 — set around ONE command call by the coordinator when the normal path
+# goes first on an Audi entry that also has the Car-Net channel armed. While it
+# is set, ``_mbb_command_target()`` answers None, so every command method takes
+# its normal (BFF) branch. A ContextVar and not a client flag, because commands
+# of different classes run in parallel on the same client.
+_NORMAL_PATH_FIRST: ContextVar[bool] = ContextVar("vag_normal_path_first", default=False)
+
+
+@contextlib.contextmanager
+def normal_command_path_first() -> Iterator[None]:
+    """Make the commands awaited inside this block take the normal path."""
+    token = _NORMAL_PATH_FIRST.set(True)
+    try:
+        yield
+    finally:
+        _NORMAL_PATH_FIRST.reset(token)
 
 # Tyre wording inside a warning text (EN tyre/tire, DE Reifen*); word edges keep
 # "entire"/"retire" out, and "Reifen" must start a word so "Fahrstreifen",
@@ -1346,9 +1366,13 @@ class VWEUClient(CariadBaseClient):
         """b12 — which connector runs MBB commands. On an MBB-PRIMARY entry
         that's ``self`` (behaviour unchanged). On a read-only primary (EU Data
         Act portal) with an armed MBB command channel it's that second
-        connector. None → no MBB path (falls through to the BFF, as before)."""
+        connector. None → no MBB path (falls through to the BFF, as before).
+        #2161 — also None inside ``normal_command_path_first()``: the caller
+        wants this one command on the normal path, Car-Net stays armed behind it."""
         if self._tokens and self._tokens.strategy == "mbb":
             return self
+        if _NORMAL_PATH_FIRST.get():
+            return None
         return getattr(self, "_mbb_command", None)
 
     async def arm_mbb_command_channel(
@@ -2500,6 +2524,11 @@ class VWEUClient(CariadBaseClient):
         # single poll, spamming the log and burning a request per poll forever.
         if not hasattr(self, "_mbb_oplist_denied"):
             self._mbb_oplist_denied: dict[str, datetime] = {}
+        # #2161 — which of the cooldowns above came from the explicit gateway
+        # verdict (12 h) rather than a plain HTTP error (short backoff), so the
+        # cooldown log line can say which one it is.
+        if not hasattr(self, "_mbb_oplist_explicit_denial"):
+            self._mbb_oplist_explicit_denial: set[str] = set()
         if not hasattr(self, "mbb_no_legacy_vins"):
             # #584 — VINs whose MBB operationList returned the definitive
             # ``gw.error.authentication`` verdict: no legacy Car-Net enrolment
@@ -2518,11 +2547,19 @@ class VWEUClient(CariadBaseClient):
             return cached[0]
         denied_until = self._mbb_oplist_denied.get(vin)
         if not force_refresh and denied_until is not None and denied_until > now:
-            _LOGGER.debug(
-                "MBB operationList ***%s: denied by the gateway, skipping this "
-                "car (cooldown to %s)",
-                vin[-6:], denied_until.isoformat(timespec="seconds"),
-            )
+            if vin in self._mbb_oplist_explicit_denial:
+                _LOGGER.debug(
+                    "MBB operationList ***%s: denied by the gateway, skipping "
+                    "this car (cooldown to %s)",
+                    vin[-6:], denied_until.isoformat(timespec="seconds"),
+                )
+            else:
+                # #2161 — no explicit verdict, only an earlier HTTP error.
+                _LOGGER.debug(
+                    "MBB operationList ***%s: backing off after an HTTP error, "
+                    "not a gateway denial (cooldown to %s)",
+                    vin[-6:], denied_until.isoformat(timespec="seconds"),
+                )
             return None
 
         url = build_mbb_operationlist_url(MBB_SETTER_BASE, vin)
@@ -2561,6 +2598,7 @@ class VWEUClient(CariadBaseClient):
                 )
                 if eudp is not None:
                     self._mbb_oplist_denied.pop(vin, None)
+                    self._mbb_oplist_explicit_denial.discard(vin)
                     self.mbb_no_legacy_vins.discard(vin)
                     self.mbb_eudp_oplist_vins.add(vin)
                     self._mbb_oplist_cache[vin] = (eudp, now + timedelta(hours=12))
@@ -2571,6 +2609,7 @@ class VWEUClient(CariadBaseClient):
                 # poll is pure log noise. Subsequent hits stay at DEBUG.
                 first_denial = vin not in self._mbb_oplist_denied
                 self._mbb_oplist_denied[vin] = now + _MBB_OPLIST_DENY_TTL
+                self._mbb_oplist_explicit_denial.add(vin)  # #2161
                 # #584 — record the durable no-legacy-enrolment verdict so
                 # diagnostics can show it (this is the definitive verdict, not
                 # the transient bare-401/403 backoff handled below).
@@ -2613,6 +2652,7 @@ class VWEUClient(CariadBaseClient):
                 # heals on its own without the user touching anything.
                 first_denial = vin not in self._mbb_oplist_denied
                 self._mbb_oplist_denied[vin] = now + _MBB_OPLIST_SOFT_DENY_TTL
+                self._mbb_oplist_explicit_denial.discard(vin)  # #2161
                 _LOGGER.log(
                     logging.WARNING if first_denial else logging.DEBUG,
                     "MBB operationList ***%s → HTTP %s. Backing off %d min "
@@ -2637,6 +2677,7 @@ class VWEUClient(CariadBaseClient):
             # #909 — a successful list means the denial is over (e.g. the user
             # became primary user in the app), so drop the negative cache.
             self._mbb_oplist_denied.pop(vin, None)
+            self._mbb_oplist_explicit_denial.discard(vin)  # #2161
             self.mbb_no_legacy_vins.discard(vin)  # #584 — enrolment recovered
             self.mbb_eudp_oplist_vins.discard(vin)  # #1766 — legacy host is back
             self._mbb_oplist_cache[vin] = (oplist, now + timedelta(hours=12))
@@ -3189,7 +3230,17 @@ class VWEUClient(CariadBaseClient):
         # moments later (Prash's Golf: P_START/P_START_WND granted in a live
         # operationList, then "not granted" here just after re-entering the
         # S-PIN). Force one fresh fetch and re-evaluate against it.
-        if not mbb_operation_granted(oplist, spec.service_id, spec.operation_id):
+        # #2161 — not during the short pause after a plain HTTP error: the
+        # periodic check asks again after it (about 30 minutes), and a forced
+        # fetch on every press would skip that pause. After an EXPLICIT gateway
+        # refusal (12 h, and the periodic check no longer asks for this car) a
+        # command press stays the way back, as before, so it still forces one.
+        _soft_pause = (
+            oplist is None
+            and vin not in getattr(self, "_mbb_oplist_explicit_denial", set())
+        )
+        if not _soft_pause and not mbb_operation_granted(
+                oplist, spec.service_id, spec.operation_id):
             oplist = await self._get_mbb_operationlist(
                 vin, for_command=True, force_refresh=True)
         # #1807 follow-up — re-check the EU-DP marker now that the fetch above
@@ -3208,6 +3259,23 @@ class VWEUClient(CariadBaseClient):
                 command_name,
                 "MBB commands are not available for this car yet (its service "
                 "list comes from the EU-DP host, which is read-only for now)")
+        if oplist is None:
+            # #2161 — the list never arrived. Do not blame the car for a service
+            # list we do not have, and say what happens next: after a plain HTTP
+            # error the periodic check asks again; after an explicit refusal by
+            # the gateway it does not, only a command press, a reload or a
+            # restart does.
+            if vin in getattr(self, "_mbb_oplist_explicit_denial", set()):
+                raise VehicleCommandError(
+                    command_name,
+                    "the Car-Net gateway refused the service list for this car, "
+                    "so this command was not sent; a later command, a reload or "
+                    "a restart asks again")
+            raise VehicleCommandError(
+                command_name,
+                "the Car-Net service list could not be fetched, so this "
+                "command was not sent; the integration asks again in about "
+                "30 minutes")
         country, country_src = self._mbb_country_with_source()
         base = mbb_service_base(
             oplist, spec.service_id, brand=self._brand.name,

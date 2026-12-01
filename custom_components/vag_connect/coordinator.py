@@ -1076,6 +1076,94 @@ def _skoda_spec_extras(info: Any) -> dict[str, Any]:
     return out
 
 
+def _audi_normal_path_live(coord: Any) -> bool:
+    """#2161 — True for an Audi entry with the Car-Net channel option on
+    whose PRIMARY client signs in with a strategy that can send commands today.
+
+    Read from the runtime token strategy of the primary client, never from the
+    stored ``dag_initial_tokens`` block: that block survives a reauth with
+    email and password and a runtime drop to the EU Data Act portal (#1879).
+    Only strings are compared. An unknown strategy (no tokens, e.g. while
+    arming after a primary auth failure) answers False, which keeps the
+    channel mode exactly as before."""
+    try:
+        data = coord.entry.data
+        if not data.get(CONF_MBB_COMMAND_CHANNEL):
+            return False
+        brand = str(data.get(CONF_BRAND, "")).lower()
+    except Exception:  # noqa: BLE001
+        return False
+    if brand != "audi":
+        return False
+    client = getattr(coord, "_cariad_client", None)
+    strategy = getattr(getattr(client, "_tokens", None), "strategy", "")
+    if not isinstance(strategy, str) or strategy not in ("device_grant", "auth0"):
+        return False
+    # device_grant is retired for Audi (#1364): only count what is live.
+    from .cariad.auth._device_grant import qr_signin_live  # noqa: PLC0415
+
+    return qr_signin_live(brand, strategy)
+
+
+def _normal_path_first(coord: Any, vin: str, command_id: str) -> bool:
+    """#2161 — send this command through the normal path before Car-Net?
+
+    True only on an Audi entry whose normal path can send commands today
+    (``_audi_normal_path_live``), with the Car-Net channel armed, and where
+    the normal path positively offers THIS command: the same quirk table and
+    BFF capability check the entity gate uses, answering True. Not offered or
+    unknown -> False: Car-Net first, exactly as before. Any error in the
+    decision itself also gives False, so it can never stop a command."""
+    try:
+        return _normal_path_first_checked(coord, vin, command_id)
+    except Exception:  # noqa: BLE001 - the routing hint must not block a command
+        _LOGGER.debug("#2161: normal-path check failed, Car-Net stays first", exc_info=True)
+        return False
+
+
+def _normal_path_first_checked(coord: Any, vin: str, command_id: str) -> bool:
+    if not _audi_normal_path_live(coord):
+        return False
+    client = getattr(coord, "_cariad_client", None)
+    if getattr(client, "_mbb_command", None) is None:
+        return False
+    from .cariad._my_quirks import is_command_suppressed  # noqa: PLC0415
+
+    vehicle = (getattr(coord, "vehicles", None) or {}).get(vin) or {}
+    if is_command_suppressed(
+        "audi", vehicle.get("model"), vehicle.get("model_year"), command_id
+    ):
+        return False
+    return _bff_command_capability(coord, vin, "audi", command_id) is True
+
+
+def _bff_command_capability(
+    coord: Any, vin: str, brand: str, command_id: str
+) -> bool | None:
+    """The CARIAD-BFF capability gate of one command (tri-state).
+
+    The tail of ``command_capability_supported``, kept apart so the #2161
+    routing asks exactly the question the entity gate asks."""
+    from .cariad._capabilities import cap_id_for  # noqa: PLC0415
+
+    cap_id = cap_id_for(brand, command_id)
+    if cap_id is None:
+        # No mapping registered → don't filter (Phase 2 fallback)
+        return None
+    if isinstance(cap_id, tuple):
+        # Platform-variant ids (e.g. CHARGING / CHARGING_MEB): supported if
+        # the car advertises ANY. True wins; all-unknown stays None (don't
+        # hide); only an all-explicitly-absent set gates the control off.
+        results = [coord.vehicle_supports_capability(vin, c) for c in cap_id]
+        if any(r is True for r in results):
+            return True
+        if all(r is None for r in results):
+            return None
+        return False
+    single: bool | None = coord.vehicle_supports_capability(vin, cap_id)
+    return single
+
+
 def _mbb_command_capability(
     coord: Any, vin: str, command_id: str
 ) -> bool | None:
@@ -7846,7 +7934,6 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         check so platforms hide the entity even on accounts where
         the backend lies about capability.
         """
-        from .cariad._capabilities import cap_id_for  # noqa: PLC0415
         from .cariad._my_quirks import is_command_suppressed  # noqa: PLC0415
 
         brand = ""
@@ -7877,23 +7964,17 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # fall through to the CARIAD-BFF capability gate below unchanged.
         mbb_gate = _mbb_command_capability(self, vin, command_id)
         if mbb_gate is not None:
-            return mbb_gate
-
-        cap_id = cap_id_for(brand, command_id)
-        if cap_id is None:
-            # No mapping registered → don't filter (Phase 2 fallback)
-            return None
-        if isinstance(cap_id, tuple):
-            # Platform-variant ids (e.g. CHARGING / CHARGING_MEB): supported if
-            # the car advertises ANY. True wins; all-unknown stays None (don't
-            # hide); only an all-explicitly-absent set gates the control off.
-            results = [self.vehicle_supports_capability(vin, c) for c in cap_id]
-            if any(r is True for r in results):
+            # #2161 — on an Audi entry whose normal path can send commands, a
+            # command is shown when EITHER path offers it: the Car-Net list may
+            # hide a command the normal path offers (e.g. BFF-only ones).
+            if (
+                mbb_gate is False
+                and _audi_normal_path_live(self)
+                and _bff_command_capability(self, vin, brand, command_id) is True
+            ):
                 return True
-            if all(r is None for r in results):
-                return None
-            return False
-        return self.vehicle_supports_capability(vin, cap_id)
+            return mbb_gate
+        return _bff_command_capability(self, vin, brand, command_id)
 
     # v2.8.0 quick win E — declared vs observed capability snapshot.
     #
@@ -11518,9 +11599,19 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         stays readable. Same try/except as v1.9.1 + Phase 2 + v1.10.1
         parse-guard pipeline.
         """
+        # #2161 — decided once per command, before it is sent.
+        normal_first = _normal_path_first(self, vin, method)
         try:
             fn = getattr(self._cariad_client, method)
-            await fn(vin, **kwargs)
+            if normal_first:
+                from .cariad.api.vw_eu import (  # noqa: PLC0415
+                    normal_command_path_first,
+                )
+
+                with normal_command_path_first():
+                    await fn(vin, **kwargs)
+            else:
+                await fn(vin, **kwargs)
             # b7 (grounded audit P1-1 / P2-twin) — the post-command refresh moved to
             # the caller (_cariad_cmd), OUTSIDE this try and the command lock, so a
             # refresh/portal error is no longer misclassified as a command failure
@@ -11587,7 +11678,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # and the car is MBB-eligible (both settled at arm time). MBB success
             # ends here; MBB failure falls through and surfaces the ORIGINAL BFF
             # error, never the fallback's.
-            fb = self._mbb_command_fallback(method, err)
+            fb = (
+                self._mbb_normal_first_fallback(method, err)
+                if normal_first
+                else self._mbb_command_fallback(method, err)
+            )
             if fb is not None:
                 try:
                     await getattr(fb, method)(vin, **kwargs)
@@ -11829,6 +11924,45 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         client = getattr(self, "_cariad_client", None)
         getter = getattr(client, "mbb_fallback_connector", None)
         fb = getter() if callable(getter) else None
+        if fb is None:
+            return None
+        return fb if callable(getattr(fb, method, None)) else None
+
+    def _mbb_normal_first_fallback(self, method: str, err: Exception) -> Any | None:
+        """#2161 — the Car-Net connector to retry on, for a command that went
+        through the normal path FIRST on an Audi entry (``_normal_path_first``).
+
+        The channel connector itself is the fallback there. Same trigger as
+        ``_mbb_command_fallback`` and nothing wider: an ``APIError`` 401/403 from
+        the normal path. A timeout, a 5xx, a 404, a 429, a ``VehicleCommandError``
+        or our own ``HomeAssistantError`` return None, because the outcome may be
+        unknown and a second send could actuate twice.
+
+        Two refinements over that trigger (second review, 2026-12-01): a 403
+        that says the S-PIN was wrong is NOT retried, because a second wrong
+        attempt counts toward the S-PIN lockout; and an ``AuthenticationError``
+        (the normal path's 401 whose token refresh failed) IS retried, because
+        the request was refused before it was processed and Car-Net, the old
+        first path, can still send it."""
+        from .cariad.exceptions import (  # noqa: PLC0415
+            APIError,
+            AuthenticationError,
+            classify_command_failure,
+        )
+        if isinstance(err, HomeAssistantError):
+            return None
+        if isinstance(err, AuthenticationError):
+            pass
+        elif not isinstance(err, APIError):
+            return None
+        elif getattr(err, "status", None) not in (401, 403):
+            return None
+        elif classify_command_failure(err) in (
+            CommandFailureReason.SPIN_REQUIRED,
+            CommandFailureReason.MISSING_CAPABILITY,
+        ):
+            return None
+        fb = getattr(getattr(self, "_cariad_client", None), "_mbb_command", None)
         if fb is None:
             return None
         return fb if callable(getattr(fb, method, None)) else None
