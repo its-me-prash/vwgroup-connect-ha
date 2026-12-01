@@ -69,7 +69,7 @@ class TestWording:
             asyncio.run(c._command_mbb_op(VIN, "climate_start"))
         msg = str(err.value)
         assert "could not be fetched" in msg
-        assert "retries later" in msg
+        assert "about 30 minutes" in msg
         assert "not in the operationList" not in msg
 
     def test_a_list_without_the_service_keeps_the_old_text(self):
@@ -88,6 +88,23 @@ class TestCooldownIsNotBypassed:
             asyncio.run(c._command_mbb_op(VIN, "climate_start"))
         assert c._mbb_get.await_count == 0
         assert "could not be fetched" in str(err.value)
+
+    def test_after_an_explicit_gateway_refusal_a_command_still_asks_once(self):
+        # The periodic check no longer asks for such a car, so a command press
+        # stays the way back (second review, 2026-12-01); the text names it.
+        def _refused(*_a, **_k):
+            raise APIError(401, _URL, '{"error":"gw.error.authentication"}')
+        c = _client(_refused)
+        c._get_mbb_operationlist_eudp = AsyncMock(return_value=None)
+        c.mbb_no_legacy_vins = {VIN}
+        c.mbb_eudp_oplist_vins = set()
+        c._mbb_oplist_denied = {VIN: _future()}
+        c._mbb_oplist_explicit_denial = {VIN}
+        with pytest.raises(VehicleCommandError) as err:
+            asyncio.run(c._command_mbb_op(VIN, "climate_start"))
+        assert c._mbb_get.await_count == 1
+        assert "gateway refused the service list" in str(err.value)
+        assert "about 30 minutes" not in str(err.value)
 
     def test_a_cached_list_missing_the_service_still_forces_one_refresh(self):
         # Regression: the Reconfigure-healing refresh must stay.

@@ -3230,10 +3230,16 @@ class VWEUClient(CariadBaseClient):
         # moments later (Prash's Golf: P_START/P_START_WND granted in a live
         # operationList, then "not granted" here just after re-entering the
         # S-PIN). Force one fresh fetch and re-evaluate against it.
-        # #2161 — only when a list WAS returned. With no list (cooldown or a
-        # failed fetch) a forced refresh bypasses the backoff on every press and
-        # cannot be the stale-list case this exists for.
-        if oplist is not None and not mbb_operation_granted(
+        # #2161 — not during the short pause after a plain HTTP error: the
+        # periodic check asks again after it (about 30 minutes), and a forced
+        # fetch on every press would skip that pause. After an EXPLICIT gateway
+        # refusal (12 h, and the periodic check no longer asks for this car) a
+        # command press stays the way back, as before, so it still forces one.
+        _soft_pause = (
+            oplist is None
+            and vin not in getattr(self, "_mbb_oplist_explicit_denial", set())
+        )
+        if not _soft_pause and not mbb_operation_granted(
                 oplist, spec.service_id, spec.operation_id):
             oplist = await self._get_mbb_operationlist(
                 vin, for_command=True, force_refresh=True)
@@ -3254,13 +3260,22 @@ class VWEUClient(CariadBaseClient):
                 "MBB commands are not available for this car yet (its service "
                 "list comes from the EU-DP host, which is read-only for now)")
         if oplist is None:
-            # #2161 — the list never arrived (HTTP error or cooldown). Do not
-            # blame the car for a service list we do not have; the periodic
-            # check fetches it again once the backoff is over.
+            # #2161 — the list never arrived. Do not blame the car for a service
+            # list we do not have, and say what happens next: after a plain HTTP
+            # error the periodic check asks again; after an explicit refusal by
+            # the gateway it does not, only a command press, a reload or a
+            # restart does.
+            if vin in getattr(self, "_mbb_oplist_explicit_denial", set()):
+                raise VehicleCommandError(
+                    command_name,
+                    "the Car-Net gateway refused the service list for this car, "
+                    "so this command was not sent; a later command, a reload or "
+                    "a restart asks again")
             raise VehicleCommandError(
                 command_name,
                 "the Car-Net service list could not be fetched, so this "
-                "command was not sent; the integration retries later")
+                "command was not sent; the integration asks again in about "
+                "30 minutes")
         country, country_src = self._mbb_country_with_source()
         base = mbb_service_base(
             oplist, spec.service_id, brand=self._brand.name,
