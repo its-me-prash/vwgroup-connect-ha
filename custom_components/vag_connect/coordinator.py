@@ -7976,6 +7976,31 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             return mbb_gate
         return _bff_command_capability(self, vin, brand, command_id)
 
+    def window_heating_rests_on_climatisation(self, vin: str) -> bool:
+        """#2268 — True when the only sign of window heating is climatisation.
+
+        The Volkswagen and Audi capability list has no window heating id of
+        its own; the switch is offered on ``climatisation``. This is True when
+        that list confirms ``climatisation``, does not list ``windowHeating``,
+        and the entry has no Car-Net command channel (its service list decides
+        there, also while it is missing, and its cars may report no state at
+        all). The switch then needs a reported window heating state as well.
+        """
+        from .cariad._capabilities import cap_id_for  # noqa: PLC0415
+
+        try:
+            brand = str(self.entry.data.get(CONF_BRAND, "")).lower()
+        except Exception:  # noqa: BLE001
+            return False
+        cap_id = cap_id_for(brand, "command_start_window_heating")
+        if not isinstance(cap_id, tuple) or "climatisation" not in cap_id:
+            return False
+        if _mbb_command_channel_client(self) is not None:
+            return False
+        if self.vehicle_supports_capability(vin, "windowHeating") is True:
+            return False
+        return self.vehicle_supports_capability(vin, "climatisation") is True
+
     # v2.8.0 quick win E — declared vs observed capability snapshot.
     #
     # When a user reports "my Audi doesn't have a charging sensor" the

@@ -62,7 +62,15 @@ async def async_setup_entry(
         else:
             if _supported(vin, "command_start_climate"):
                 entities.append(VagClimatisationSwitch(coordinator, vin))
-            if _supported(vin, "command_start_window_heating"):
+            # #2268 — where only climatisation stands for window heating, the
+            # switch also needs a reported window heating state (an A6 e-tron
+            # with neither refused the command). The spawner re-checks on every
+            # update, so it appears once a state arrives.
+            if _supported(vin, "command_start_window_heating") and (
+                vehicle.get("window_heating_front") is not None
+                or vehicle.get("window_heating_back") is not None
+                or not coordinator.window_heating_rests_on_climatisation(vin)
+            ):
                 entities.append(VagWindowHeatingSwitch(coordinator, vin))
         if _supported(vin, "command_start_ventilation"):
             entities.append(VagVentilationSwitch(coordinator, vin))
