@@ -1,4 +1,4 @@
-# Copyright 2026 Prash Balan (@its-me-prash) - Apache License 2.0
+# Copyright 2026 Prash Balan (@its-me-prash) — GNU AGPL v3.0-or-later
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """v2.10.0 - tests for the unified ``vag_connect.execute_vehicle_action`` service.
 

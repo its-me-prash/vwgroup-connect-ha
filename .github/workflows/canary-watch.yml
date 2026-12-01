@@ -5,7 +5,7 @@ name: Canary watcher (provenance)
 # ``custom_components/vag_connect/_canaries.py``. If a canary turns up
 # in a repository outside the ``its-me-prash`` namespace, opens an
 # issue tagged ``provenance`` so the maintainer can decide whether
-# attribution was correctly preserved (Apache 2.0 + LICENSE/NOTICE) or
+# the license terms were kept (AGPL-3.0-or-later, LICENSE/NOTICE/ATTRIBUTION.md) or
 # whether to send a courteous note asking for it.
 #
 # The watcher does NOT take any automated action against the foreign
@@ -123,9 +123,10 @@ jobs:
               "the `its-me-prash` namespace.",
               "",
               "Each hit is a hint that code from this repository may",
-              "have been ported. Apache 2.0 permits the port; what we",
-              "are checking is whether the LICENSE and NOTICE were",
-              "preserved along with it.",
+              "have been ported. The AGPL-3.0-or-later permits the port",
+              "if the ported code stays under the same license; what",
+              "we are checking is whether it does, and whether LICENSE,",
+              "NOTICE and ATTRIBUTION.md were preserved along with it.",
               "",
               "## Findings",
               "",
@@ -145,12 +146,13 @@ jobs:
               "- [ ] Read the foreign file and confirm it is a real port",
               "      and not a coincidence (no false positives expected",
               "      given the canary spellings)",
-              "- [ ] Confirm whether `LICENSE` (Apache 2.0) and `NOTICE`",
-              "      are preserved at the foreign repo root",
+              "- [ ] Confirm whether the foreign code is under",
+              "      AGPL-3.0-or-later and `LICENSE`, `NOTICE` and",
+              "      `ATTRIBUTION.md` are preserved at the foreign repo root",
               "- [ ] If preserved: close this issue with a note that the",
               "      use is compliant",
               "- [ ] If stripped: file a courteous request for proper",
-              "      attribution per Apache 2.0",
+              "      licensing and attribution per AGPL-3.0-or-later and ATTRIBUTION.md",
               "",
               "_See `_canaries.py` for the design notes on this system._",
           ]

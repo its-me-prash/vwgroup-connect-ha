@@ -1,4 +1,4 @@
-# Copyright 2026 Prash Balan (@its-me-prash) - Apache License 2.0
+# Copyright 2026 Prash Balan (@its-me-prash) — GNU AGPL v3.0-or-later
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """#1104 (Lagaff86, Audi e-tron GT) — the charge-type field leaked the backend
 no-reading sentinel: `invalid` reached Recorder as if it were a real charging
