@@ -69,6 +69,7 @@ def test_the_apps_address_is_asked_when_the_old_one_is_absent() -> None:
     assert asked == [
         f"{_OLD}?type=shortTerm",
         f"{_APP}/shortterm/last",
+        f"{_APP}/shortterm",
         f"{_APP}/longterm/last",
         f"{_APP}/cyclic/last",
     ]
@@ -189,3 +190,76 @@ def test_the_older_name_still_wins_when_both_are_there() -> None:
     trip = {**_TRIP, "averageElectricEngineConsumption": 200}
     c._parse_trip_statistics(d, {"tripData": [trip]}, {})  # legacy answer: tenths
     assert d.last_trip_avg_electric_consumption_kwh_100km == 20.0
+
+
+# ---- the trip LIST address (#1805 follow-up, reporter asked for the full list) ----
+
+_LIST = f"{_APP}/shortterm"
+
+
+def _trip_n(n: int) -> dict[str, Any]:
+    return {**_TRIP, "id": str(n), "tripEndTimestamp": f"2026-01-0{n}T10:00:00Z"}
+
+
+def test_the_trip_list_replaces_the_single_last_trip_when_it_has_more() -> None:
+    eight = [_trip_n(n) for n in range(1, 9)]
+    c, asked = _client({
+        f"{_APP}/shortterm/last": {"data": _trip_n(8)},
+        _LIST: {"data": eight},
+    })
+    short, _long, _cyclic = _fetch(c)
+    assert _LIST in asked
+    assert [t["id"] for t in short["tripData"]] == ["8", "7", "6", "5", "4", "3", "2", "1"]
+    assert short["units"] == "final"
+
+
+def test_a_list_that_lags_behind_the_last_trip_keeps_the_last_trip_first() -> None:
+    c, _asked = _client({
+        f"{_APP}/shortterm/last": {"data": _trip_n(9)},
+        _LIST: {"data": [_trip_n(n) for n in range(1, 4)]},
+    })
+    short, _long, _cyclic = _fetch(c)
+    assert [t["id"] for t in short["tripData"]] == ["9", "3", "2", "1"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        APIError(404, "u", "not found"),
+        APIError(500, "u", "server error"),
+        {"data": {"unrelated": 1}},
+        {"data": None},
+        {"data": [_TRIP]},  # a list of one adds nothing over the last trip
+        "text",
+    ],
+    ids=["404", "500", "not a trip", "null", "one trip", "text"],
+)
+def test_a_list_that_fails_or_is_not_a_list_keeps_the_single_trip(answer: Any) -> None:
+    c, asked = _client({f"{_APP}/shortterm/last": {"data": _TRIP}, _LIST: answer})
+    short, _long, _cyclic = _fetch(c)
+    assert _LIST in asked
+    assert short == {"tripData": [_TRIP], **_MARK}
+    assert c.parser_stats.get("trip_statistics", {}).get("fail", 0) == 0
+
+
+def test_the_list_is_not_asked_when_the_last_trip_is_absent() -> None:
+    c, asked = _client({})
+    _fetch(c)
+    assert _LIST not in asked
+
+
+def test_the_list_is_cached_with_the_rest_for_an_hour() -> None:
+    c, asked = _client({
+        f"{_APP}/shortterm/last": {"data": _trip_n(2)},
+        _LIST: {"data": [_trip_n(1), _trip_n(2)]},
+    })
+    _fetch(c)
+    _fetch(c)
+    assert asked.count(_LIST) == 1
+
+
+def test_the_older_route_never_asks_for_the_list() -> None:
+    old = {"tripData": [_TRIP]}
+    c, asked = _client({f"{_OLD}?type=shortTerm": old, f"{_OLD}?type=longTerm": old, f"{_OLD}?type=cyclic": old})
+    _fetch(c)
+    assert not any(a == _LIST or "/trips/" in a for a in asked)

@@ -1028,6 +1028,28 @@ class VWEUClient(CariadBaseClient):
             return {}, {}, {}
         if not short:
             return {}, {}, {}
+        # #1805 follow-up (RS e-tron GT reporter): ``recent_trips`` held one
+        # trip because ``/last`` answers one. The same address without ``/last``
+        # is the app's list of short-term trips. That list address is NOT
+        # confirmed on a car: it is inferred from the ``/last`` form. So it is
+        # optional and soft: any error, 404 or an answer that is not a list of
+        # more than one trip keeps the single last trip, as before. It rides in
+        # the hourly cache with the rest, so it is asked once per cache period.
+        try:
+            listed = self._trip_envelope(
+                await self._get(f"{base}/vehicle/v1/trips/{vin}/shortterm")
+            )
+            if len(listed.get("tripData", ())) > 1:
+                # The ``/last`` trip stays in, so a list that lags behind it
+                # can never move the last-trip values back to an older trip.
+                seen = {str(t.get("tripEndTimestamp")) for t in listed["tripData"]}
+                missing = [
+                    t for t in short.get("tripData", ())
+                    if str(t.get("tripEndTimestamp")) not in seen
+                ]
+                short = self._trip_envelope({"data": missing + listed["tripData"]})
+        except Exception:  # noqa: BLE001 - optional, a miss is not a failure
+            pass
         rest: list[dict[str, Any]] = []
         for url in (
             f"{base}/vehicle/v1/trips/{vin}/longterm/last",
