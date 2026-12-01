@@ -313,7 +313,7 @@
           "switch_vwde_only": "Switch this entry to Volkswagen.de only (one-way, read-only)"
         },
         "data_description": {
-          "stale_threshold_hours": "How old the car's own capture time may get before \"Data stale\" and the portal health state \"Stale\" switch on. Default 72 hours, range 1 to 168. It never drops below 8 update intervals. The stale-data repair keeps its own 72-hour floor, so a lower value does not raise it earlier.",
+          "stale_threshold_hours": "How old the car's own capture time may get before \"Data stale\" and the portal health state \"Stale\" switch on. Default 24 hours, range 1 to 168. It never drops below 8 update intervals. The stale-data repair keeps its own 72-hour floor, so a lower value does not raise it earlier.",
           "scan_interval": "How often data is fetched (minutes). Minimum: 3.",
           "spin": "S-PIN for door locking. App → Security → S-PIN.",
           "enable_reverse_geocoding": "Sends parking GPS to OpenStreetMap Nominatim to resolve street/city. Off by default for privacy.",

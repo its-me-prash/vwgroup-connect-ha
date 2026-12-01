@@ -1,6 +1,6 @@
 # Copyright 2026 Prash Balan (@its-me-prash) — GNU AGPL v3.0-or-later
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""#2209 (@borpin) — the stale threshold is an option, 72 h stays the default.
+"""#2209 (@borpin) — the stale threshold is an option, the default moved from 72 h to 24 h in #1917.
 
 "Data stale" and the portal health state "Stale" used to switch on at a capture
 age of ``max(72 h, 8 x scan interval)``, with no way to shorten that for a car
@@ -64,8 +64,9 @@ def _enrich(c: VagConnectCoordinator, age_h: float):
 # ── the helper ─────────────────────────────────────────────────────────────
 
 
-def test_default_is_unchanged_72_hours() -> None:
-    assert _coord()._stale_threshold_s() == 72 * 3600
+def test_default_is_24_hours() -> None:
+    # #1917: 72 h until the maintainer's decision of 2026-12-01
+    assert _coord()._stale_threshold_s() == 24 * 3600
 
 
 def test_the_option_moves_the_threshold_both_ways() -> None:
@@ -88,7 +89,7 @@ def test_the_option_is_read_from_data_when_options_hold_none() -> None:
 
 @pytest.mark.parametrize(
     ("raw", "hours"),
-    [(0, 1), (-5, 1), (500, 168), (36.0, 36), ("abc", 72), (None, 72), (True, 72)],
+    [(0, 1), (-5, 1), (500, 168), (36.0, 36), ("abc", 24), (None, 24), (True, 24)],
 )
 def test_a_value_outside_the_range_is_clamped_or_ignored(raw, hours) -> None:
     # a 1 h floor sits under the 8 x 10 min interval rule (80 min), which wins
@@ -100,7 +101,8 @@ def test_a_value_outside_the_range_is_clamped_or_ignored(raw, hours) -> None:
 
 
 def test_a_lower_option_flags_a_30_hour_old_capture() -> None:
-    assert _enrich(_coord(), 30)[0]["data_stale"] is False
+    # #1917: the default is 24 h now, so pin the old 72 h explicitly
+    assert _enrich(_coord({OPT: 72}), 30)[0]["data_stale"] is False
     assert _enrich(_coord({OPT: 24}), 30)[0]["data_stale"] is True
 
 
@@ -114,7 +116,7 @@ def test_a_republished_snapshot_follows_the_option() -> None:
     _coord({OPT: 24})._redecide_stale(snap)
     assert snap["data_stale"] is True
     snap = {"vin": VIN, "last_seen_at": _iso(30)}
-    _coord()._redecide_stale(snap)
+    _coord({OPT: 72})._redecide_stale(snap)
     assert snap["data_stale"] is False
 
 
@@ -176,12 +178,12 @@ def _flow(options: dict | None = None) -> VagConnectOptionsFlow:
     return flow
 
 
-def test_the_form_offers_the_option_with_72_as_default() -> None:
+def test_the_form_offers_the_option_with_24_as_default() -> None:
     flow = _flow()
     result = asyncio.run(flow.async_step_init(None))
     keys = {getattr(k, "schema", None): k for k in result["data_schema"].schema}
     assert OPT in keys
-    assert keys[OPT].default() == 72
+    assert keys[OPT].default() == 24
     sel = result["data_schema"].schema[keys[OPT]]
     assert sel.config["min"] == 1
     assert sel.config["max"] == 168
@@ -211,6 +213,7 @@ def test_label_and_description_exist_in_every_language(path: Path) -> None:
     init = _init(path)
     assert init["data"].get(OPT, "").strip()
     desc = init["data_description"].get(OPT, "")
+    assert "24" in desc  # #1917: the default; the repair floor still names 72
     assert "72" in desc
 
 

@@ -113,7 +113,7 @@ def test_the_whole_path_flags_it_stale() -> None:
     assert out["data_stale"] is True
 
 
-def test_the_reported_47_hours_still_does_not_flag_and_that_is_the_open_half() -> None:
+def test_the_reported_47_hours_now_flags_by_default() -> None:
     """**This is the uncomfortable half of #1917, pinned so it is a stated gap
     rather than a surprise.**
 
@@ -134,10 +134,11 @@ def test_the_reported_47_hours_still_does_not_flag_and_that_is_the_open_half() -
     Three days is a long time for a feed whose normal cadence is about fifteen
     minutes, and evcc chose one hour for the same data.
 
-    Lowering it is a user-facing change — more repair cards on more cars — so it
-    is a decision rather than a fix, and it is not made here. If the bar moves,
-    this test fails and should be rewritten to the new number rather than
-    deleted: the fact worth keeping is that somebody chose the number.
+    Lowering it is a user-facing change, so it was a decision rather than a fix.
+    The maintainer made it on 2026-12-01: the default of "Data stale after
+    (hours)" is now 24 h, so the 47 h capture flags. The Repair keeps its own
+    72 h floor (``STALE_DATA_MIN_AGE_S``), which is why no repair card appears
+    earlier. Rewritten from "does not flag" to the new number, not deleted.
     """
     coord = _coordinator()
     out = coord._redecide_stale({
@@ -145,10 +146,9 @@ def test_the_reported_47_hours_still_does_not_flag_and_that_is_the_open_half() -
         "last_seen_at": _ago(22),
         "field_captured_ts": {"battery_soc": _ago(47)},
     })
-    assert out["data_stale"] is False
+    assert out["data_stale"] is True
     assert STALE_DATA_MIN_AGE_S == 72 * 3600, (
-        "the bar moved; rewrite this test to the new number and tell the "
-        "reporters on #1917"
+        "the Repair floor moved; it is separate from the 24 h verdict default"
     )
 
 

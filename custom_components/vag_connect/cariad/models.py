@@ -1047,7 +1047,8 @@ class VehicleData:
     portal_health: str | None = None
     minutes_since_last_snapshot: int | None = None
     # #465 — automatable stale-data flag (True once the car's own capture age
-    # passes the same 72h/8x-interval threshold as the stale-data Repair). None for
+    # passes the stale threshold, default 24 h since #1917, with the 8x-interval
+    # floor; the stale-data Repair keeps its own 72 h floor). None for
     # a read that carries no capture timestamp, so the binary_sensor self-hides.
     data_stale: bool | None = None
 

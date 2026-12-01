@@ -7251,7 +7251,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         The same figure ``_enrich`` uses, lifted out so the verdict can be
         re-decided without re-running the enrichment.
 
-        #2209 - the floor is the option ``stale_threshold_hours`` (default 72,
+        #2209 - the floor is the option ``stale_threshold_hours`` (default 24 since #1917,
         1 to 168); eight scan intervals still apply on top of it. The Repair
         does not use this figure alone, see ``_enrich``.
         """
