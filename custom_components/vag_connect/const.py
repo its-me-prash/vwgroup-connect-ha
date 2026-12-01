@@ -420,7 +420,8 @@ CONF_SKODA_OFFICIAL_KEYS         = "skoda_official_keys"
 # official manufacturer API interacts with the primary "mysmob" channel:
 #   auto            → read both every poll, official's readings win (default)
 #   prefer_official → same active merge; official is the authoritative source
-#   failover        → mysmob only; official steps in solely on a hard failure
+#   failover        → mysmob only; official steps in solely when the primary read
+#                     fails or brings no data (#2284)
 #   official_only   → only the official API (mysmob off), per-VIN degrade to mysmob
 #                     for any car without a valid official key
 #   mysmob_only     → only the mysmob channel (official off entirely, no minting)

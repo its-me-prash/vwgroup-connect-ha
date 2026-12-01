@@ -807,8 +807,8 @@ class SkodaClient(CariadBaseClient):
 
     async def official_failover_read(self, vin: str) -> "VehicleData | None":
         """Read one VIN via the official public API — the FAILOVER path, invoked
-        only when the primary channel hard-fails
-        (coordinator._revive_from_supplementary)."""
+        only when the primary channel fails or brings no data
+        (coordinator._revive_from_official)."""
         return await self._official_read_rate_safe(vin)
 
     async def official_live_read(self, vin: str) -> "VehicleData | None":
@@ -1832,6 +1832,18 @@ class SkodaClient(CariadBaseClient):
 
     async def get_status(self, vin: str) -> VehicleData:
         """Fetch full status from Škoda API."""
+        # #1286 — "official_only" source mode: read the manufacturer public API as
+        # the PRIMARY source instead of the mysmob backend. Per-VIN degrade: if this
+        # car has no official key / the read is unavailable (rate-limited, quota,
+        # error), _official_read_rate_safe returns None and we fall through to the
+        # normal read rather than blanking the car.
+        # #2284 — checked BEFORE the portal branch. When the mysmob login fails
+        # and the entry falls back to the portal, the official key still works,
+        # and this mode must not be bypassed by that fallback.
+        if getattr(self, "_official_mode", "auto") == "official_only":
+            off = await self._official_read_rate_safe(vin)
+            if off is not None:
+                return off
         # v2.12.6 — EU Data Act portal mode (read-only fallback). Route the
         # whole status read through the portal connector on ``self._eu_portal``
         # when the native backend is blocked (same pattern as VW EU).
@@ -1846,15 +1858,6 @@ class SkodaClient(CariadBaseClient):
                     await portal.login(self._email, self._password)
                 data = await portal.get_vehicle_data(vin)
             return data
-        # #1286 — "official_only" source mode: read the manufacturer public API as
-        # the PRIMARY source instead of the mysmob backend. Per-VIN degrade: if this
-        # car has no official key / the read is unavailable (rate-limited, quota,
-        # error), _official_read_rate_safe returns None and we fall through to the
-        # normal mysmob read rather than blanking the car.
-        if getattr(self, "_official_mode", "auto") == "official_only":
-            off = await self._official_read_rate_safe(vin)
-            if off is not None:
-                return off
         v = self._val
         d = VehicleData(vin=vin)
 
