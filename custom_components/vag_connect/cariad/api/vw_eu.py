@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Iterator
+import contextlib
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 import json
 import logging
@@ -35,6 +38,23 @@ from ..models import BRAND_VW_EU, MYAUDI_APP_VERSION, VehicleData
 from .base import CariadBaseClient
 
 _LOGGER = logging.getLogger(__name__)
+
+# #2161 — set around ONE command call by the coordinator when the normal path
+# goes first on an Audi entry that also has the Car-Net channel armed. While it
+# is set, ``_mbb_command_target()`` answers None, so every command method takes
+# its normal (BFF) branch. A ContextVar and not a client flag, because commands
+# of different classes run in parallel on the same client.
+_NORMAL_PATH_FIRST: ContextVar[bool] = ContextVar("vag_normal_path_first", default=False)
+
+
+@contextlib.contextmanager
+def normal_command_path_first() -> Iterator[None]:
+    """Make the commands awaited inside this block take the normal path."""
+    token = _NORMAL_PATH_FIRST.set(True)
+    try:
+        yield
+    finally:
+        _NORMAL_PATH_FIRST.reset(token)
 
 # Tyre wording inside a warning text (EN tyre/tire, DE Reifen*); word edges keep
 # "entire"/"retire" out, and "Reifen" must start a word so "Fahrstreifen",
@@ -1324,9 +1344,13 @@ class VWEUClient(CariadBaseClient):
         """b12 — which connector runs MBB commands. On an MBB-PRIMARY entry
         that's ``self`` (behaviour unchanged). On a read-only primary (EU Data
         Act portal) with an armed MBB command channel it's that second
-        connector. None → no MBB path (falls through to the BFF, as before)."""
+        connector. None → no MBB path (falls through to the BFF, as before).
+        #2161 — also None inside ``normal_command_path_first()``: the caller
+        wants this one command on the normal path, Car-Net stays armed behind it."""
         if self._tokens and self._tokens.strategy == "mbb":
             return self
+        if _NORMAL_PATH_FIRST.get():
+            return None
         return getattr(self, "_mbb_command", None)
 
     async def arm_mbb_command_channel(

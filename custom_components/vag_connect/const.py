@@ -296,26 +296,6 @@ PORTAL_FALLBACK_CONFIRMED     = "confirmed"
 NATIVE_SIGNIN_STRATEGIES = ("device_grant", "auth0", "mbb")
 
 
-def audi_signin_sends_commands(data: object) -> bool:
-    """True for an Audi entry whose own sign-in can send commands (#2161).
-
-    That is the Audi device-grant sign-in and the myAudi browser (Auth0)
-    sign-in: both give a working normal command path. On such an entry the
-    Car-Net (MBB) command channel is only a fallback, so the normal path - and
-    with it the PPE climate option - runs first. Volkswagen stays Car-Net first
-    (VW turned off its modern login on 2026-08-18), and an Audi entry created
-    on the portal, or on Car-Net itself, has no such path and is unchanged.
-    """
-    get = getattr(data, "get", None)
-    if not callable(get):
-        return False
-    if str(get("brand", "") or "").lower() != "audi":
-        return False
-    block = get("dag_initial_tokens")
-    strategy = block.get("strategy") if isinstance(block, dict) else None
-    return strategy in ("device_grant", "auth0")
-
-
 def entry_created_as_portal(data: object) -> bool:
     """True unless the entry was created through a native sign-in (#1879).
 
