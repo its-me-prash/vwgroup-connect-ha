@@ -57,6 +57,7 @@ def _charging_kwh(pv: Any) -> float | None:
             unit in ("kwh", "kw_h")
             and isinstance(val, (int, float))
             and not isinstance(val, bool)
+            and math.isfinite(val)
         ):
             return float(val)
         return None
@@ -84,6 +85,9 @@ def _charging_details(entry: dict[str, Any]) -> dict[str, Any]:
 # statistics window is 90 days, so 1000 sessions is far more than one answer can
 # hold; a key that ages out of the window cannot come back into it.
 _CHARGE_LEDGER_MAX_KEYS: Final = 1000
+# A single session above this is not a real charge (the largest Škoda pack is
+# well below 100 kWh), so it is not added to the count.
+_CHARGE_SESSION_MAX_KWH: Final = 250.0
 
 
 def _charging_session_key(entry: dict[str, Any]) -> str | None:
@@ -141,7 +145,10 @@ def fold_charging_sessions(
             continue
         key = _charging_session_key(entry)
         kwh = _charging_kwh(entry.get("primaryValue"))
-        if key is None or kwh is None or key in known or kwh < 0:
+        if (
+            key is None or kwh is None or key in known
+            or not 0 <= kwh <= _CHARGE_SESSION_MAX_KWH
+        ):
             continue
         total += kwh
         seen.append(key)

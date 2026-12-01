@@ -157,3 +157,40 @@ def test_the_snapshot_never_breaks_the_vehicle_cache() -> None:
     assert _charge_ledger_snapshot(None) == {}
     assert _charge_ledger_snapshot(_NoLedger()) == {}
     assert _charge_ledger_snapshot(_Broken()) == {}
+
+
+# ── review findings ─────────────────────────────────────────────────────────
+
+
+def test_a_non_finite_or_impossible_session_is_not_added() -> None:
+    import json
+
+    nan_entry = json.loads('{"primaryValue": {"value": NaN, "unit": "kWh"},'
+                           ' "details": {"sessionId": "n", "isActiveSession": false}}')
+    huge = {"primaryValue": {"value": 1e9, "unit": "kWh"},
+            "details": {"sessionId": "h", "isActiveSession": False}}
+    ledger, added = fold_charging_sessions(None, [nan_entry, huge, _entry("ok", "~ 12 kWh")])
+    assert added == 1
+    assert ledger["total_kwh"] == 12.0
+
+
+def test_the_legacy_history_total_does_not_write_over_the_count() -> None:
+    from custom_components.vag_connect.coordinator import _history_fields_for
+
+    parsed = {"total_charged_energy_kwh": 800.0, "last_charging_session_kwh": 12.0}
+    assert _history_fields_for(_client(), parsed) == {"last_charging_session_kwh": 12.0}
+    assert _history_fields_for(object(), parsed) == parsed
+
+
+def test_a_late_save_without_a_client_keeps_the_stored_count() -> None:
+    from types import SimpleNamespace
+
+    from custom_components.vag_connect.coordinator import VagConnectCoordinator
+
+    live = _client()
+    live._fold_charging_total(VIN, [_entry("s1", "~ 9 kWh")])
+    coord = SimpleNamespace(_cariad_client=live)
+    first = VagConnectCoordinator._charge_ledger_for_cache(coord)  # type: ignore[arg-type]
+    assert first[VIN]["total_kwh"] == 9.0
+    coord._cariad_client = None  # shut down before the debounced save ran
+    assert VagConnectCoordinator._charge_ledger_for_cache(coord) == first  # type: ignore[arg-type]
