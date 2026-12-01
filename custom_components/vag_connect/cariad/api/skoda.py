@@ -756,6 +756,13 @@ class SkodaClient(CariadBaseClient):
         off = self._supplementary_official
         if off is None:
             return None
+        # #2284 — a car without a key of its own (and no manual key) is not asked.
+        # The request would be refused before it is sent, and counting that as a
+        # failed read would start the #1850 pause below for every car of the
+        # entry, also for the ones whose key works.
+        has_key = getattr(off, "has_key_for", None)
+        if callable(has_key) and not has_key(vin):
+            return None
         # #2165 (@matroeh) — ask for this VIN's key. The shared flag blocked every
         # VIN as soon as one key's budget ran out.
         if off.over_rate_limit_for(vin) is True:
@@ -768,6 +775,11 @@ class SkodaClient(CariadBaseClient):
             return None
         try:
             got = await off.get_status(vin)
+        except AuthenticationError:
+            # #2284 — this car's key was rejected (expired, or bound to another
+            # car). That says nothing about the other keys, so it does not start
+            # the channel-wide pause; the car is asked again on the next poll.
+            return None
         except Exception:  # noqa: BLE001
             # #2165 — a rate-limit answer already blocks THIS VIN's key for the
             # window the server gave; counting it toward the channel-wide failure
@@ -807,8 +819,8 @@ class SkodaClient(CariadBaseClient):
 
     async def official_failover_read(self, vin: str) -> "VehicleData | None":
         """Read one VIN via the official public API — the FAILOVER path, invoked
-        only when the primary channel hard-fails
-        (coordinator._revive_from_supplementary)."""
+        only when the primary channel fails or brings no data
+        (coordinator._revive_from_official)."""
         return await self._official_read_rate_safe(vin)
 
     async def official_live_read(self, vin: str) -> "VehicleData | None":
@@ -1832,6 +1844,18 @@ class SkodaClient(CariadBaseClient):
 
     async def get_status(self, vin: str) -> VehicleData:
         """Fetch full status from Škoda API."""
+        # #1286 — "official_only" source mode: read the manufacturer public API as
+        # the PRIMARY source instead of the mysmob backend. Per-VIN degrade: if this
+        # car has no official key / the read is unavailable (rate-limited, quota,
+        # error), _official_read_rate_safe returns None and we fall through to the
+        # normal read rather than blanking the car.
+        # #2284 — checked BEFORE the portal branch. When the mysmob login fails
+        # and the entry falls back to the portal, the official key still works,
+        # and this mode must not be bypassed by that fallback.
+        if getattr(self, "_official_mode", "auto") == "official_only":
+            off = await self._official_read_rate_safe(vin)
+            if off is not None:
+                return off
         # v2.12.6 — EU Data Act portal mode (read-only fallback). Route the
         # whole status read through the portal connector on ``self._eu_portal``
         # when the native backend is blocked (same pattern as VW EU).
@@ -1846,15 +1870,6 @@ class SkodaClient(CariadBaseClient):
                     await portal.login(self._email, self._password)
                 data = await portal.get_vehicle_data(vin)
             return data
-        # #1286 — "official_only" source mode: read the manufacturer public API as
-        # the PRIMARY source instead of the mysmob backend. Per-VIN degrade: if this
-        # car has no official key / the read is unavailable (rate-limited, quota,
-        # error), _official_read_rate_safe returns None and we fall through to the
-        # normal mysmob read rather than blanking the car.
-        if getattr(self, "_official_mode", "auto") == "official_only":
-            off = await self._official_read_rate_safe(vin)
-            if off is not None:
-                return off
         v = self._val
         d = VehicleData(vin=vin)
 

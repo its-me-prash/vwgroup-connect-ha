@@ -5674,6 +5674,15 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         never sink the poll, and command routing is never touched."""
         from .cariad._channel_merge import annotate_provenance  # noqa: PLC0415
 
+        # #2284 — a snapshot the Škoda official failover served after a failed
+        # primary read keeps that channel's name. Labelled as the primary, its
+        # values were booked to the channel that had just failed, and
+        # _merge_official_live asked the official API a second time this poll.
+        origin = (
+            "skoda_official"
+            if getattr(primary, "source_channel", None) == "skoda_official"
+            else self._primary_channel_name()
+        )
         client = self._cariad_client
         readers = getattr(client, "supplementary_readers", None)
         suppliers = list(readers(vin)) if readers is not None else []
@@ -5702,11 +5711,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # still has an origin. Record it so a single-channel car can name
             # its source like everyone else; nothing else about the snapshot is
             # touched.
-            return annotate_provenance(self._primary_channel_name(), primary)
+            return annotate_provenance(origin, primary)
         from .cariad._channel_merge import gather_and_merge  # noqa: PLC0415
         try:
             merged = await gather_and_merge(
-                self._primary_channel_name(), primary, suppliers,
+                origin, primary, suppliers,
                 preferred=self._read_priority_channel(vin),
                 # #1827 — hand the client's probe sink along so a supplementary
                 # channel dropping out shows up in the diagnostics instead of
@@ -5728,7 +5737,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     pass
             # Still attribute what we did get — losing provenance exactly when
             # a channel misbehaves is when it's most worth having.
-            return annotate_provenance(self._primary_channel_name(), primary)
+            return annotate_provenance(origin, primary)
         # v4.7.10 (#465, toglo) — when every supplier failed or returned nothing,
         # gather_and_merge hands back the bare primary with no provenance, and the
         # rare all-default merge leaves source_channel None too. A healthy cycle
@@ -5737,7 +5746,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # sensor between polls. Attribute it to the primary channel like every
         # other single-channel reading.
         if getattr(merged, "source_channel", None) is None:
-            merged = annotate_provenance(self._primary_channel_name(), merged)
+            merged = annotate_provenance(origin, merged)
         if getattr(primary, "no_data", False) and merged is not primary:
             # The primary brought nothing and the held source is the only one
             # that did. A dongle reading is not a contact with the car, so it
@@ -5907,26 +5916,57 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     "hard-failure supplementary revive failed for %s: %s",
                     mask_vin(vin), type(err).__name__,
                 )
-        # 2) Škoda OFFICIAL public API — a FAILOVER-ONLY source (rate-limited to
-        # 20 req/hour/key, so never read on a healthy cycle; only here, on a hard
-        # primary failure). Brand-isolated: the method exists only on the Škoda
-        # client, so getattr → None for every other brand.
+        # 2) Škoda OFFICIAL public API, the last resort.
+        return await self._revive_from_official(vin)
+
+    async def _revive_from_official(self, vin: str) -> "VehicleData | None":
+        """Read the Škoda official public API when the primary read failed (an
+        error) or brought no data, and no supplementary channel had the car.
+
+        Rate-limited to 20 req/hour/key, so it is read here only after the
+        primary failed, plus on a healthy cycle in the merge modes
+        (``_merge_official_live``). Brand-isolated: the method exists only on the
+        Škoda client, so getattr → None for every other brand. Not in
+        ``mysmob_only``, and not in ``official_only``, where ``get_status``
+        already asked the official API first in the same poll.
+
+        #2284 (@EosReborn) — the no-data case is new. When the mysmob login
+        fails and the entry falls back to the EU Data Act portal, a portal
+        without a data request answers every poll with no data. That is not an
+        error, so the official key the entry still holds was never read and the
+        car froze for days while the key itself worked.
+
+        The snapshot is tagged ``skoda_official``: the fields come from that
+        channel, and the connectivity status counts them under its name.
+        """
+        client = self._cariad_client
         official = getattr(client, "official_failover_read", None)
-        if official is not None and self._skoda_official_mode() != "mysmob_only":
-            try:
-                off_data: VehicleData | None = await official(vin)
-                if off_data is not None:
-                    _LOGGER.info(
-                        "VW Group Connect: %s — primary read failed, served from "
-                        "the official Škoda API (failover).", mask_vin(vin),
-                    )
-                    return off_data
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.debug(
-                    "official-API failover read failed for %s: %s",
-                    mask_vin(vin), type(err).__name__,
-                )
-        return None
+        # Not in "official_only" either: there get_status already asked the
+        # official API first in this poll, and a second request seconds later
+        # (after a rejected key, say) only spends the budget again.
+        if official is None or self._skoda_official_mode() in (
+            "mysmob_only", "official_only",
+        ):
+            return None
+        try:
+            off_data: VehicleData | None = await official(vin)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug(
+                "official-API failover read failed for %s: %s",
+                mask_vin(vin), type(err).__name__,
+            )
+            return None
+        if off_data is None:
+            return None
+        from .cariad._channel_merge import annotate_provenance  # noqa: PLC0415
+
+        off_data = annotate_provenance("skoda_official", off_data)
+        off_data.no_data = False
+        _LOGGER.info(
+            "VW Group Connect: %s — primary read failed or brought no data, "
+            "served from the official Škoda API (failover).", mask_vin(vin),
+        )
+        return off_data
 
     async def _merge_official_live(
         self, vin: str, enriched: dict[str, Any]
@@ -5951,6 +5991,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         client = self._cariad_client
         read = getattr(client, "official_live_read", None)
         if read is None:
+            return
+        # #2284 — a payload the official failover served this poll (alone, or
+        # merged with a supplementary channel) needs no second request against
+        # the 20/hour budget.
+        if "skoda_official" in str(enriched.get("source_channel") or "").split("+"):
             return
         try:
             off = await read(vin)
@@ -6431,7 +6476,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                             # unchanged.
                             revived = await self._revive_from_supplementary(
                                 vin, result
-                            )
+                            ) or await self._revive_from_official(vin)  # #2284
                             if revived is not None:
                                 result = revived
                             else:
@@ -9839,7 +9884,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                         await self._maybe_runtime_data_act_kickoff()
                         revived = await self._revive_from_supplementary(
                             vin, result
-                        )
+                        ) or await self._revive_from_official(vin)  # #2284
                         if revived is None:
                             self._drop_stale_held_in_place(vin)
                             # #2209 — as in the poll loop: the portal's outcome
