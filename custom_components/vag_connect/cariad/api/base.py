@@ -145,6 +145,14 @@ _PROBE_CB_THRESHOLD  = 3
 _RETRY_AFTER_MIN_S = 30
 _LOCKOUT_429_S = 1800   # 30 min once 429 retries are exhausted
 _LOCKOUT_430_S = 7200   # 2 h on a hard 430 (explicit lockout signal)
+#: #1850 (@indigomejor, Škoda Octavia) — after this long inside a Škoda 430 hold
+#: exactly ONE request is let through (the next poll); the 2 h hold stays the
+#: ceiling. The maintainer's decision of 2026-12-01, which reverses the earlier
+#: flat 2 h. The only evidence for the number is one block that lasted less than
+#: 36 min, on 10 Nov (comment 6762481659 on #1850); nothing is known about what
+#: Škoda's limit does with a request made inside the window, so this is one test
+#: request, not a measured safe interval.
+_SKODA_430_PROBE_S = 1800
 #: #2241 — methods that change something at the backend. A request with one of
 #: these is sent once: not again after a 429 without ``Retry-After``, a server
 #: error (5xx) or a broken connection. On this shared path such a call is a
@@ -446,6 +454,12 @@ class CariadBaseClient:
         # (monotonic). Set on HTTP 430 / 429-exhaustion; checked at the top of
         # _request so we stop sending until the backend has cooled down.
         self._rate_limit_locked_until: float | None = None
+        # #1850 — monotonic time from which ONE probe may leave a Škoda 430
+        # hold (None = no probe pending). ``_rate_probe_task`` is the task that
+        # holds the probe right now, so only its own retries pass the lock.
+        # In memory only, like the hold itself: a restart drops both.
+        self._rate_probe_at: float | None = None
+        self._rate_probe_task: asyncio.Task[Any] | None = None
         # v1.19.2 (#118 eismarkt) — token persistence callback hook.
         # Coordinator wires this to ``TokenStorage.save`` so every
         # successful authenticate() / _refresh_tokens() result is
@@ -1716,7 +1730,10 @@ class CariadBaseClient:
         """
         return retry_after_seconds(headers)
 
-    def _enter_rate_lockout(self, seconds: int, status: int, endpoint: str) -> None:
+    def _enter_rate_lockout(
+        self, seconds: int, status: int, endpoint: str,
+        *, probe_after: int | None = None,
+    ) -> None:
         """Pause all requests on this client for ``seconds`` (B4).
 
         The duration is formatted rather than divided. ``seconds // 60`` read
@@ -1736,6 +1753,10 @@ class CariadBaseClient:
         A shorter hold never cuts a longer one short (#2241): a request that
         was already in flight when a 430 set a long pause can still come back
         with a 429 and its short hold. The later deadline stands.
+
+        ``probe_after`` (#1850) arms the one probe request that many seconds
+        from now, with the new hold only: when the older, longer hold stands,
+        its probe time stands too.
         """
         until = time.monotonic() + seconds
         held = self._rate_limit_locked_until
@@ -1748,13 +1769,63 @@ class CariadBaseClient:
             )
             return
         self._rate_limit_locked_until = until
+        self._rate_probe_at = (
+            time.monotonic() + probe_after if probe_after is not None else None
+        )
         _LOGGER.warning(
             "Account rate-limit lockout (HTTP %d) on %s from %s — pausing all"
             " requests for %s",
             status, self._brand.name, endpoint, _format_duration(seconds),
         )
 
+    def _claim_rate_probe(self) -> bool:
+        """Take the one probe of a Škoda 430 hold, if it is due (#1850).
+
+        Synchronous on purpose: the claim and the clearing of ``_rate_probe_at``
+        happen with no ``await`` between them, so of fifteen parallel calls in a
+        poll exactly one gets True and the rest meet the lock as before."""
+        # getattr: clients built through ``__new__`` (tests, see #1973) skip
+        # ``__init__`` and carry no probe attributes.
+        _at = getattr(self, "_rate_probe_at", None)
+        if (
+            _at is None
+            or self._rate_lockout_remaining() <= 0
+            or time.monotonic() < _at
+        ):
+            return False
+        self._rate_probe_at = None
+        return True
+
     async def _request(
+        self, method: str, url: str, retry: bool = True, _attempt: int = 0,
+        *, send_once: bool | None = None, **kwargs: Any,
+    ) -> Any:
+        """Authenticated request; see ``_request_locked`` for the retry rules.
+
+        #1850 — this wrapper only adds the single probe out of a Škoda 430 hold.
+        The probe runs under the lock exemption of its own task; if it comes
+        back without a rate-limit error the hold is lifted, if it comes back
+        429 / 430 ``_request_locked`` has already started the full hold again.
+        """
+        if _attempt != 0 or not self._claim_rate_probe():
+            return await self._request_locked(
+                method, url, retry, _attempt, send_once=send_once, **kwargs
+            )
+        _LOGGER.warning(
+            "%s account rate-limit hold: sending one probe request after %s",
+            self._brand.name, _format_duration(_SKODA_430_PROBE_S),
+        )
+        self._rate_probe_task = asyncio.current_task()
+        try:
+            result = await self._request_locked(
+                method, url, retry, _attempt, send_once=send_once, **kwargs
+            )
+        finally:
+            self._rate_probe_task = None
+        self._rate_limit_locked_until = None
+        return result
+
+    async def _request_locked(
         self, method: str, url: str, retry: bool = True, _attempt: int = 0,
         *, send_once: bool | None = None, **kwargs: Any,
     ) -> Any:
@@ -1795,7 +1866,9 @@ class CariadBaseClient:
           not get hammered into a multi-hour lock.
         """
         locked = self._rate_lockout_remaining()
-        if locked > 0:
+        _probe_task = getattr(self, "_rate_probe_task", None)
+        _probing = _probe_task is not None and _probe_task is asyncio.current_task()
+        if locked > 0 and not _probing:
             raise APIError(
                 429, url,
                 f"rate-limit lockout active — {locked}s remaining (account cooldown)",
@@ -1877,7 +1950,14 @@ class CariadBaseClient:
                     # reporter attaching diagnostics after a lockout could not
                     # previously show us their budget at all.
                     self._capture_rate_limit_headers(resp.headers)
-                if resp.status == 429:
+                if resp.status == 429 and _probing:
+                    # #1850 — the one probe out of a Škoda 430 hold was refused:
+                    # the full 2 h hold again from now, with no retries (one
+                    # request) and no Retry-After shortening it.
+                    self._enter_rate_lockout(
+                        _LOCKOUT_430_S, 429, _redact_url(url)
+                    )
+                elif resp.status == 429:
                     # #1850 — when the backend says HOW LONG, stop asking.
                     #
                     # @indigomejor measured an account lockout and then a hard
@@ -1945,7 +2025,17 @@ class CariadBaseClient:
                         self._enter_rate_lockout(_LOCKOUT_429_S, 429, _redact_url(url))
                 if resp.status == 430:
                     # explicit hard lockout signal — long account-scoped hold (B4)
-                    self._enter_rate_lockout(_LOCKOUT_430_S, 430, _redact_url(url))
+                    # #1850 — Škoda only: one probe request is allowed after
+                    # _SKODA_430_PROBE_S; a probe that fails starts the plain
+                    # 2 h hold again, without a new probe.
+                    self._enter_rate_lockout(
+                        _LOCKOUT_430_S, 430, _redact_url(url),
+                        probe_after=(
+                            _SKODA_430_PROBE_S
+                            if self._brand.name == "skoda" and not _probing
+                            else None
+                        ),
+                    )
                 if resp.status in (500, 502, 503, 504) and _send_once:
                     # #2241 — a command is not sent again after a server error.
                     # The backend accepts a command and runs it on the car
