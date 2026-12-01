@@ -5809,7 +5809,12 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         if self.entity_description.key == "capabilities_count":
             services = self._vehicle.get("connected_services")
             if isinstance(services, list) and services:
-                return json_safe_dict({"connected_services": services})
+                cap_attrs: dict[str, Any] = {"connected_services": services}
+                # The list is capped at 40; say how many it left out.
+                omitted = self._vehicle.get("connected_services_omitted")
+                if isinstance(omitted, int) and omitted > 0:
+                    cap_attrs["connected_services_omitted"] = omitted
+                return json_safe_dict(cap_attrs)
         # Move 1 / data-quality — surface the ambiguous-reading signal we already
         # compute (two portal samples with the SAME car_captured_time but
         # different values, recorded by _walk_fields as contested_fields) on the

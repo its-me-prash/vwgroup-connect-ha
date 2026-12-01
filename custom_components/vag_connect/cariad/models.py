@@ -1570,6 +1570,10 @@ class VehicleData:
     # the earliest-wins ``subscription_*`` aggregate. Surfaced as an attribute on
     # the existing capabilities_count diagnostic sensor (state unchanged).
     connected_services: list[dict[str, Any]] = field(default_factory=list)
+    # How many services the 40-row breakdown above left out; None when it left
+    # none out. Without it a missing service could not be told apart from one
+    # the cap cut off (a diagnostics file showed 40 of 65 and read as complete).
+    connected_services_omitted: int | None = None
 
     # MyŠkoda 8.18.0 — from the garage document (``VehicleDto``), filled by the
     # coordinator for Škoda. ``workshop_mode`` = ``workshopModeEnabled``;

@@ -79,6 +79,14 @@ _NON_ENTITLED_SERVICE_STATUS: frozenset[str] = frozenset(
 _CONNECTED_SERVICES_CAP = 40
 
 
+def _named_service_count(services: dict[Any, Any]) -> int:
+    """Services the connected_services breakdown would list (dict data, non-empty name)."""
+    return sum(
+        1 for n, s in services.items()
+        if isinstance(s, dict) and isinstance(n, str) and n
+    )
+
+
 class SeatCupraClient(CariadBaseClient):
     """SEAT/CUPRA API client.
 
@@ -1186,6 +1194,10 @@ class SeatCupraClient(CariadBaseClient):
                 # (only when at least one service carried a name).
                 if connected_services:
                     d.connected_services = connected_services
+                # Say how many named services the cap above left out.
+                _listable = _named_service_count(services)
+                if _listable > len(connected_services):
+                    d.connected_services_omitted = _listable - len(connected_services)
 
             # v2.2.0 PR #18/20 (Scout #232 — matthias0304 2026-05-16) —
             # CUPRA PHEV companion to Skoda Scout #220. OLA mycar

@@ -178,6 +178,14 @@ _BFF_OK_STATES = frozenset(
 # attribute payload.
 _CONNECTED_SERVICES_CAP = 40
 
+
+def _listable_cap_count(caps: list[Any]) -> int:
+    """Capabilities the connected_services breakdown would list (dict, non-empty id)."""
+    return sum(
+        1 for c in caps
+        if isinstance(c, dict) and isinstance(c.get("id"), str) and c.get("id")
+    )
+
 # #909 — cooldown for a gateway-DENIED MBB operationList. The denial is an
 # enrolment/authorization verdict, so it only changes when the user fixes
 # something in the brand app; 12 h matches the positive cache's TTL. A command
@@ -5631,6 +5639,10 @@ class VWEUClient(CariadBaseClient):
             # (only when at least one cap carried an id).
             if connected_services:
                 d.connected_services = connected_services
+            # Say how many listable caps the cap above left out.
+            _listable = _listable_cap_count(caps)
+            if _listable > len(connected_services):
+                d.connected_services_omitted = _listable - len(connected_services)
 
         # v2.7.0b11 — windowHeatingStatus ships under different shapes
         # depending on brand / firmware. Try canonical nested name,
