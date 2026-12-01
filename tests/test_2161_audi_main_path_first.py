@@ -26,7 +26,11 @@ import pytest
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.vag_connect.cariad.api.vw_eu import VWEUClient
-from custom_components.vag_connect.cariad.exceptions import APIError, VehicleCommandError
+from custom_components.vag_connect.cariad.exceptions import (
+    APIError,
+    AuthenticationError,
+    VehicleCommandError,
+)
 from custom_components.vag_connect.cariad.models import TokenSet
 from custom_components.vag_connect.const import (
     CONF_BRAND,
@@ -151,6 +155,26 @@ class TestRoutingOrderPerCommand:
         coord, client = _armed(_data("audi", native_block="auth0"), "auth0")
         cmd = _wire(client)
         client._post = AsyncMock(side_effect=APIError(401, "https://bff/x", ""))
+        asyncio.run(coord._cariad_cmd(_VIN, "command_start_climate"))
+        assert _carnet_climate(cmd) == 1
+
+    def test_wrong_spin_403_is_not_tried_again_on_carnet(self):
+        # A second wrong S-PIN attempt would count toward the S-PIN lockout.
+        coord, client = _armed(_data("audi", native_block="auth0"), "auth0")
+        cmd = _wire(client)
+        client._post = AsyncMock(side_effect=APIError(
+            403, "https://bff/x", '{"error":{"message":"spin_error","spinState":"DEFINED"}}'
+        ))
+        with pytest.raises((HomeAssistantError, APIError)):
+            asyncio.run(coord._cariad_cmd(_VIN, "command_start_climate"))
+        assert _carnet_climate(cmd) == 0
+
+    def test_dead_normal_sign_in_falls_back_to_carnet_once(self):
+        # A 401 whose token refresh failed surfaces as AuthenticationError; the
+        # request was refused before it was processed, so Car-Net may send it.
+        coord, client = _armed(_data("audi", native_block="auth0"), "auth0")
+        cmd = _wire(client)
+        client._post = AsyncMock(side_effect=AuthenticationError("refresh failed"))
         asyncio.run(coord._cariad_cmd(_VIN, "command_start_climate"))
         assert _carnet_climate(cmd) == 1
 

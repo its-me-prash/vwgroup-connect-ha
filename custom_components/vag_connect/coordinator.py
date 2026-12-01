@@ -11922,11 +11922,31 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         ``_mbb_command_fallback`` and nothing wider: an ``APIError`` 401/403 from
         the normal path. A timeout, a 5xx, a 404, a 429, a ``VehicleCommandError``
         or our own ``HomeAssistantError`` return None, because the outcome may be
-        unknown and a second send could actuate twice."""
-        from .cariad.exceptions import APIError  # noqa: PLC0415
-        if isinstance(err, HomeAssistantError) or not isinstance(err, APIError):
+        unknown and a second send could actuate twice.
+
+        Two refinements over that trigger (second review, 2026-12-01): a 403
+        that says the S-PIN was wrong is NOT retried, because a second wrong
+        attempt counts toward the S-PIN lockout; and an ``AuthenticationError``
+        (the normal path's 401 whose token refresh failed) IS retried, because
+        the request was refused before it was processed and Car-Net, the old
+        first path, can still send it."""
+        from .cariad.exceptions import (  # noqa: PLC0415
+            APIError,
+            AuthenticationError,
+            classify_command_failure,
+        )
+        if isinstance(err, HomeAssistantError):
             return None
-        if getattr(err, "status", None) not in (401, 403):
+        if isinstance(err, AuthenticationError):
+            pass
+        elif not isinstance(err, APIError):
+            return None
+        elif getattr(err, "status", None) not in (401, 403):
+            return None
+        elif classify_command_failure(err) in (
+            CommandFailureReason.SPIN_REQUIRED,
+            CommandFailureReason.MISSING_CAPABILITY,
+        ):
             return None
         fb = getattr(getattr(self, "_cariad_client", None), "_mbb_command", None)
         if fb is None:
