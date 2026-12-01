@@ -1,4 +1,4 @@
-# Copyright 2026 Prash Balan (@its-me-prash) - Apache License 2.0
+# Copyright 2026 Prash Balan (@its-me-prash) — GNU AGPL v3.0-or-later
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """v2.18.2 — #794/#807: the 15-min EU-Data-Act feed encodes opening states
 UUID-keyed under a generic ``open`` boolean leaf. ~10 opening UUIDs share that

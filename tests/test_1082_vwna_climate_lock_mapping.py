@@ -1,4 +1,4 @@
-# Copyright 2026 Prash Balan (@its-me-prash) - Apache License 2.0
+# Copyright 2026 Prash Balan (@its-me-prash) — GNU AGPL v3.0-or-later
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """#1082 (fg877khkv8-maker, US ID.4) — two readings present in the raw VW US
 response that never reached Home Assistant.

@@ -1,4 +1,4 @@
-# Copyright 2026 Prash Balan (@its-me-prash) - Apache License 2.0
+# Copyright 2026 Prash Balan (@its-me-prash) — GNU AGPL v3.0-or-later
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """v2.21.0 — map the MEB/PPE 12V ``batterySupport`` state and the
 ``activeVentilationStatus`` container spelling that a wave of Scout issues

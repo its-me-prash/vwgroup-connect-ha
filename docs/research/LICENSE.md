@@ -18,8 +18,9 @@ root for the full notice.
 ## Why a separate license
 
 The integration source code (under `custom_components/vag_connect/`,
-`scripts/`, `tests/`) is licensed under Apache 2.0 — permissive,
-HACS-compatible, fine for commercial use.
+`scripts/`, `tests/`) is licensed under the GNU AGPL v3.0-or-later
+(see [`LICENSE`](../../LICENSE), with the additional attribution and
+naming terms in [`ATTRIBUTION.md`](../../ATTRIBUTION.md)).
 
 Research artifacts (architectural analysis, reverse-engineering
 notes, atlas extraction data, strategic decision documents) represent
