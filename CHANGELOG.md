@@ -67,6 +67,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Vehicle Data Scout: the request counter of the auxiliary-heating timers is no longer reported as a new field (#2273).** `climatisationTimers.auxiliaryHeatingTimersStatus.requests` is a queue of pending requests, not vehicle data, like the counter on the auxiliary-heating status that #1154 silenced. Covered by `tests/test_2273_auxheating_timers_requests_silenced.py`.
 
+- **Odometer from volkswagen.de now overrides an older EU Data Act portal value (#2072).** When the EU Data Act portal owns the odometer and volkswagen.de reports a higher reading, the higher live reading is now shown, even if it carries no capture time. It only takes over when the rise is plausible by the same limit as the #2054 jump guard (800 km, plus 1500 km per day between the two capture times when both are known; with a missing time only the 800 km). An equal or lower live value never replaces the portal value, and a jump like 26374 to 100663 km is still ignored. The limits moved to a shared helper, the #2054 behaviour is unchanged. Covered by `tests/test_2072_odometer_live_higher.py`. Not tried on a car; the checks use the numbers from the report.
+
 ## [5.8.0] - 2026-11-28 — "One channel / Ein Kanal"
 
 ### Hinzugefügt / Added
