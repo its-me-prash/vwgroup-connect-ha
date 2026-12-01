@@ -144,7 +144,8 @@ class TestEUMapIntoExisting:
     def test_parking_light_aggregate(self) -> None:
         d = _map({"parking_light_left": "on", "parking_light_right": "false"})
         assert d.parking_light_left is True
-        assert d.parking_light_right is False
+        # #2174 - a plain "false" boolean is not read; "on" (export dialect) is.
+        assert d.parking_light_right is None
         assert d.parking_light is True  # aggregate of either
 
     def test_last_seen_from_epoch_timestamp(self) -> None:
