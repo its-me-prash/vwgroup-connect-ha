@@ -2478,6 +2478,11 @@ class VWEUClient(CariadBaseClient):
         # single poll, spamming the log and burning a request per poll forever.
         if not hasattr(self, "_mbb_oplist_denied"):
             self._mbb_oplist_denied: dict[str, datetime] = {}
+        # #2161 — which of the cooldowns above came from the explicit gateway
+        # verdict (12 h) rather than a plain HTTP error (short backoff), so the
+        # cooldown log line can say which one it is.
+        if not hasattr(self, "_mbb_oplist_explicit_denial"):
+            self._mbb_oplist_explicit_denial: set[str] = set()
         if not hasattr(self, "mbb_no_legacy_vins"):
             # #584 — VINs whose MBB operationList returned the definitive
             # ``gw.error.authentication`` verdict: no legacy Car-Net enrolment
@@ -2496,11 +2501,19 @@ class VWEUClient(CariadBaseClient):
             return cached[0]
         denied_until = self._mbb_oplist_denied.get(vin)
         if not force_refresh and denied_until is not None and denied_until > now:
-            _LOGGER.debug(
-                "MBB operationList ***%s: denied by the gateway, skipping this "
-                "car (cooldown to %s)",
-                vin[-6:], denied_until.isoformat(timespec="seconds"),
-            )
+            if vin in self._mbb_oplist_explicit_denial:
+                _LOGGER.debug(
+                    "MBB operationList ***%s: denied by the gateway, skipping "
+                    "this car (cooldown to %s)",
+                    vin[-6:], denied_until.isoformat(timespec="seconds"),
+                )
+            else:
+                # #2161 — no explicit verdict, only an earlier HTTP error.
+                _LOGGER.debug(
+                    "MBB operationList ***%s: backing off after an HTTP error, "
+                    "not a gateway denial (cooldown to %s)",
+                    vin[-6:], denied_until.isoformat(timespec="seconds"),
+                )
             return None
 
         url = build_mbb_operationlist_url(MBB_SETTER_BASE, vin)
@@ -2539,6 +2552,7 @@ class VWEUClient(CariadBaseClient):
                 )
                 if eudp is not None:
                     self._mbb_oplist_denied.pop(vin, None)
+                    self._mbb_oplist_explicit_denial.discard(vin)
                     self.mbb_no_legacy_vins.discard(vin)
                     self.mbb_eudp_oplist_vins.add(vin)
                     self._mbb_oplist_cache[vin] = (eudp, now + timedelta(hours=12))
@@ -2549,6 +2563,7 @@ class VWEUClient(CariadBaseClient):
                 # poll is pure log noise. Subsequent hits stay at DEBUG.
                 first_denial = vin not in self._mbb_oplist_denied
                 self._mbb_oplist_denied[vin] = now + _MBB_OPLIST_DENY_TTL
+                self._mbb_oplist_explicit_denial.add(vin)  # #2161
                 # #584 — record the durable no-legacy-enrolment verdict so
                 # diagnostics can show it (this is the definitive verdict, not
                 # the transient bare-401/403 backoff handled below).
@@ -2591,6 +2606,7 @@ class VWEUClient(CariadBaseClient):
                 # heals on its own without the user touching anything.
                 first_denial = vin not in self._mbb_oplist_denied
                 self._mbb_oplist_denied[vin] = now + _MBB_OPLIST_SOFT_DENY_TTL
+                self._mbb_oplist_explicit_denial.discard(vin)  # #2161
                 _LOGGER.log(
                     logging.WARNING if first_denial else logging.DEBUG,
                     "MBB operationList ***%s → HTTP %s. Backing off %d min "
@@ -2615,6 +2631,7 @@ class VWEUClient(CariadBaseClient):
             # #909 — a successful list means the denial is over (e.g. the user
             # became primary user in the app), so drop the negative cache.
             self._mbb_oplist_denied.pop(vin, None)
+            self._mbb_oplist_explicit_denial.discard(vin)  # #2161
             self.mbb_no_legacy_vins.discard(vin)  # #584 — enrolment recovered
             self.mbb_eudp_oplist_vins.discard(vin)  # #1766 — legacy host is back
             self._mbb_oplist_cache[vin] = (oplist, now + timedelta(hours=12))
@@ -3167,7 +3184,11 @@ class VWEUClient(CariadBaseClient):
         # moments later (Prash's Golf: P_START/P_START_WND granted in a live
         # operationList, then "not granted" here just after re-entering the
         # S-PIN). Force one fresh fetch and re-evaluate against it.
-        if not mbb_operation_granted(oplist, spec.service_id, spec.operation_id):
+        # #2161 — only when a list WAS returned. With no list (cooldown or a
+        # failed fetch) a forced refresh bypasses the backoff on every press and
+        # cannot be the stale-list case this exists for.
+        if oplist is not None and not mbb_operation_granted(
+                oplist, spec.service_id, spec.operation_id):
             oplist = await self._get_mbb_operationlist(
                 vin, for_command=True, force_refresh=True)
         # #1807 follow-up — re-check the EU-DP marker now that the fetch above
@@ -3186,6 +3207,14 @@ class VWEUClient(CariadBaseClient):
                 command_name,
                 "MBB commands are not available for this car yet (its service "
                 "list comes from the EU-DP host, which is read-only for now)")
+        if oplist is None:
+            # #2161 — the list never arrived (HTTP error or cooldown). Do not
+            # blame the car for a service list we do not have; the periodic
+            # check fetches it again once the backoff is over.
+            raise VehicleCommandError(
+                command_name,
+                "the Car-Net service list could not be fetched, so this "
+                "command was not sent; the integration retries later")
         country, country_src = self._mbb_country_with_source()
         base = mbb_service_base(
             oplist, spec.service_id, brand=self._brand.name,

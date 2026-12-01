@@ -67,6 +67,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Vehicle Data Scout: the request counter of the auxiliary-heating timers is no longer reported as a new field (#2273).** `climatisationTimers.auxiliaryHeatingTimersStatus.requests` is a queue of pending requests, not vehicle data, like the counter on the auxiliary-heating status that #1154 silenced. Covered by `tests/test_2273_auxheating_timers_requests_silenced.py`.
 
+- **A Car-Net service list that never arrived no longer reads as "not in the operationList" (#2161).** When the legacy Car-Net service list could not be fetched (HTTP error, or the backoff after one), a command was refused with "not in the operationList", which blamed the car for a list the integration never received; it now says the service list could not be fetched and that the integration retries later. The same press also forced a fresh fetch every time, which skipped the backoff; the forced refresh now only runs when a list did arrive but lacks the service (the Reconfigure healing case). The debug log now says whether a cooldown comes from an explicit gateway denial or from a plain HTTP error. Covered by `tests/test_2161_mbb_oplist_cooldown.py`; not tried on a car, and which of the two cases a real account hits is still unknown.
+
 ## [5.8.0] - 2026-11-28 — "One channel / Ein Kanal"
 
 ### Hinzugefügt / Added
