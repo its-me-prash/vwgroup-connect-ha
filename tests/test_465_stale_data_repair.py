@@ -71,6 +71,8 @@ def test_repair_issue_id_is_per_vin() -> None:
     # (which passes none) produces what it always did, plus the new key.
     assert kwargs["translation_placeholders"] == {
         "car": "…4567", "vin": "…4567", "age": "80",
+        # #1917 — no basis passed here, so both read as the word for unknown
+        "field": "unknown", "source": "unknown",
     }
     assert kwargs["severity"] == repairs.ir.IssueSeverity.WARNING
     # raise clears the legacy raw-VIN id so a pre-fix repair does not linger
