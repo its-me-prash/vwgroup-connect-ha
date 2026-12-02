@@ -65,6 +65,7 @@ from homeassistant.helpers.selector import (
 
 from ._vol import vol
 
+from ._channel_labels import channel_display_name
 from ._vwde_reauth import VwDeReauthMixin
 from .cariad._util import mask_email, mask_vin
 from .const import DOMAIN
@@ -717,12 +718,33 @@ _SIGNIN_STATUS_UNKNOWN: dict[str, str] = {
 }
 
 
+# #1917 — the same word after "source" in the stale-data card. It agrees with
+# the noun in front of it, which is feminine in es/fr/it/sv ("fuente", "source",
+# "fonte", "källa") and neuter in pl ("źródło"), so the status word above
+# ("desconocido", "inconnu", …) would read as a grammar slip there.
+_SOURCE_UNKNOWN: dict[str, str] = {
+    "cs": "neznámý", "da": "ukendt", "de": "unbekannt", "en": "unknown",
+    "es": "desconocida", "fi": "tuntematon", "fr": "inconnue",
+    "it": "sconosciuta", "nb": "ukjent", "nl": "onbekend", "pl": "nieznane",
+    "sv": "okänd",
+}
+
+
+def _ui_lang(hass: HomeAssistant) -> str:
+    """The UI language code without region ("de-CH" -> "de"), "en" when unset."""
+    return str(getattr(hass.config, "language", "") or "en").lower().split("-")[0]
+
+
+def _unknown_word(hass: HomeAssistant) -> str:
+    """The word for "unknown" in the UI language (English when unsupported)."""
+    return _SIGNIN_STATUS_UNKNOWN.get(_ui_lang(hass), "unknown")
+
+
 def _signin_status_text(hass: HomeAssistant, status: int | None) -> str:
     """The HTTP status as text, or the word for "unknown" in the UI language."""
     if isinstance(status, int) and not isinstance(status, bool):
         return str(status)
-    lang = str(getattr(hass.config, "language", "") or "en").lower()
-    return _SIGNIN_STATUS_UNKNOWN.get(lang.split("-")[0], "unknown")
+    return _unknown_word(hass)
 
 
 def raise_issue_stale_data(
@@ -735,6 +757,8 @@ def raise_issue_stale_data(
     car: str | None = None,
     signin_failed: bool = False,
     signin_status: int | None = None,
+    basis_field: str | None = None,
+    basis_source: str | None = None,
 ) -> None:
     """Surface a car whose data has not refreshed in a long time (per-VIN).
 
@@ -755,6 +779,12 @@ def raise_issue_stale_data(
     fallback is running, which the default text (parked car, lapsed portal feed)
     does not cover. The card then names that failure and, where one is known,
     the HTTP status. Only the integer status goes in, never an error text.
+
+    #1917 (@InfObject, who diagnosed the 82 h ``target_soc`` case) — the card
+    also says WHICH field's capture time set the age (``basis_field``) and which
+    channel supplied it (``basis_source``, a channel token shown by its friendly
+    name). Either one missing shows as the word for "unknown". The age and the
+    rule for when the repair appears are unchanged.
     """
     # #1626 — the issue id must NOT embed the raw VIN: it is dumped verbatim in
     # config-entry diagnostics (bypassing the VIN redaction) and has leaked a full
@@ -773,6 +803,12 @@ def raise_issue_stale_data(
             "car": car or masked_vin,
             "vin": masked_vin,
             "age": str(age_hours),
+            "field": basis_field or _unknown_word(hass),
+            "source": (
+                channel_display_name(basis_source.strip())
+                if isinstance(basis_source, str) and basis_source.strip()
+                else _SOURCE_UNKNOWN.get(_ui_lang(hass), "unknown")
+            ),
             **(
                 {"status": _signin_status_text(hass, signin_status)}
                 if signin_failed else {}
