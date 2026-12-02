@@ -1852,10 +1852,18 @@ class SkodaClient(CariadBaseClient):
         # #2284 — checked BEFORE the portal branch. When the mysmob login fails
         # and the entry falls back to the portal, the official key still works,
         # and this mode must not be bypassed by that fallback.
+        # #2284 — the reading is tagged with its own channel before it leaves
+        # here. Without a source_channel the coordinator books every field to
+        # its primary channel, which is the portal (eu_data_act) on a portal
+        # fallback and the brand channel otherwise: the official API then
+        # showed as idle while the portal showed as active, and the values
+        # were treated as portal values.
         if getattr(self, "_official_mode", "auto") == "official_only":
             off = await self._official_read_rate_safe(vin)
             if off is not None:
-                return off
+                from .._channel_merge import annotate_provenance  # noqa: PLC0415
+
+                return annotate_provenance("skoda_official", off)
         # v2.12.6 — EU Data Act portal mode (read-only fallback). Route the
         # whole status read through the portal connector on ``self._eu_portal``
         # when the native backend is blocked (same pattern as VW EU).

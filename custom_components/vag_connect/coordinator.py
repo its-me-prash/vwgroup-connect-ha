@@ -5757,9 +5757,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         never sink the poll, and command routing is never touched."""
         from .cariad._channel_merge import annotate_provenance  # noqa: PLC0415
 
-        # #2284 — a snapshot the Škoda official failover served after a failed
-        # primary read keeps that channel's name. Labelled as the primary, its
-        # values were booked to the channel that had just failed, and
+        # #2284 — a snapshot the Škoda official API served keeps that channel's
+        # name: the failover after a failed primary read, and the "official_only"
+        # read in SkodaClient.get_status. Labelled as the primary, its values
+        # were booked to the channel that had just failed (or, in "official_only",
+        # to the portal or mysmob channel that was not read at all), and
         # _merge_official_live asked the official API a second time this poll.
         origin = (
             "skoda_official"
