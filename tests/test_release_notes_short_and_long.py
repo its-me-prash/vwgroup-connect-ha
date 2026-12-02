@@ -130,6 +130,66 @@ def test_each_line_names_its_issue() -> None:
     )
 
 
+#: An entry that credits nobody on purpose says why, in a comment that the
+#: rendered changelog and the release body do not show. Without a reason the
+#: comment does not count: "no-credit" alone is how a forgotten thanks looks.
+_NO_CREDIT = re.compile(r"<!--\s*no-credit:\s*(\S[^>]*?)\s*-->")
+
+
+def _credit_problems(section: str) -> list[str]:
+    """Titles of entries that neither thank an @handle nor say why not."""
+    missing = []
+    for _group, entries in brn.split_entries(section):
+        for entry in entries:
+            if brn.handles_of(entry) or _NO_CREDIT.search(entry):
+                continue
+            missing.append(brn.title_of(entry))
+    return missing
+
+
+def test_each_entry_thanks_someone_or_says_why_not() -> None:
+    """The release body credits people only through an @handle in the entry.
+
+    Until 2 December 2026 nothing checked that, and 146 entries from 5.1.1 to
+    5.9.0 named nobody: 5.9.0 thanked no one on any of its 24 lines, although
+    each change came from someone's report. They were added afterwards (#2287).
+    This makes the omission fail here instead of in a published release. An
+    entry that has nobody to credit, for example a change the maintainer found
+    in the code, says so with ``<!-- no-credit: reason -->``.
+    """
+    heading, section = _newest_section_with_entries()
+    missing = _credit_problems(section)
+    assert not missing, (
+        f"these [{heading}] entries thank nobody; end each with "
+        "'Thanks to @handle.' for the person who reported it or delivered the "
+        "data, or add '<!-- no-credit: reason -->': " + "; ".join(missing)
+    )
+
+
+def test_the_credit_rule_has_teeth() -> None:
+    """Positive control for the rule above, on a fixture section."""
+    section = (
+        "### Behoben / Fixed\n\n"
+        "- **A fix with a reporter (#1001).** Body. Thanks to @someone.\n"
+        "- **A fix nobody reported (#1002).** Body. <!-- no-credit: found in review -->\n"
+        "- **A fix that forgot the thanks (#1003).** Body.\n"
+        "- **A marker without a reason (#1004).** Body. <!-- no-credit: -->\n"
+        "- **Only the maintainer named (#1005).** Body by @its-me-prash.\n"
+    )
+    assert _credit_problems(section) == [
+        "A fix that forgot the thanks",
+        "A marker without a reason",
+        "Only the maintainer named",
+    ]
+
+
+def test_a_no_credit_comment_stays_out_of_the_release_body() -> None:
+    entry = "- **A fix nobody reported (#1002).** Body. <!-- no-credit: found in review -->"
+    line = brn.short_line(entry)
+    assert "no-credit" not in line and "<!--" not in line, line
+    assert "thanks" not in line, line
+
+
 def test_a_number_in_the_title_moves_out_of_it() -> None:
     """Some entries write their own number into the bold title.
 

@@ -55,6 +55,15 @@ workflow enforces this.
 - short description of the change
 ```
 
+Every entry also ends with **"Thanks to @handle."** for the person who
+reported the problem or delivered the data, test or code for it. The release
+body credits people only through such a handle, so an entry without one ships
+with nobody thanked; 146 entries from 5.1.1 to 5.9.0 did, until #2287 added
+them. An entry with nobody to credit (the maintainer found it, or a bot) says
+why in a comment the reader does not see: `<!-- no-credit: reason -->`.
+`tests/test_release_notes_short_and_long.py` fails on an entry that has
+neither.
+
 ### Add the entry with the script, not with a block rewrite
 
 ```bash
