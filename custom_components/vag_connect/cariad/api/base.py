@@ -246,6 +246,13 @@ class CariadBaseClient:
     Token refresh is handled transparently.
     """
 
+    # #2284 — set by authenticate() when the PRIMARY sign-in (strategy #0)
+    # failed and a later strategy took over. Only a flag and the integer HTTP
+    # status (None when unknown) are kept, never an error text, URL or body, so
+    # nothing secret can reach the stale-data repair that reads them.
+    _primary_signin_failed: bool = False
+    _primary_signin_status: int | None = None
+
     def __init__(
         self,
         session: ClientSession,
@@ -618,6 +625,8 @@ class CariadBaseClient:
             strategies = [("idk", {"hybrid_full": False})]
 
         last_err: Exception | None = None
+        self._primary_signin_failed = False
+        self._primary_signin_status = None
         # #1712 — an earlier IDK strategy that hit the EU attestation wall.
         # The strategies after it still run (the portal is the read path these
         # owners rely on), but if they fail too, a GENERIC failure from them
@@ -684,6 +693,15 @@ class CariadBaseClient:
                 last_err = err
                 if isinstance(err, EuropeAttestationError):
                     attestation_err = err
+                elif idx == 0:
+                    # #2284 — the primary sign-in failed (not the by-design
+                    # VW/Audi attestation wall): remember that, and the status.
+                    self._primary_signin_failed = True
+                    _st = getattr(err, "status", None)
+                    self._primary_signin_status = (
+                        _st if isinstance(_st, int) and not isinstance(_st, bool)
+                        else None
+                    )
                 if idx == len(strategies) - 1:
                     # Specific subclasses (terms, consent, portal stop, …) name
                     # an action the user can take and keep precedence.
@@ -715,6 +733,14 @@ class CariadBaseClient:
                 # rather than by un-redacting the message, which can still
                 # carry a callback URL or a token.
                 _status = getattr(err, "status", None)
+                if idx == 0:
+                    # #2284 — same note as the AuthenticationError branch.
+                    self._primary_signin_failed = True
+                    self._primary_signin_status = (
+                        _status
+                        if isinstance(_status, int) and not isinstance(_status, bool)
+                        else None
+                    )
                 _LOGGER.warning(
                     "Auth strategy #%d (kind=%s opts=%s) raised %s%s for %s "
                     "(message redacted to protect tokens)",
