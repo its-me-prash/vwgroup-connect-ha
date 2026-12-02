@@ -454,6 +454,121 @@ def _last_seen_is_live_clock(data: dict[str, Any]) -> bool:
 _AGE_IGNORED_STAMPS = frozenset({"climatisation_state", "climatisation_reason"})
 
 
+def _capture_age_basis(data: dict[str, Any]) -> tuple[float | None, str | None]:
+    """``(age_seconds, basis_key)``: the capture age and the field that set it. (#1917)
+
+    The age is exactly what :func:`_capture_age_s` documents; ``basis_key`` is
+    the ``field_captured_ts`` key whose stamp produced it, or ``"last_seen_at"``
+    when that clock decided (the live-clock branch where it is strictly newer
+    than every stamp, and the fall-through that reads it). It is None when the
+    age is None. Among equal ages the lexicographically smallest key wins, so
+    the answer does not depend on dict order. Stamps left out of the age (a held
+    push source's, :data:`_AGE_IGNORED_STAMPS`, unparseable ones) can never be
+    the basis.
+    """
+    stamps = data.get("field_captured_ts")
+    if isinstance(stamps, dict):
+        # A stamp on a field a held push source owns dates a relayed dongle
+        # reading, not the car's feed. Left in, the newest stamp would be that
+        # reading after every trip and a feed frozen for days would read as
+        # minutes old. Same reasoning as the dongle "Datenstand" note at the
+        # fall-through below; judged by the field's CURRENT owner, because the
+        # stamp map itself carries no channel.
+        owners = data.get("field_sources")
+        if isinstance(owners, dict):
+            stamps = {
+                k: v for k, v in stamps.items()
+                if not is_held_source(owners.get(k))
+            }
+        stamps = {k: v for k, v in stamps.items() if k not in _AGE_IGNORED_STAMPS}
+        # No emptiness test on the map itself: it would be redundant. An empty
+        # map and a map whose every stamp is unparseable both yield an empty
+        # ``ages``, and the guard below already falls through for that — a
+        # mutation run proved the extra condition unreachable.
+        ages = [
+            (a, str(k)) for k, v in stamps.items()
+            if (a := _age_s(v)) is not None
+        ]
+        if ages:
+            # A future-dated stamp yields a NEGATIVE age, and a negative value
+            # wins min() outright: one broken clock among seventy would silence
+            # the verdict for the other sixty-nine. Measured before this guard
+            # existed: {+6 h, 90 h, 95 h} answered -6.0 h, so data_stale read
+            # false on a feed that had been frozen for four days.
+            #
+            # So the newest capture is taken from the stamps that are NOT in the
+            # future. Only when EVERY stamp is future-dated does the negative
+            # answer stand -- that is the deliberate #465 behaviour, where a car
+            # whose clock runs ahead raises no false alarm, and it is kept
+            # because then there is no sane stamp to prefer over it.
+            sane = [t for t in ages if t[0] >= 0]
+            # smallest age == newest capture; (age, key) orders an exact tie by
+            # the smaller field key, so the field named for it is deterministic.
+            stamp_age, stamp_key = min(sane) if sane else min(ages)
+
+            # #1917 (@InfObject) — he diagnosed the remaining half himself and
+            # his reading was right: on a car where the map holds ONE entry,
+            # "newest entry of the map" and "oldest thing we know" are the same
+            # number, and it beat a ``last_seen_at`` that was better evidence.
+            # His car: one portal stamp for target_soc at ~82.5 h against a
+            # ``last_seen_at`` of ~16.3 h from a live channel, so the verdict
+            # dated the whole merged vehicle at 82 h.
+            #
+            # Why the map is mostly the batch clock: ``field_captured_ts`` is
+            # written by the EU Data Act mapper for the values it asks to record
+            # (battery level, odometer, range, target charge level, charging
+            # and plug state, fuel level, closures and a few more). The climate
+            # state and reason are stamped too (#1881) but are left out of the
+            # age verdict above. The vw.de status mappers stamp their values
+            # with the body's ``carCapturedTimestamp`` as well. While that live
+            # channel contributes, the branch below compares those stamps with
+            # the live clock like the others. After the channel stops answering,
+            # ``reconcile`` carries its values forward. Of those, only the battery
+            # level keeps its stamp (the car's own capture time, so it never makes
+            # the car look fresher than it is); the other carried values lose
+            # theirs and drop out of the map. Values a one-time export filled in
+            # are a separate case and keep their stamp when carried (#1780).
+            # ``last_seen_at`` is written by eight channels. So a stamp
+            # from the map may only override ``last_seen_at`` when that clock is
+            # itself batch; where a live channel contributed, the fresher of the
+            # two wins. The original portal-only case is untouched, because
+            # there every contributor is batch and the stamp still decides.
+            #
+            # Whether ``last_seen_at`` is a live clock is read from its recorded
+            # owner, ``field_sources["last_seen_at"]`` (#1917, @tdrieshof): a
+            # live channel that sent only master data must not turn a portal
+            # date into a live one. Only a snapshot without a usable owner (an
+            # old cache) falls back to the contributor set, which is a proxy
+            # and no guarantee. ``reconcile`` keeps the owner with the value
+            # when it carries or keeps ``last_seen_at``.
+            #
+            # Deliberately NOT done here, both from the same comment on #1917:
+            # the map is not dropped (it is right for the case it was built
+            # for), and the age THRESHOLD is not touched — that is the open half
+            # of the original report, and mixing a correctness fix with a tuning
+            # decision would make both harder to judge.
+            if _last_seen_is_live_clock(data):
+                live_age = _age_s(data.get("last_seen_at"))
+                if (
+                    live_age is not None and live_age >= 0
+                    and stamp_age >= 0 and live_age < stamp_age
+                ):
+                    # strictly newer: on an exact tie the stamp field stays
+                    return live_age, "last_seen_at"
+            return stamp_age, stamp_key
+    # ``data_captured_at`` is deliberately NOT consulted. It is written in
+    # exactly one place -- the KWP2000 dongle (``plugandplay.py``) -- and that
+    # client documents it as refreshing "only when the car is driven / on
+    # ignition". Anchoring the verdict on it would flag every dongle car parked
+    # longer than the threshold, which is a parked car rather than a frozen
+    # feed: the indicator exists to say the feed broke, not that the owner took
+    # the train. Prash's decision, 2026-10-28. The dongle still surfaces that
+    # stamp as the per-sensor *Data captured at* attribute, where it answers the
+    # question it can actually answer.
+    seen_age = _age_s(data.get("last_seen_at"))
+    return seen_age, ("last_seen_at" if seen_age is not None else None)
+
+
 def _capture_age_s(data: dict[str, Any]) -> float | None:
     """Seconds since the car itself captured the data, or None.
 
@@ -503,99 +618,36 @@ def _capture_age_s(data: dict[str, Any]) -> float | None:
     A future-dated OCU clock still raises no false alarm (#465), but it can no
     longer mask sane stamps beside it: among many stamps the future-dated ones
     are ignored, and the negative age only stands when every stamp is one.
-    """
-    stamps = data.get("field_captured_ts")
-    if isinstance(stamps, dict):
-        # A stamp on a field a held push source owns dates a relayed dongle
-        # reading, not the car's feed. Left in, the newest stamp would be that
-        # reading after every trip and a feed frozen for days would read as
-        # minutes old. Same reasoning as the dongle "Datenstand" note at the
-        # fall-through below; judged by the field's CURRENT owner, because the
-        # stamp map itself carries no channel.
-        owners = data.get("field_sources")
-        if isinstance(owners, dict):
-            stamps = {
-                k: v for k, v in stamps.items()
-                if not is_held_source(owners.get(k))
-            }
-        stamps = {k: v for k, v in stamps.items() if k not in _AGE_IGNORED_STAMPS}
-        # No emptiness test on the map itself: it would be redundant. An empty
-        # map and a map whose every stamp is unparseable both yield an empty
-        # ``ages``, and the guard below already falls through for that — a
-        # mutation run proved the extra condition unreachable.
-        ages = [a for a in (_age_s(v) for v in stamps.values()) if a is not None]
-        if ages:
-            # A future-dated stamp yields a NEGATIVE age, and a negative value
-            # wins min() outright: one broken clock among seventy would silence
-            # the verdict for the other sixty-nine. Measured before this guard
-            # existed: {+6 h, 90 h, 95 h} answered -6.0 h, so data_stale read
-            # false on a feed that had been frozen for four days.
-            #
-            # So the newest capture is taken from the stamps that are NOT in the
-            # future. Only when EVERY stamp is future-dated does the negative
-            # answer stand -- that is the deliberate #465 behaviour, where a car
-            # whose clock runs ahead raises no false alarm, and it is kept
-            # because then there is no sane stamp to prefer over it.
-            sane = [a for a in ages if a >= 0]
-            # smallest age == newest capture
-            stamp_age = min(sane) if sane else min(ages)
 
-            # #1917 (@InfObject) — he diagnosed the remaining half himself and
-            # his reading was right: on a car where the map holds ONE entry,
-            # "newest entry of the map" and "oldest thing we know" are the same
-            # number, and it beat a ``last_seen_at`` that was better evidence.
-            # His car: one portal stamp for target_soc at ~82.5 h against a
-            # ``last_seen_at`` of ~16.3 h from a live channel, so the verdict
-            # dated the whole merged vehicle at 82 h.
-            #
-            # Why the map is mostly the batch clock: ``field_captured_ts`` is
-            # written by the EU Data Act mapper for the values it asks to record
-            # (battery level, odometer, range, target charge level, charging
-            # and plug state, fuel level, closures and a few more). The climate
-            # state and reason are stamped too (#1881) but are left out of the
-            # age verdict above. The vw.de status mappers stamp their values
-            # with the body's ``carCapturedTimestamp`` as well. While that live
-            # channel contributes, the branch below compares those stamps with
-            # the live clock like the others. After the channel stops answering,
-            # ``reconcile`` carries its values forward. Of those, only the battery
-            # level keeps its stamp (the car's own capture time, so it never makes
-            # the car look fresher than it is); the other carried values lose
-            # theirs and drop out of the map. Values a one-time export filled in
-            # are a separate case and keep their stamp when carried (#1780).
-            # ``last_seen_at`` is written by eight channels. So a stamp
-            # from the map may only override ``last_seen_at`` when that clock is
-            # itself batch; where a live channel contributed, the fresher of the
-            # two wins. The original portal-only case is untouched, because
-            # there every contributor is batch and the stamp still decides.
-            #
-            # Whether ``last_seen_at`` is a live clock is read from its recorded
-            # owner, ``field_sources["last_seen_at"]`` (#1917, @tdrieshof): a
-            # live channel that sent only master data must not turn a portal
-            # date into a live one. Only a snapshot without a usable owner (an
-            # old cache) falls back to the contributor set, which is a proxy
-            # and no guarantee. ``reconcile`` keeps the owner with the value
-            # when it carries or keeps ``last_seen_at``.
-            #
-            # Deliberately NOT done here, both from the same comment on #1917:
-            # the map is not dropped (it is right for the case it was built
-            # for), and the age THRESHOLD is not touched — that is the open half
-            # of the original report, and mixing a correctness fix with a tuning
-            # decision would make both harder to judge.
-            if _last_seen_is_live_clock(data):
-                live_age = _age_s(data.get("last_seen_at"))
-                if live_age is not None and live_age >= 0:
-                    return min(stamp_age, live_age) if stamp_age >= 0 else stamp_age
-            return stamp_age
-    # ``data_captured_at`` is deliberately NOT consulted. It is written in
-    # exactly one place -- the KWP2000 dongle (``plugandplay.py``) -- and that
-    # client documents it as refreshing "only when the car is driven / on
-    # ignition". Anchoring the verdict on it would flag every dongle car parked
-    # longer than the threshold, which is a parked car rather than a frozen
-    # feed: the indicator exists to say the feed broke, not that the owner took
-    # the train. Prash's decision, 2026-10-28. The dongle still surfaces that
-    # stamp as the per-sensor *Data captured at* attribute, where it answers the
-    # question it can actually answer.
-    return _age_s(data.get("last_seen_at"))
+    The logic lives in :func:`_capture_age_basis`, which also says WHICH field
+    set the age (#1917); this function returns its age and nothing else.
+    """
+    return _capture_age_basis(data)[0]
+
+
+def _freshest_capture_age(
+    current: dict[str, Any], previous: Any,
+) -> tuple[float | None, str | None, str | None]:
+    """``(age_s, basis_field, basis_source)`` of the fresher of two snapshots. (#1917)
+
+    #1431 — the previous (advance-only held) snapshot wins only when its age is
+    known and strictly smaller than this poll's, or when this poll has none.
+    The basis field and its source token (``field_sources[basis]``) are read
+    from the SAME snapshot that won, so the repair never names a field of one
+    snapshot with the age of the other. The source is None unless it is a
+    non-blank string.
+    """
+    snap = current
+    age, basis = _capture_age_basis(current)
+    if isinstance(previous, dict):
+        prev_age, prev_basis = _capture_age_basis(previous)
+        if prev_age is not None and (age is None or prev_age < age):
+            snap, age, basis = previous, prev_age, prev_basis
+    owners = snap.get("field_sources")
+    source = owners.get(basis) if isinstance(owners, dict) and basis else None
+    if not (isinstance(source, str) and source.strip()):
+        source = None
+    return age, basis, source
 
 
 # Stage-0 EU-DA observability — map the portal connector's ``last_no_data_reason``
@@ -9447,7 +9499,6 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # it earlier, while a high option holds it back with the verdict.
             _threshold_s = self._stale_threshold_s()
             _repair_threshold_s = max(STALE_DATA_MIN_AGE_S, _threshold_s)
-            _age = _capture_age_s(data)
             # #5 (#1431 Lagaff86) — the EU-DA portal ships a fresh data block
             # next to a frozen one, so THIS poll's raw last_seen_at can be the
             # OLDER contested stamp while a newer capture is already recorded.
@@ -9457,11 +9508,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # stale stamp next to a fresh one does not fire a false "N hours old"
             # repair. A genuinely fresher capture (smaller age) still wins and
             # clears the repair; a genuinely frozen feed (both old) still flags.
+            # #1917 -- the same comparison also says WHICH field set the winning
+            # age and which channel it came from, read from the winning snapshot,
+            # so the repair can name them. The age itself is unchanged.
             _prev_snap = (getattr(self, "vehicles", None) or {}).get(_vin_sd)
-            if isinstance(_prev_snap, dict):
-                _prev_age = _capture_age_s(_prev_snap)
-                if _prev_age is not None and (_age is None or _prev_age < _age):
-                    _age = _prev_age
+            _age, _age_field, _age_source = _freshest_capture_age(data, _prev_snap)
             # #465 — automatable twin of the stale-data Repair: a
             # device_class=PROBLEM binary the user can drive automations off,
             # from the SAME capture-age + threshold so the binary and the Repair
@@ -9515,6 +9566,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     car=self._car_label(_vin_sd, data),
                     signin_failed=_si_failed,
                     signin_status=_si_status if _si_failed else None,
+                    basis_field=_age_field, basis_source=_age_source,
                 )
             else:
                 clear_stale_data_issue(self.hass, self.entry.entry_id, _vin_sd)
