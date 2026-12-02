@@ -1885,7 +1885,7 @@ def _derive_combustion_headline(
 
     Runs last, because only here are the carried values and the drivetrain
     evidence of earlier polls known; a single poll cannot tell a combustion car
-    from a plug-in hybrid whose poll lacked the battery fields. Two cases, both
+    from a plug-in hybrid whose poll lacked the battery fields. Three cases, all
     taking the first of ``total_range_km`` and ``combustion_range_km`` above 0
     that THIS poll delivered (never a carried value), with the provenance of the
     field it was copied from:
@@ -1904,7 +1904,8 @@ def _derive_combustion_headline(
        capture time of its own (none, borrowed from a neighbouring entry, not
        parseable or in the future) loses to such a live reading: the
        maintainer decided that volkswagen.de wins when the portal time is not
-       its own. Equal or older live readings change nothing.
+       its own. When both times are their own, an equal or older live
+       reading changes nothing.
 
     Left alone: a headline this poll delivered (other than a 0 in case 1 and
     the portal one in case 3), a headline that was never delivered, a real 0

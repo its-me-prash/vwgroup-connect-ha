@@ -177,7 +177,14 @@ def test_zero_or_missing_live_range_is_never_taken() -> None:
 
 
 def test_live_range_only_in_the_stored_snapshot_is_not_used() -> None:
-    stored = _stored(combustion_range_km=690)
+    # The stored live reading would win on its own (own, newer time, live
+    # owner), so only the "delivered by this poll" rule keeps the portal value.
+    stored = _stored(
+        combustion_range_km=690,
+        field_sources={"range_km": PORTAL, "total_range_km": PORTAL,
+                       "combustion_range_km": LIVE},
+        field_captured_ts={"combustion_range_km": T_LIVE_28},
+    )
     out, _ = _poll(stored, (PORTAL, _portal()), (LIVE, _live(None, None)))
     assert out["range_km"] == 700
 
