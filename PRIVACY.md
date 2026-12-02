@@ -89,15 +89,31 @@ Vehicle render images are fetched from the manufacturer's public CDN (for Audi,
 URL is discovered through an authenticated query; the PNG itself is public and
 unauthenticated.
 
-Images are cached under `/config/www/vehicles/` and served by Home Assistant at
-`/local/vehicles/{vin}_{tag}.png` so you can use them in a picture entity.
+The car picture entities show the picture from that URL through Home
+Assistant's own image proxy, which needs a Home Assistant login or the entity's
+own short-lived access token. They do not need any file on disk.
 
-**Two things to know about that.** The filename contains your **full VIN**. And
-Home Assistant serves everything under `/config/www/` at `/local/` **without
-authentication** — that is how HA's `www` folder works, not something this
-integration chooses. So anyone who can reach your Home Assistant over the
-network can fetch that image, and the VIN is in the URL. If your HA is exposed
-to the internet, treat this as public.
+**Local copies are off by default.** In the integration's options there is a
+switch, "Save copies of the car pictures for dashboard cards" (`cache_render_images`).
+Only when you turn it on are the pictures also saved under `/config/www/vehicles/`
+and served by Home Assistant at `/local/vehicles/{hash}_{tag}.png`, so your own
+dashboard cards can use them (the entity attribute `local_path` then holds that
+URL). With the switch off, nothing is written there and the folder is not
+created. Copies this integration saved earlier are removed the next time the
+integration loads (only files that carry the hash of a car this entry has at
+that moment, never other files or the folder itself). A change of the switch takes
+effect after the integration reloads or Home Assistant restarts.
+
+**If you turn it on, two things to know.** The file name does not contain your
+VIN: since 5.3.0 it carries the first 16 hex characters of the SHA-256 of the VIN
+(a digest, not the VIN itself; a VIN is structured, so it hides the VIN from a
+casual reader of the URL but is not a secret against someone who already
+suspects a particular vehicle), and earlier files named with the full VIN are
+removed. But Home Assistant serves everything under
+`/config/www/` at `/local/` **without authentication** — that is how HA's `www`
+folder works, not something this integration chooses. So anyone who can reach
+your Home Assistant over the network can fetch those pictures. If your HA is
+exposed to the internet, treat them as public.
 
 ### What removing the integration does and does not delete
 
