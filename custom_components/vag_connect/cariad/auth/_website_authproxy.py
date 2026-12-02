@@ -2225,14 +2225,27 @@ class WebsiteAuthProxyConnector:
                 timeout=ClientTimeout(total=_TIMEOUT_S),
             ) as resp:
                 if resp.status == 412:
-                    # Per-vehicle precondition (e.g. an MBB car queried with the
-                    # WeConnect gdc) — never a dead session → no data this poll.
+                    # Per-vehicle precondition (e.g. a car queried with the other
+                    # platform's gdc) — never a dead session → no data this poll.
                     _LOGGER.debug(
                         "Website authproxy GET %s → 412 precondition "
                         "(no data this poll)", _safe_url(url),
                     )
                     if record_as:
-                        self.probe_outcomes[record_as] = "412 precondition (wrong-platform gdc?)"
+                        # #923 — the "(wrong-platform gdc?)" guess only fits a
+                        # request that carried the MBB gdc. A WeConnect (WCAR)
+                        # car, a car with no backend on record (the WeConnect
+                        # gdc is the fallback) and a read without any gdc must
+                        # not be blamed on the gdc. The request URL is what was
+                        # actually sent, so it is the signal; no extra call.
+                        from .._authproxy import _GDC_MBB  # noqa: PLC0415
+
+                        _gdc_sent = parse_qs(urlparse(url).query).get("gdc", [])
+                        self.probe_outcomes[record_as] = (
+                            "412 precondition (wrong-platform gdc?)"
+                            if _GDC_MBB in _gdc_sent
+                            else "412 precondition"
+                        )
                     return None
                 if resp.status in _AUTH_FAIL_STATUSES:
                     if optional:
@@ -2874,9 +2887,10 @@ class WebsiteAuthProxyConnector:
                 # Cost when the car is NOT MEB: get_relations is the sole writer
                 # of self._vin_backend, so after a wall _gdc falls back to the
                 # WeConnect gdc, which an MBB car answers with 412 on all six
-                # gdc-carrying reads. Each degrades to None plus a
-                # "412 precondition (wrong-platform gdc?)" entry in diagnostics,
-                # which is why that label exists. Not a new failure mode: the
+                # gdc-carrying reads. Each degrades to None plus a plain
+                # "412 precondition" entry in diagnostics (the gdc guess in the
+                # label is kept only for requests that sent the MBB gdc, #923;
+                # here the WeConnect one went out). Not a new failure mode: the
                 # non-auth branch below has fallen through with an unresolved gdc
                 # since #1659 (see tests/test_1709_h2_response_signatures.py) —
                 # this widens that window to the auth case rather than opening it.
