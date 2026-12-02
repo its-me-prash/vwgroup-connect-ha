@@ -2768,7 +2768,7 @@
     },
     "stale_data_signin": {
       "title": "{car}: voertuiggegevens al {age} uur niet ververst",
-      "description": "De laatste gegevens van uw auto zijn ongeveer **{age} uur** geleden vastgelegd, terwijl de integratie nog steeds zonder fout ophaalt.\n\nDe integratie heeft zich voor het laatst via een reserveaanmelding bij uw account aangemeld, omdat de primaire aanmelding mislukte (HTTP-status: {status}). De waarden die u nu ziet zijn de laatst bekende, geen live waarden.\n\nEen geparkeerde auto meldt ook niets nieuws, dat is normaal. Dit kunt u proberen: de integratie-invoer opnieuw laden en in de app van het merk controleren of er voorwaarden of toestemmingen op uw goedkeuring wachten. Blijft de aanmelding mislukken, open dan een issue en voeg een debuglog toe.\n\nDeze waarschuwing verdwijnt vanzelf zodra er een recentere meting binnenkomt."
+      "description": "De laatste gegevens van je auto zijn ongeveer **{age} uur** geleden vastgelegd, terwijl de integratie nog steeds zonder fout ophaalt.\n\nDe integratie heeft zich voor het laatst via een reserveaanmelding bij je account aangemeld, omdat de primaire aanmelding mislukte (HTTP-status: {status}). De waarden die je nu ziet zijn de laatst bekende, geen live waarden.\n\nEen geparkeerde auto meldt ook niets nieuws, dat is normaal. Dit kun je proberen: herlaad de integratie en controleer in de app van het merk of er voorwaarden of toestemmingen op jouw goedkeuring wachten. Blijft de aanmelding mislukken, open dan een issue en voeg een debuglog toe.\n\nDeze waarschuwing verdwijnt vanzelf zodra er een recentere meting binnenkomt."
     },
     "historical_timeout": {
       "title": "{vin}: eenmalige historische export niet voltooid",
