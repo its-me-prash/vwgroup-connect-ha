@@ -1015,12 +1015,20 @@ _ODO_TS_KEY = "067f539c-85fe-3067-9c29-d63e177e3712"
 # other points share the name battery_state_report.soc (#1195).
 _LEAF_SOC_KEY = "506cb83e-f99f-3af3-bbeb-0429b69a78d9"
 _LEAF_SOC_TS_KEY = "72e1ae0b-580f-371a-b3b7-730a66df681e"
+# The current energy content (energy_contents.current_energy_content
+# .physical_value) has a time of its own too: the car_captured_utc_timestamp
+# entry under this key. That entry is also a running capture marker in the list
+# (see _CAPTURED_NAME_HINTS); the pair does not change that, it only gives the
+# energy value this one time as its own. Paired by KEY only, never by name.
+_ENERGY_KEY = "84e64812-6eaa-3477-b587-0c5b02d8446f"
+_ENERGY_TS_KEY = "12c88f08-e0f5-3798-9b69-ab3d38ccbad8"
 _PAIRED_TS_BY_VALUE_KEY: dict[str, str] = {
     "ac1108b1-b8cc-3db9-a663-03d387e42223": _SOC_TS_KEY,  # battery_level_HV.value
     "2a9de7f7-a846-3d18-9883-650de9c4e4e1": _SOC_TS_KEY,  # battery_level_HV.state
     "30cc36fd-71ca-3c09-9296-e94ebd47bd2b": _ODO_TS_KEY,  # mileage.value
     "a04d086d-70bb-30c2-8361-68da66b4fd97": _ODO_TS_KEY,  # mileage.state
     _LEAF_SOC_KEY: _LEAF_SOC_TS_KEY,  # battery_state_report.soc
+    _ENERGY_KEY: _ENERGY_TS_KEY,  # energy_contents.current_energy_content.physical_value
 }
 _PAIRED_TS_BY_NAME: dict[str, str] = {
     "battery_level_hv.value": _SOC_TS_KEY,
@@ -1032,7 +1040,17 @@ _PAIRED_VALUE_UUIDS: frozenset[str] = frozenset({
     "ac1108b1-b8cc-3db9-a663-03d387e42223",  # battery_level_HV.value
     "30cc36fd-71ca-3c09-9296-e94ebd47bd2b",  # mileage.value
     _LEAF_SOC_KEY,  # battery_state_report.soc
+    # Its label does not end in ".value", so without this line the uniqueness
+    # guard in _collect_paired_ts would never count the energy values.
+    _ENERGY_KEY,  # energy_contents.current_energy_content.physical_value
 })
+# #2096 — targets that record a capture time ONLY when it is the value's own
+# (a key pair, or a real per-point stamp: the walker gives a direct stamp
+# precedence over a pair). A stamp inherited from a running capture marker is
+# not recorded at all: it would add an entry to ``field_captured_ts`` for every
+# portal car, and the readers of that map (capture age, last_seen) take the
+# newest entry.
+_OWN_STAMP_ONLY_TARGETS: frozenset[str] = frozenset({"battery_available_kwh"})
 # Targets whose ``data_captured_at`` is shown only when the stamp is the value's
 # OWN (paired, or a real per-point stamp), never when it was borrowed from a
 # neighbouring capture entry. The stamp itself is recorded either way; the
@@ -2523,6 +2541,10 @@ def map_dataset_to_vehicle_data(
             # leaf that carries no timestamp still needs to be nameable.
             d.field_source_leaf[attr] = chosen
             ts = (field_ts or {}).get(chosen)
+            if attr in _OWN_STAMP_ONLY_TARGETS and (
+                field_ts_inherited is None or chosen in field_ts_inherited
+            ):
+                ts = None  # borrowed from a neighbouring entry: not recorded
             if ts is not None:
                 iso = _epoch_or_iso(str(ts))
                 if iso:
@@ -2540,6 +2562,8 @@ def map_dataset_to_vehicle_data(
                         and chosen not in (field_ts_inherited or ())
                     ):
                         d.field_captured_inherited[attr] = False
+        if attr in _OWN_STAMP_ONLY_TARGETS:
+            return  # #2096: the stamp is all that is added for these targets
         for cand in [c for c in (chosen, *names) if c]:
             vals = (contested or {}).get(cand)
             if vals and len(vals) > 1:
@@ -4652,15 +4676,20 @@ def map_dataset_to_vehicle_data(
 
     # physical_value is reported in 0.1-kWh units (100 Wh), so divide by 10 to
     # get kWh — e.g. raw 756 → 75.6 kWh, 461 → 46.1 kWh (#534, ID.4 2024).
-    _cur_kwh = _to_float(first(
+    _cur_names = (
         "energy_contents.current_energy_content.physical_value",
         "current_energy_content.physical_value",
-    ))
+    )
+    _cur_raw, _cur_src = first_src(*_cur_names)
+    _cur_kwh = _to_float(_cur_raw)
     if _value_type_ok(
         "energy_contents.current_energy_content.value_type",
         "current_energy_content.value_type",
     ) and _cur_kwh is not None:
         d.battery_available_kwh = _cur_kwh / 10.0
+        # #2096 — only after the value_type gate accepted the value, and only
+        # an own time (see _OWN_STAMP_ONLY_TARGETS).
+        _record("battery_available_kwh", _cur_src, _cur_names)
     _max_kwh = _to_float(first(
         "energy_contents.maximal_energy_content.physical_value",
         "maximal_energy_content.physical_value",
