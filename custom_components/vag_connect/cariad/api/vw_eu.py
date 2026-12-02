@@ -4010,6 +4010,51 @@ class VWEUClient(CariadBaseClient):
             trip, key, final, unit_key="averageElectricConsumption",
         )
 
+    def _trip_consumption(
+        self, trip: dict[str, Any], final: bool, distance_km: float | None,
+    ) -> dict[str, float]:
+        """The consumption averages and energy totals one trip carries (#1805).
+
+        Used for the last trip and for every entry of the trip list, so the
+        two cannot drift: same field names, same unit handling (``final``, a
+        declared unit, the divide-by-ten of the older address, #2136).
+        Returns only what the trip carries or what follows from it: ``avg_fuel``
+        (l/100 km), ``avg_electric`` (kWh/100 km), ``total_fuel`` (l),
+        ``total_electric`` (kWh). A total the trip does not carry is derived as
+        average * distance / 100 from the same trip, and only when both exist.
+        """
+        out: dict[str, float] = {}
+        avg_fuel = self._trip_average(trip, "averageFuelConsumption", final)
+        if avg_fuel is not None:
+            out["avg_fuel"] = avg_fuel
+        avg_elec = self._trip_electric_average(trip, final)
+        if avg_elec is not None:
+            out["avg_electric"] = avg_elec
+        # v2.10.0 Group A - per-trip totals. CARIAD BFF firmware ships these
+        # directly under several key names; the canonical name is tried first
+        # and a total is derived ONLY when no direct field is present, so a
+        # backend-supplied total is never overwritten by a derived one.
+        total_fuel = (
+            trip.get("totalFuelConsumption_l")
+            or trip.get("totalFuelConsumption_L")
+            or trip.get("totalFuelConsumption")
+            or trip.get("fuelConsumption_l")
+        )
+        if isinstance(total_fuel, (int, float)):
+            out["total_fuel"] = float(total_fuel)
+        elif avg_fuel is not None and distance_km is not None:
+            out["total_fuel"] = round(avg_fuel * distance_km / 100.0, 2)
+        total_elec = (
+            trip.get("totalElectricConsumption_kwh")
+            or trip.get("totalElectricEngineConsumption_kwh")
+            or trip.get("totalElectricConsumption")
+        )
+        if isinstance(total_elec, (int, float)):
+            out["total_electric"] = float(total_elec)
+        elif avg_elec is not None and distance_km is not None:
+            out["total_electric"] = round(avg_elec * distance_km / 100.0, 2)
+        return out
+
     def _parse_trip_statistics(
         self,
         d: VehicleData,
@@ -4056,50 +4101,15 @@ class VWEUClient(CariadBaseClient):
                     d.last_trip_avg_speed_kmh = float(avg_speed)
                 # #2136: tenths on the older address, final units on the app's.
                 final = isinstance(short_term, dict) and short_term.get("units") == "final"
-                avg_fuel = self._trip_average(last, "averageFuelConsumption", final)
-                if avg_fuel is not None:
-                    d.last_trip_avg_fuel_consumption_l_100km = avg_fuel
-                avg_elec = self._trip_electric_average(last, final)
-                if avg_elec is not None:
-                    d.last_trip_avg_electric_consumption_kwh_100km = avg_elec
-                # v2.10.0 Group A - per-trip totals. CARIAD BFF firmware
-                # ships these directly under several key names; we try
-                # the canonical name first and derive from
-                # avg * distance / 100 ONLY when no direct field is
-                # present, so a backend-supplied total is never
-                # overwritten by a derived one. field-name variants
-                # tried defensively.
-                total_fuel = (
-                    last.get("totalFuelConsumption_l")
-                    or last.get("totalFuelConsumption_L")
-                    or last.get("totalFuelConsumption")
-                    or last.get("fuelConsumption_l")
-                )
-                if isinstance(total_fuel, (int, float)):
-                    d.last_trip_total_fuel_consumption_l = float(total_fuel)
-                elif (
-                    d.last_trip_avg_fuel_consumption_l_100km is not None
-                    and d.last_trip_distance_km is not None
-                ):
-                    d.last_trip_total_fuel_consumption_l = round(
-                        d.last_trip_avg_fuel_consumption_l_100km
-                        * d.last_trip_distance_km / 100.0, 2,
-                    )
-                total_elec = (
-                    last.get("totalElectricConsumption_kwh")
-                    or last.get("totalElectricEngineConsumption_kwh")
-                    or last.get("totalElectricConsumption")
-                )
-                if isinstance(total_elec, (int, float)):
-                    d.last_trip_total_electric_consumption_kwh = float(total_elec)
-                elif (
-                    d.last_trip_avg_electric_consumption_kwh_100km is not None
-                    and d.last_trip_distance_km is not None
-                ):
-                    d.last_trip_total_electric_consumption_kwh = round(
-                        d.last_trip_avg_electric_consumption_kwh_100km
-                        * d.last_trip_distance_km / 100.0, 2,
-                    )
+                cons = self._trip_consumption(last, final, d.last_trip_distance_km)
+                if "avg_fuel" in cons:
+                    d.last_trip_avg_fuel_consumption_l_100km = cons["avg_fuel"]
+                if "avg_electric" in cons:
+                    d.last_trip_avg_electric_consumption_kwh_100km = cons["avg_electric"]
+                if "total_fuel" in cons:
+                    d.last_trip_total_fuel_consumption_l = cons["total_fuel"]
+                if "total_electric" in cons:
+                    d.last_trip_total_electric_consumption_kwh = cons["total_electric"]
                 ts = last.get("tripEndTimestamp")
                 if isinstance(ts, str):
                     d.last_trip_timestamp = ts
@@ -4115,16 +4125,34 @@ class VWEUClient(CariadBaseClient):
                 if isinstance(reset_ts, str):
                     d.last_trip_reset_at = reset_ts
             # Recent trips for extra_state_attributes: keep small.
+            final = isinstance(short_term, dict) and short_term.get("units") == "final"
             recent: list[dict[str, Any]] = []
             for trip in short[:5]:
                 if not isinstance(trip, dict):
                     continue
-                recent.append({
+                row: dict[str, Any] = {
                     "timestamp": trip.get("tripEndTimestamp"),
                     "distance_km": trip.get("mileage_km"),
                     "duration_min": trip.get("travelTime"),
                     "avg_speed_kmh": trip.get("averageSpeed_kmph"),
-                })
+                }
+                # #1805: the consumption and energy of each listed trip, only
+                # when the entry carries them. The averages use the key names
+                # of the older tripstatistics route's ``recent_trips``
+                # (coordinator.py); the totals follow ``last_trip_total_*``.
+                tmil = trip.get("mileage_km")
+                cons = self._trip_consumption(
+                    trip, final, float(tmil) if isinstance(tmil, (int, float)) else None,
+                )
+                for src, dst in (
+                    ("avg_fuel", "avg_fuel_l_100km"),
+                    ("avg_electric", "avg_electric_kwh_100km"),
+                    ("total_fuel", "total_fuel_l"),
+                    ("total_electric", "total_electric_kwh"),
+                ):
+                    if src in cons:
+                        row[dst] = cons[src]
+                recent.append(row)
             d.recent_trips = recent
 
         # ---- longTerm: lifetime cumulative ----
