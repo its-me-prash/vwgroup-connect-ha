@@ -1059,7 +1059,8 @@ _DISPLAY_OWN_STAMP_TARGETS: frozenset[str] = frozenset({"battery_soc", "odometer
 # #1881 — targets whose OWN stamp is marked for ``reconcile`` only. Only an own
 # stamp gets an entry (False); a borrowed one gets none. The display skips a
 # stamp only on True, so what a sensor shows does not change for these.
-_GUARD_OWN_STAMP_TARGETS: frozenset[str] = frozenset({"climatisation_state"})
+# #2072 — ``range_km`` joins: reconcile compares its own time with volkswagen.de.
+_GUARD_OWN_STAMP_TARGETS: frozenset[str] = frozenset({"climatisation_state", "range_km"})
 
 
 def _collect_paired_ts(payload: Any) -> dict[str, float]:
