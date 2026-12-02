@@ -19,7 +19,8 @@
           "password": "Password",
           "spin": "S-PIN",
           "country": "Region (Volkswagen US/Canada only)",
-          "scan_interval": "Update Interval"
+          "scan_interval": "Update Interval",
+          "enable_mbb_commands": "Enable durable two-way commands (MBB) — Car-Net Volkswagen / legacy Audi"
         }
       },
       "mfa": {

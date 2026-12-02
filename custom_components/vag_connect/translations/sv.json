@@ -67,7 +67,8 @@
           "password": "Lösenord",
           "spin": "S-PIN",
           "country": "Region (endast Volkswagen USA/Kanada)",
-          "scan_interval": "Uppdateringsintervall"
+          "scan_interval": "Uppdateringsintervall",
+          "enable_mbb_commands": "Aktivera varaktiga tvåvägskommandon (MBB) — Car-Net Volkswagen / äldre Audi"
         }
       },
       "mfa": {

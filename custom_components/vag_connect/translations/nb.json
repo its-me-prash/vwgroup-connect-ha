@@ -19,7 +19,8 @@
           "password": "Passord",
           "spin": "S-PIN",
           "country": "Region (kun Volkswagen US/Canada)",
-          "scan_interval": "Oppdateringsintervall"
+          "scan_interval": "Oppdateringsintervall",
+          "enable_mbb_commands": "Aktiver varige toveiskommandoer (MBB) — Car-Net Volkswagen / eldre Audi"
         }
       },
       "mfa": {

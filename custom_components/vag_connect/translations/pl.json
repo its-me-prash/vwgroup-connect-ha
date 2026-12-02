@@ -67,7 +67,8 @@
           "password": "Hasło",
           "spin": "S-PIN",
           "country": "Region (tylko Volkswagen USA/Kanada)",
-          "scan_interval": "Interwał aktualizacji"
+          "scan_interval": "Interwał aktualizacji",
+          "enable_mbb_commands": "Włącz trwałe polecenia dwukierunkowe (MBB) — Car-Net Volkswagen / starsze Audi"
         }
       },
       "mfa": {

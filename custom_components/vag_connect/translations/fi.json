@@ -19,7 +19,8 @@
           "password": "Salasana",
           "spin": "S-PIN",
           "country": "Alue (vain Volkswagen US/Kanada)",
-          "scan_interval": "Päivitysväli"
+          "scan_interval": "Päivitysväli",
+          "enable_mbb_commands": "Ota käyttöön pysyvät kaksisuuntaiset komennot (MBB) — Car-Net Volkswagen / vanhat Audit"
         }
       },
       "mfa": {
