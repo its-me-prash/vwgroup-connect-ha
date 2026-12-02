@@ -433,6 +433,7 @@ Everyone below has reported an issue or a Vehicle Data Scout finding, requested 
 - @jorisvanpuyenbroeck
 - @JosefAuer84
 - @josie127-neu
+- @jpeterhansel
 - @jpframos
 - @Jradon001
 - @jsc-online
