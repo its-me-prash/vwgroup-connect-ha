@@ -11,11 +11,15 @@ Creates one ImageEntity per MediaType per vehicle:
   image.{vehicle}_render_angle_hd   (MYAAN3NB, 1.7 MB)
   image.{vehicle}_render_angle_lg   (MYAAN8NB, 879 KB)
 
-All images are cached locally under /config/www/vehicles/{hash}_{tag}.png for
-offline use and fast Lovelace card loading, where {hash} is a non-reversible
-digest of the VIN: that directory is web-served and the file's URL is published
+Opt-in only (option ``cache_render_images``, default OFF, #2293): the images
+are then also copied to /config/www/vehicles/{hash}_{tag}.png for hand-written
+Lovelace cards, where {hash} is a non-reversible digest of the VIN: that
+directory is web-served WITHOUT authentication and the file's URL is published
 as an entity attribute, so the VIN must not be in the filename. See hash_vin in
-cariad/_util.py.
+cariad/_util.py. The image entities themselves never read these copies; they
+serve the remote URL through Home Assistant's authenticated image proxy. With
+the option off nothing is written and this entry's own earlier copies are
+removed.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .cariad._util import hash_vin, mask_vin
 from .cariad.api.graphql import RENDER_IMAGE_TYPES, RENDER_TYPE_BY_MEDIA
+from .const import CONF_CACHE_RENDER_IMAGES
 from .coordinator import VagConnectCoordinator
 from .entity_base import VagConnectEntity
 
@@ -89,6 +94,41 @@ def _purge_legacy_vin_files(www_dir: str, vins: "Iterable[str | None]") -> int:
             # the others from going.
             _LOGGER.warning(
                 "vag_connect image cache: could not remove legacy file in %s",
+                www_dir,
+            )
+            continue
+        removed += 1
+    return removed
+
+
+def _purge_cache_files(www_dir: str, vins: "Iterable[str | None]") -> int:
+    """Remove this entry's own hashed render copies (``{hash_vin(vin)}_*.png``).
+
+    Used when the local copy is switched off. Deletes only names that start with
+    the hash of a VIN it was handed and end with ``.png``, inside ``www_dir``:
+    never the folder itself, a user's own file, a non-PNG, or the files of a VIN
+    that belongs to another config entry. A blank or ``None`` VIN is skipped.
+    Returns the number removed; a missing directory is not an error.
+    """
+    prefixes = tuple(f"{hash_vin(vin)}_" for vin in vins if vin)
+    if not prefixes:
+        return 0
+    try:
+        names = os.listdir(www_dir)
+    except OSError:
+        return 0
+    removed = 0
+    for name in names:
+        if not (name.endswith(".png") and name.startswith(prefixes)):
+            continue
+        path = os.path.join(www_dir, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            _LOGGER.warning(
+                "vag_connect image cache: could not remove a render copy in %s",
                 www_dir,
             )
             continue
@@ -198,9 +238,13 @@ async def async_setup_entry(
     coordinator: VagConnectCoordinator = entry.runtime_data
     added_vins: set[str] = set()
 
-    # Ensure cache dir exists
+    # #2293 - local copies under www/ are opt-in (served at /local/ without
+    # login). Read once at setup: a change takes effect when the entry reloads.
+    cache_local = bool(entry.data.get(CONF_CACHE_RENDER_IMAGES, False))
+
     www_dir = hass.config.path("www", _CACHE_SUBDIR)
-    await hass.async_add_executor_job(os.makedirs, www_dir, 0o755, True)
+    if cache_local:
+        await hass.async_add_executor_job(os.makedirs, www_dir, 0o755, True)
 
     # Files an earlier version named with the full VIN are still sitting in
     # that directory and still served at /local/ under that name. Removing
@@ -217,6 +261,20 @@ async def async_setup_entry(
             purged,
         )
 
+    if not cache_local:
+        # Option off: this entry's own copies from an earlier version (or from
+        # a time the option was on) must not stay in the web-served folder.
+        removed = await hass.async_add_executor_job(
+            _purge_cache_files, www_dir, list(coordinator.vehicles)
+        )
+        if removed:
+            _LOGGER.info(
+                "image cache: local copies are off, removed %d file(s) from "
+                "/local/%s",
+                removed,
+                _CACHE_SUBDIR,
+            )
+
     def _add_entities_for_vin(vin: str, vehicle: dict) -> list[ImageEntity]:
         image_urls: dict[str, str] = vehicle.get("image_urls") or {}
         entities: list[ImageEntity] = []
@@ -229,7 +287,7 @@ async def async_setup_entry(
             url = image_urls.get(meta["media_type"])
             if url:
                 entities.append(VagRenderImageEntity(
-                    hass, coordinator, vin, meta, url,
+                    hass, coordinator, vin, meta, url, cache_local,
                 ))
                 matched_keys.add(meta["media_type"])
         # ── Branch 2 (v1.24.0): brand-native viewpoints not in the ──────
@@ -256,7 +314,7 @@ async def async_setup_entry(
             if not isinstance(url, str) or not url.startswith("http"):
                 continue
             entities.append(VagRenderImageEntity(
-                hass, coordinator, vin, _synthesize_meta(key), url,
+                hass, coordinator, vin, _synthesize_meta(key), url, cache_local,
             ))
         # ── Branch 3 (v1.22.0): Skoda widget single-render ──────────────
         # ``data["render_url"]`` is populated per-tick by the v1.20.0
@@ -268,7 +326,7 @@ async def async_setup_entry(
         skoda_render = vehicle.get("render_url")
         if isinstance(skoda_render, str) and skoda_render.startswith("http"):
             entities.append(VagSkodaWidgetImageEntity(
-                hass, coordinator, vin, skoda_render,
+                hass, coordinator, vin, skoda_render, cache_local,
             ))
         return entities
 
@@ -294,7 +352,8 @@ async def async_setup_entry(
 
     if entities:
         async_add_entities(entities)
-        asyncio.ensure_future(_cache_all_images(hass, coordinator))
+        if cache_local:
+            asyncio.ensure_future(_cache_all_images(hass, coordinator))
 
     # Listener: create entities if any render-image data arrives on a
     # subsequent poll (v1.24.0 — same broadened trigger as setup).
@@ -314,7 +373,8 @@ async def async_setup_entry(
                     )
         if new_entities:
             async_add_entities(new_entities)
-            asyncio.ensure_future(_cache_all_images(hass, coordinator))
+            if cache_local:
+                asyncio.ensure_future(_cache_all_images(hass, coordinator))
 
     entry.async_on_unload(coordinator.async_add_listener(_on_coordinator_update))
 
@@ -434,12 +494,16 @@ class VagRenderImageEntity(VagConnectEntity, ImageEntity):
 
     Attributes expose all metadata for Lovelace use:
       - source_url: the original public URL from mediaservice
-      - local_path: /local/vehicles/{hash}_{tag}.png (usable in picture-entity)
+      - local_path: /local/vehicles/{hash}_{tag}.png (usable in picture-entity);
+        only present when the opt-in local copy is on (#2293), else
+        local_cached is False
       - tag, media_type, view_description, recommended_use, file_size_approx
       - vehicle_name, vin, media_short_name, media_long_name
     """
 
     _attr_content_type = "image/png"
+    # #2293 - opt-in local copy; set from the option at setup, off otherwise.
+    _cache_local: bool = False
 
     def __init__(
         self,
@@ -448,10 +512,12 @@ class VagRenderImageEntity(VagConnectEntity, ImageEntity):
         vin: str,
         meta: dict[str, str],
         initial_url: str,
+        cache_local: bool = False,
     ) -> None:
         VagConnectEntity.__init__(self, coordinator, vin, meta["entity_suffix"])
         ImageEntity.__init__(self, hass, verify_ssl=True)
         self._meta = meta
+        self._cache_local = cache_local
         _suffix = meta["entity_suffix"]
         if _suffix in _RENDER_TKEYS:
             self._attr_translation_key = _suffix
@@ -482,13 +548,14 @@ class VagRenderImageEntity(VagConnectEntity, ImageEntity):
             self._attr_image_url = fresh
             self._attr_image_last_updated = datetime.now(tz=timezone.utc)
             self._cached_image = None  # type: ignore[assignment]
-            # Delete stale local cache so it gets re-downloaded
-            local = _local_path(self.hass, self._vin, self._meta["tag"])
-            try:
-                if os.path.exists(local):
-                    os.remove(local)
-            except OSError:
-                pass
+            if self._cache_local:
+                # Delete stale local cache so it gets re-downloaded
+                local = _local_path(self.hass, self._vin, self._meta["tag"])
+                try:
+                    if os.path.exists(local):
+                        os.remove(local)
+                except OSError:
+                    pass
         return self._attr_image_url if isinstance(self._attr_image_url, str) else None
 
     def _platform_attributes(self) -> dict:
@@ -496,8 +563,6 @@ class VagRenderImageEntity(VagConnectEntity, ImageEntity):
         vehicle = self._vehicle
         image_urls: dict[str, str] = vehicle.get("image_urls") or {}
         url = image_urls.get(self._meta["media_type"])
-        local = _local_url(self._vin, self._meta["tag"])
-        local_abs = _local_path(self.hass, self._vin, self._meta["tag"])
 
         attrs: dict = {
             "media_type":       self._meta["media_type"],
@@ -506,10 +571,15 @@ class VagRenderImageEntity(VagConnectEntity, ImageEntity):
             "recommended_use":  self._meta["recommended_use"],
             "file_size_approx": self._meta["file_size_approx"],
             "source_url":       url,
-            "local_path":       local,
-            "local_cached":     os.path.exists(local_abs),
+            "local_cached":     False,
             "vin":              self._vin,
         }
+        if self._cache_local:
+            # Only with the opt-in copy (#2293); otherwise no URL is published
+            # for a file that is never written.
+            local_abs = _local_path(self.hass, self._vin, self._meta["tag"])
+            attrs["local_path"] = _local_url(self._vin, self._meta["tag"])
+            attrs["local_cached"] = os.path.exists(local_abs)
 
         # Media names from GraphQL
         if vehicle.get("media_short_name"):
@@ -538,6 +608,8 @@ class VagSkodaWidgetImageEntity(VagConnectEntity, ImageEntity):
     """
 
     _attr_content_type = "image/png"
+    # #2293 - opt-in local copy; set from the option at setup, off otherwise.
+    _cache_local: bool = False
     _SKODA_TAG = "widget"
 
     def __init__(
@@ -546,9 +618,11 @@ class VagSkodaWidgetImageEntity(VagConnectEntity, ImageEntity):
         coordinator: VagConnectCoordinator,
         vin: str,
         initial_url: str,
+        cache_local: bool = False,
     ) -> None:
         VagConnectEntity.__init__(self, coordinator, vin, "render_widget")
         ImageEntity.__init__(self, hass, verify_ssl=True)
+        self._cache_local = cache_local
         # v2.23.2 — localise via translation_key instead of the hardcoded
         # English "Vehicle Render" (which leaked into every non-English HA).
         self._attr_translation_key = "vehicle_render"
@@ -569,12 +643,13 @@ class VagSkodaWidgetImageEntity(VagConnectEntity, ImageEntity):
             self._attr_image_url = fresh
             self._attr_image_last_updated = datetime.now(tz=timezone.utc)
             self._cached_image = None  # type: ignore[assignment]
-            local = _local_path(self.hass, self._vin, self._SKODA_TAG)
-            try:
-                if os.path.exists(local):
-                    os.remove(local)
-            except OSError:
-                pass
+            if self._cache_local:
+                local = _local_path(self.hass, self._vin, self._SKODA_TAG)
+                try:
+                    if os.path.exists(local):
+                        os.remove(local)
+                except OSError:
+                    pass
         return (
             self._attr_image_url
             if isinstance(self._attr_image_url, str)
@@ -585,17 +660,18 @@ class VagSkodaWidgetImageEntity(VagConnectEntity, ImageEntity):
         """Skoda widget metadata for Lovelace use."""
         vehicle = self._vehicle
         url = vehicle.get("render_url")
-        local = _local_url(self._vin, self._SKODA_TAG)
-        local_abs = _local_path(self.hass, self._vin, self._SKODA_TAG)
         attrs: dict = {
             "tag":              self._SKODA_TAG,
             "view_description": "Skoda widget render",
             "source":           "myskoda widget endpoint (v1.20.0)",
             "source_url":       url,
-            "local_path":       local,
-            "local_cached":     os.path.exists(local_abs),
+            "local_cached":     False,
             "vin":              self._vin,
         }
+        if self._cache_local:
+            local_abs = _local_path(self.hass, self._vin, self._SKODA_TAG)
+            attrs["local_path"] = _local_url(self._vin, self._SKODA_TAG)
+            attrs["local_cached"] = os.path.exists(local_abs)
         if vehicle.get("license_plate"):
             attrs["license_plate"] = vehicle["license_plate"]
         if vehicle.get("model"):
