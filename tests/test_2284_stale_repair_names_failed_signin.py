@@ -153,7 +153,9 @@ def test_the_skoda_token_exchange_carries_its_status() -> None:
     with pytest.raises(AuthenticationError) as exc:
         asyncio.run(auth._exchange_code_skoda("CODE", "VERIFIER"))
     assert exc.value.status == 403
-    assert str(exc.value) == "Škoda token exchange failed HTTP 403 (body 6 chars)"
+    assert str(exc.value) == (
+        "Škoda token exchange failed HTTP 403 (body 6 chars) — non-JSON body"
+    )
     assert AuthenticationError("x").status is None
 
 

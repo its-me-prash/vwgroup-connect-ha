@@ -47,7 +47,9 @@ from ..exceptions import (
     UpstreamUnavailableError,
 )
 from ..models import BrandConfig, TokenSet
-from .._util import host_in_domains, is_https_on_domains, oauth_error_code
+from .._util import (
+    host_in_domains, is_https_on_domains, oauth_error_code, oauth_error_label,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -2146,9 +2148,12 @@ class IDKAuth:
         ) as resp:
             if resp.status != 200:
                 body = await resp.text()
+                # #2284 — the label says whether the answer carried an error
+                # code, was JSON without one, or was not JSON at all. Only a
+                # code-shaped value is ever shown, see ``oauth_error_code``.
                 _exchange_err = AuthenticationError(
                     f"Škoda token exchange failed HTTP {resp.status} "
-                    f"(body {len(body)} chars)"
+                    f"(body {len(body)} chars) — {oauth_error_label(body)}"
                 )
                 _exchange_err.status = resp.status  # #2284
                 raise _exchange_err
