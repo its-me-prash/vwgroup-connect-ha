@@ -1203,6 +1203,10 @@ def reconcile(
     for field in CARRY_FORWARD_FIELDS:
         if merged.get(field) is None and previous.get(field) is not None:
             merged[field] = previous[field]
+            if field == "last_seen_at":
+                # #1917 — the owner is the evidence for "live or batch clock"
+                # and must travel with the value, not stay with the poll.
+                _restore_provenance(merged, previous, field, ("field_sources",))
     # #1970 — the electric range's leaf name is the heal's evidence; it
     # travels with a carried value.
     _carry_electric_range_leaf(merged, fresh, previous)
@@ -1686,6 +1690,8 @@ def reconcile(
             f"{merged.get('last_seen_at')}; kept the newer recorded value (#465)"
         )
         merged["last_seen_at"] = previous["last_seen_at"]
+        # #1917 — the kept value keeps its owner too.
+        _restore_provenance(merged, previous, "last_seen_at", ("field_sources",))
 
     # #1881 — never replace a climate reading with an older one. Only an own
     # capture time on both sides counts; equal times change nothing (the

@@ -57,6 +57,7 @@ from .const import (
 )
 from homeassistant.helpers import device_registry as dr
 from .cariad._channel_merge import (
+    _BATCH_SOURCES,
     _HELD_PUSH_SOURCES,
     is_held_source,
     never_counts_as_live,
@@ -418,6 +419,33 @@ def _has_live_contributor(data: dict[str, Any]) -> bool:
     )
 
 
+def _last_seen_is_live_clock(data: dict[str, Any]) -> bool:
+    """True when ``last_seen_at`` is a live channel's clock rather than a batch one.
+
+    #1917 (@tdrieshof, @InfObject) — the merge records which channel supplied
+    the newest ``last_seen_at`` (``field_sources["last_seen_at"]``), so that is
+    the evidence to ask. The set of contributors is only a proxy: a live channel
+    that sent nothing but master data (a model name) made it say "live" while
+    the clock still came from the EU Data Act portal.
+
+    A usable owner (a non-blank string) decides: live unless it is a batch
+    source, a held push source or a gap-fill-only source. With no usable owner
+    (an old cache entry, a damaged value) it falls back to the contributor
+    proxy, which is the behaviour from before the owner was consulted.
+    """
+    owners = data.get("field_sources")
+    owner = owners.get("last_seen_at") if isinstance(owners, dict) else None
+    if isinstance(owner, str) and owner.strip():
+        tok = owner.strip().lower()
+        return (
+            tok not in _BATCH_SOURCES
+            and not any(marker in tok for marker in _BATCH_CHANNEL_MARKERS)
+            and not is_held_source(tok)
+            and not never_counts_as_live(tok)
+        )
+    return _has_live_contributor(data)
+
+
 # Stamps that exist for the diagnostics only (#1881). The age verdict takes the
 # NEWEST stamp of the map, so a fresh climate stamp beside an 82 h odometer
 # would make the whole car read as fresh. They stay in ``field_captured_ts``
@@ -540,17 +568,20 @@ def _capture_age_s(data: dict[str, Any]) -> float | None:
             # two wins. The original portal-only case is untouched, because
             # there every contributor is batch and the stamp still decides.
             #
-            # The contributor set is the proxy used, not per-field provenance for
-            # ``last_seen_at`` itself — that does not exist, and inventing one
-            # for this would be a bigger change than the defect warrants. Stated
-            # here so nobody later reads the proxy as a guarantee.
+            # Whether ``last_seen_at`` is a live clock is read from its recorded
+            # owner, ``field_sources["last_seen_at"]`` (#1917, @tdrieshof): a
+            # live channel that sent only master data must not turn a portal
+            # date into a live one. Only a snapshot without a usable owner (an
+            # old cache) falls back to the contributor set, which is a proxy
+            # and no guarantee. ``reconcile`` keeps the owner with the value
+            # when it carries or keeps ``last_seen_at``.
             #
             # Deliberately NOT done here, both from the same comment on #1917:
             # the map is not dropped (it is right for the case it was built
             # for), and the age THRESHOLD is not touched — that is the open half
             # of the original report, and mixing a correctness fix with a tuning
             # decision would make both harder to judge.
-            if _has_live_contributor(data):
+            if _last_seen_is_live_clock(data):
                 live_age = _age_s(data.get("last_seen_at"))
                 if live_age is not None and live_age >= 0:
                     return min(stamp_age, live_age) if stamp_age >= 0 else stamp_age
