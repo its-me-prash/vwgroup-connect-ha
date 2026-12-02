@@ -690,6 +690,35 @@ def _restore_provenance(
             merged[key] = mine
 
 
+def _restore_last_seen_owner(
+    merged: dict[str, Any], previous: dict[str, Any],
+) -> None:
+    """#1917 — a carried or kept ``last_seen_at`` keeps its recorded owner,
+    but only when that channel answered in this poll.
+
+    The owner tells the stale verdict whether the clock is live or a batch
+    date. It also counts for the connectivity status
+    (``_compute_channel_status`` counts ``field_sources`` entries), so an owner
+    that sent nothing in this poll must not be written back: it would show a
+    silent channel as active. Same rule as ``_keep_recorded_provenance``. When
+    the recorded owner did not answer, the entry is removed rather than left
+    with the fresh poll's owner, which describes a different value; the stale
+    verdict then falls back to the contributor set, as before #1917's change.
+    """
+    owners = previous.get("field_sources")
+    owner = owners.get("last_seen_at") if isinstance(owners, dict) else None
+    channel = merged.get("source_channel")
+    answered = set(channel.split("+")) if isinstance(channel, str) else set()
+    mine = merged.get("field_sources")
+    mine = dict(mine) if isinstance(mine, dict) else {}
+    if isinstance(owner, str) and owner in answered:
+        mine["last_seen_at"] = owner
+    else:
+        mine.pop("last_seen_at", None)
+    if mine or "field_sources" in merged:
+        merged["field_sources"] = mine
+
+
 # #1881 — what the portal fills beside the climate state and what is kept with it.
 _CLIMATE_TRAVELLING_FIELDS: tuple[str, ...] = (
     "climatisation_state", "climatisation_active",
@@ -1203,6 +1232,10 @@ def reconcile(
     for field in CARRY_FORWARD_FIELDS:
         if merged.get(field) is None and previous.get(field) is not None:
             merged[field] = previous[field]
+            if field == "last_seen_at":
+                # #1917 — the owner is the evidence for "live or batch clock"
+                # and travels with the value, not with the poll.
+                _restore_last_seen_owner(merged, previous)
     # #1970 — the electric range's leaf name is the heal's evidence; it
     # travels with a carried value.
     _carry_electric_range_leaf(merged, fresh, previous)
@@ -1686,6 +1719,8 @@ def reconcile(
             f"{merged.get('last_seen_at')}; kept the newer recorded value (#465)"
         )
         merged["last_seen_at"] = previous["last_seen_at"]
+        # #1917 — the kept value keeps its owner too.
+        _restore_last_seen_owner(merged, previous)
 
     # #1881 — never replace a climate reading with an older one. Only an own
     # capture time on both sides counts; equal times change nothing (the
