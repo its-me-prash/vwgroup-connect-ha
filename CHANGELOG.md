@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **A combustion car's main range now follows a newer volkswagen.de reading over the EU Data Act value (#2072).** On a car without a high-voltage battery the portal delivers the main range with every dataset, so a 700 km main range captured the day before stayed while volkswagen.de showed 690 km from the car's later upload (a Tayron on 5.7.0). The main range now takes the volkswagen.de combustion (or total) range, names volkswagen.de as its source and shows that reading's capture time, when that reading has a capture time of its own that is not in the future and either the portal's main range has no capture time of its own (none, borrowed from a neighbouring entry (#2096), or unreadable) or both have one and the volkswagen.de time is strictly newer. An equal or older volkswagen.de reading, a missing or 0 km reading, a reading from a source that never counts as live, and every car with high-voltage battery evidence change nothing; the rule never writes 0 and only uses a value this poll delivered. The portal mapper now marks whether the main range's capture time is its own. Only the main range is affected; the total range keeps the portal value. Covered by `tests/test_2072_range_newer_live_reading.py`. Not tried on a car; the tests use the numbers from the report. Thanks to @Mogsug.
+
 ## [5.9.0] - 2026-12-02 — "Own time / Eigene Zeit"
 
 ### Hinzugefügt / Added
