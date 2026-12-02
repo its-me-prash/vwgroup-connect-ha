@@ -2146,10 +2146,12 @@ class IDKAuth:
         ) as resp:
             if resp.status != 200:
                 body = await resp.text()
-                raise AuthenticationError(
+                _exchange_err = AuthenticationError(
                     f"Škoda token exchange failed HTTP {resp.status} "
                     f"(body {len(body)} chars)"
                 )
+                _exchange_err.status = resp.status  # #2284
+                raise _exchange_err
             data: dict[str, Any] = await resp.json()
 
         return self._parse_tokens(data)

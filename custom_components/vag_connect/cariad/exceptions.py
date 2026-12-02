@@ -394,6 +394,11 @@ class CariadError(Exception):
 class AuthenticationError(CariadError):
     """Login failed — wrong credentials or account issue."""
 
+    # #2284 — the HTTP status the identity or token endpoint answered with, where
+    # the raiser knows it. Kept off the message text on purpose: only this
+    # integer may travel on to the stale-data repair, never the text.
+    status: int | None = None
+
 
 class InvalidCredentialsError(AuthenticationError):
     """The identity provider REJECTED the email/password pair itself.

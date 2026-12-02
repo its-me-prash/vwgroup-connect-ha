@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **The "vehicle data hasn't refreshed" repair now says when the sign-in to the brand account is failing (#2284).** If the primary sign-in fails (for Škoda, the My Škoda token exchange answering HTTP 403) and the integration carries on through a fallback such as the EU Data Act portal, the repair names that failure and shows the HTTP status, or the word for "unknown" in your language when there is none, instead of offering only "the car is asleep" or "the portal feed lapsed". It applies to every brand, except the Volkswagen and Audi attestation wall, which fails the primary sign-in by design. Only the status number is kept, never the error text. The repair still appears only after 72 hours without fresh data, and the note updates when the integration signs in again (reload or restart). Why the exchange answers 403 is not known and not changed here. Cars without a failed sign-in keep the old text. Not tried on a car. Covered by `tests/test_2284_stale_repair_names_failed_signin.py`. Thanks to @EosReborn.
+
 ## [5.9.0] - 2026-12-02 — "Own time / Eigene Zeit"
 
 ### Hinzugefügt / Added

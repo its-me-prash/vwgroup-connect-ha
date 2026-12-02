@@ -706,6 +706,25 @@ def clear_refresh_interval_issue(hass: HomeAssistant, entry_id: str) -> None:
 STALE_DATA_MIN_AGE_S = 72 * 3600
 
 
+# #2284 — the word shown for "HTTP status: …" when the primary sign-in failed
+# without an HTTP status (a timeout, a redirect loop). Placeholders are not
+# translated by Home Assistant, so the word is picked here by UI language.
+_SIGNIN_STATUS_UNKNOWN: dict[str, str] = {
+    "cs": "neznámý", "da": "ukendt", "de": "unbekannt", "en": "unknown",
+    "es": "desconocido", "fi": "tuntematon", "fr": "inconnu",
+    "it": "sconosciuto", "nb": "ukjent", "nl": "onbekend", "pl": "nieznany",
+    "sv": "okänt",
+}
+
+
+def _signin_status_text(hass: HomeAssistant, status: int | None) -> str:
+    """The HTTP status as text, or the word for "unknown" in the UI language."""
+    if isinstance(status, int) and not isinstance(status, bool):
+        return str(status)
+    lang = str(getattr(hass.config, "language", "") or "en").lower()
+    return _SIGNIN_STATUS_UNKNOWN.get(lang.split("-")[0], "unknown")
+
+
 def raise_issue_stale_data(
     hass: HomeAssistant,
     entry_id: str,
@@ -714,6 +733,8 @@ def raise_issue_stale_data(
     masked_vin: str,
     age_hours: int,
     car: str | None = None,
+    signin_failed: bool = False,
+    signin_status: int | None = None,
 ) -> None:
     """Surface a car whose data has not refreshed in a long time (per-VIN).
 
@@ -729,6 +750,11 @@ def raise_issue_stale_data(
     only recognisable to someone who has gone and looked it up. Falls back to
     the masked VIN when no label is available, which is strictly what it did
     before.
+
+    #2284 (@EosReborn) — ``signin_failed`` says the primary sign-in failed and a
+    fallback is running, which the default text (parked car, lapsed portal feed)
+    does not cover. The card then names that failure and, where one is known,
+    the HTTP status. Only the integer status goes in, never an error text.
     """
     # #1626 — the issue id must NOT embed the raw VIN: it is dumped verbatim in
     # config-entry diagnostics (bypassing the VIN redaction) and has leaked a full
@@ -742,11 +768,15 @@ def raise_issue_stale_data(
         is_fixable=False,
         is_persistent=False,
         severity=ir.IssueSeverity.WARNING,
-        translation_key="stale_data",
+        translation_key="stale_data_signin" if signin_failed else "stale_data",
         translation_placeholders={
             "car": car or masked_vin,
             "vin": masked_vin,
             "age": str(age_hours),
+            **(
+                {"status": _signin_status_text(hass, signin_status)}
+                if signin_failed else {}
+            ),
         },
         # learn_more_url belongs on the issue, NOT in the translations schema
         # (Hassfest rejects it there).

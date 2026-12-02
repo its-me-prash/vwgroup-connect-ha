@@ -9466,10 +9466,24 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 # says only "***022149" is unactionable on a two-car account:
                 # the reporter had an Audi and a Škoda and could not tell which
                 # one it meant without looking the VIN up.
+                # #2284 — a primary sign-in that failed while a fallback keeps
+                # the poll alive is named on the card. ``is True`` and the int
+                # check keep a mocked client from reading as a failure.
+                _cl = getattr(self, "_cariad_client", None)
+                _si_failed = (
+                    getattr(_cl, "_primary_signin_failed", False) is True
+                )
+                _si_status = getattr(_cl, "_primary_signin_status", None)
+                if not (
+                    isinstance(_si_status, int) and not isinstance(_si_status, bool)
+                ):
+                    _si_status = None
                 raise_issue_stale_data(
                     self.hass, self.entry.entry_id, _vin_sd,
                     masked_vin=mask_vin(_vin_sd), age_hours=int(_age // 3600),
                     car=self._car_label(_vin_sd, data),
+                    signin_failed=_si_failed,
+                    signin_status=_si_status if _si_failed else None,
                 )
             else:
                 clear_stale_data_issue(self.hass, self.entry.entry_id, _vin_sd)
