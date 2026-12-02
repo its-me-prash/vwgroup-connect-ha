@@ -85,10 +85,11 @@ class TestTheVerdictReadsTheOwner:
 
 
 class TestReconcileKeepsValueAndOwnerTogether:
-    def test_kept_older_value_keeps_its_portal_owner(self) -> None:
+    def test_kept_newer_recorded_value_keeps_its_portal_owner(self) -> None:
         previous = {"vin": "X", "last_seen_at": _ago(22),
                     "field_sources": {"last_seen_at": PORTAL}}
         fresh = {"vin": "X", "last_seen_at": _ago(30),
+                 "source_channel": f"{PORTAL}+{LIVE}",
                  "field_sources": {"last_seen_at": LIVE}}
         merged, _ = reconcile(previous, fresh)
         assert merged["last_seen_at"] == previous["last_seen_at"]
@@ -103,12 +104,36 @@ class TestReconcileKeepsValueAndOwnerTogether:
         previous = {"vin": "X", "last_seen_at": _ago(22),
                     "field_sources": {"last_seen_at": LIVE}}
         fresh = {"vin": "X", "last_seen_at": _ago(30),
+                 "source_channel": f"{PORTAL}+{LIVE}",
                  "field_sources": {"last_seen_at": PORTAL}}
         merged, _ = reconcile(previous, fresh)
         assert merged["field_sources"]["last_seen_at"] == LIVE
         merged.update(source_channel=f"{PORTAL}+{LIVE}",
                       field_captured_ts={"battery_soc": _ago(47)})
         assert _near(_capture_age_s(merged), 22)
+
+    def test_a_silent_recorded_owner_is_not_written_back(self) -> None:
+        """Review finding: the connectivity status counts field_sources
+        entries, so a channel that sent nothing in this poll must not get the
+        kept value's entry. The entry is removed instead (the fresh owner
+        describes a different value), and the verdict uses the proxy."""
+        previous = {"vin": "X", "last_seen_at": _ago(22),
+                    "field_sources": {"last_seen_at": LIVE}}
+        fresh = {"vin": "X", "last_seen_at": _ago(30), "source_channel": PORTAL,
+                 "field_sources": {"last_seen_at": PORTAL, "model": PORTAL}}
+        merged, _ = reconcile(previous, fresh)
+        assert merged["last_seen_at"] == previous["last_seen_at"]
+        assert "last_seen_at" not in merged["field_sources"]
+        assert LIVE not in merged["field_sources"].values()
+
+    def test_a_carried_value_of_a_silent_owner_gets_no_owner(self) -> None:
+        previous = {"vin": "X", "last_seen_at": _ago(22),
+                    "field_sources": {"last_seen_at": LIVE}}
+        fresh = {"vin": "X", "source_channel": PORTAL,
+                 "field_sources": {"model": PORTAL}}
+        merged, _ = reconcile(previous, fresh)
+        assert merged["last_seen_at"] == previous["last_seen_at"]
+        assert "last_seen_at" not in merged["field_sources"]
 
     def test_kept_value_without_a_recorded_owner_drops_the_fresh_owner(self) -> None:
         previous = {"vin": "X", "last_seen_at": _ago(22)}
