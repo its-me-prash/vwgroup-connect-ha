@@ -44,6 +44,7 @@ from .const import (
     CONF_FUEL_TANK_CAPACITY,
     CONF_STALE_THRESHOLD_HOURS,
     CONF_KEEP_RAW_DATASETS,
+    CONF_CACHE_RENDER_IMAGES,
     CONF_BRAND,
     CONF_CLIENT_ID_OVERRIDE,
     CONF_COUNTRY,
@@ -4000,6 +4001,17 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                     default=current_options.get(
                         CONF_KEEP_RAW_DATASETS,
                         current_data.get(CONF_KEEP_RAW_DATASETS, False),
+                    ),
+                ): _BOOL_SELECTOR,
+                # #2293 - opt-in local copies of the car pictures under
+                # /config/www/vehicles (served at /local/ without login).
+                # Default OFF; read via entry.data at setup, so a change takes
+                # effect when the entry reloads.
+                vol.Optional(
+                    CONF_CACHE_RENDER_IMAGES,
+                    default=current_options.get(
+                        CONF_CACHE_RENDER_IMAGES,
+                        current_data.get(CONF_CACHE_RENDER_IMAGES, False),
                     ),
                 ): _BOOL_SELECTOR,
                 # v1.14.0 (#29 + #51 Facelift) — PPE/PPC Climate body.

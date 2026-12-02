@@ -188,6 +188,14 @@ CONF_FUEL_TANK_CAPACITY       = "fuel_tank_capacity"
 # reproduced from the exact bytes the car sent. Snapshot restore-on-restart is
 # already handled by the vehicle cache; this is purely a troubleshooting trail.
 CONF_KEEP_RAW_DATASETS        = "keep_raw_datasets"
+# #2293 - opt-in local copies of the manufacturer render pictures under
+# ``/config/www/vehicles``. Default OFF: Home Assistant serves ``www/`` at
+# ``/local/`` WITHOUT authentication, so anyone who can reach the instance can
+# fetch the files. The image entities never read them (they serve the remote URL
+# through HA's authenticated image proxy); the copies only feed the
+# ``local_path`` attribute for hand-written dashboard cards. When off, nothing is
+# written and this entry's own earlier copies are removed at setup.
+CONF_CACHE_RENDER_IMAGES      = "cache_render_images"
 # v1.12.0 (#63) — Read-only mode. When True, the integration creates
 # only status sensors + binary sensors (read-only), no switches/buttons/
 # locks/numbers/climate that would send commands. Useful for users who
