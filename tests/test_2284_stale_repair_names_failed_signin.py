@@ -137,11 +137,23 @@ def test_a_bool_is_not_stored_as_a_status() -> None:
 
 
 def test_the_skoda_token_exchange_carries_its_status() -> None:
-    import inspect
+    """Drive the real exchange with a mocked 403 answer."""
+    from custom_components.vag_connect.cariad.auth.idk import IDKAuth
+    from custom_components.vag_connect.cariad.models import BRAND_SKODA
 
-    from custom_components.vag_connect.cariad.auth import idk
+    resp = AsyncMock()
+    resp.status = 403
+    resp.text = AsyncMock(return_value="denied")
+    resp.__aenter__ = AsyncMock(return_value=resp)
+    resp.__aexit__ = AsyncMock(return_value=False)
+    session = MagicMock()
+    session.post = MagicMock(return_value=resp)
 
-    assert "_exchange_err.status = resp.status" in inspect.getsource(idk)
+    auth = IDKAuth(session, BRAND_SKODA)
+    with pytest.raises(AuthenticationError) as exc:
+        asyncio.run(auth._exchange_code_skoda("CODE", "VERIFIER"))
+    assert exc.value.status == 403
+    assert str(exc.value) == "Škoda token exchange failed HTTP 403 (body 6 chars)"
     assert AuthenticationError("x").status is None
 
 
@@ -279,5 +291,27 @@ def test_the_new_text_exists_with_the_right_placeholders(path: Path) -> None:
     assert set(re.findall(r"\{(\w+)\}", new["description"])) == {"age", "status"}
     assert set(re.findall(r"\{(\w+)\}", new["title"])) == {"car", "age"}
     assert "—" not in new["description"] and "–" not in new["description"]
+    # #2284: the text states only what the code knows, no causal claims
+    assert "{car}" not in new["description"] and "{vin}" not in new["description"]
     # the old text is untouched by name and still has no status placeholder
     assert "{status}" not in issues["stale_data"]["description"]
+
+
+_REMOVED_CLAIMS_EN = (
+    "that is why",
+    "not caused by the car being parked",
+    "no fresh readings arrive",
+    "are still tried in the meantime",
+)
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: p.name)
+def test_no_description_repeats_the_removed_causal_claims(path: Path) -> None:
+    desc = json.loads(path.read_text(encoding="utf-8"))["issues"]["stale_data_signin"][
+        "description"
+    ]
+    low = desc.lower()
+    for claim in _REMOVED_CLAIMS_EN:
+        assert claim not in low
+    # the parked-car case stays open: the text must not rule it out
+    assert desc.count("{status}") == 1 and desc.count("{age}") == 1

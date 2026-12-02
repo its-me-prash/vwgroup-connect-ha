@@ -2678,7 +2678,7 @@
     },
     "stale_data_signin": {
       "title": "{car}: vehicle data hasn't refreshed in {age}h",
-      "description": "The last data your car reported was captured about **{age} hours ago**, even though the integration is still polling successfully.\n\nThe sign-in to your account (the primary login) is failing (HTTP status: {status}), so the integration is running on a fallback channel instead. That is why no fresh readings arrive. It is not caused by the car being parked.\n\nThe values you currently see are the last known ones, not live.\n\nWhat you can try: reload the integration entry, and check in the brand's app whether terms or consents are waiting for your approval. If it keeps happening, open an issue and attach the debug log. The official API and any other enabled channels are still tried in the meantime.\n\nThis warning auto-clears the moment a fresher reading arrives."
+      "description": "The last data your car reported was captured about **{age} hours ago**, even though the integration is still polling successfully.\n\nThe integration last signed in to your account through a fallback sign-in, because the primary sign-in failed (HTTP status: {status}). The values you currently see are the last known ones, not live.\n\nA parked car also reports nothing new, which is normal. What you can try: reload the integration entry, and check in the brand's app whether terms or consents are waiting for your approval. If the sign-in keeps failing, open an issue and attach a debug log.\n\nThis warning auto-clears the moment a fresher reading arrives."
     },
     "ola_headers_outdated": {
       "title": "{brand} commands blocked by VW (device attestation) — {count} consecutive 403 errors",

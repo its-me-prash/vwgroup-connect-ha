@@ -2768,7 +2768,7 @@
     },
     "stale_data_signin": {
       "title": "{car}: data vozidla se neaktualizovala {age} h",
-      "description": "Poslední data, která vaše auto nahlásilo, byla zaznamenána zhruba **před {age} hodinami**, přestože samotné dotazování stále probíhá úspěšně.\n\nPřihlášení k vašemu účtu (hlavní přihlášení) selhává (stav HTTP: {status}), a proto integrace běží přes záložní kanál. Z toho důvodu nepřicházejí čerstvé údaje. Nezpůsobuje to zaparkované auto.\n\nHodnoty, které nyní vidíte, jsou poslední známé, nikoli živé.\n\nCo můžete zkusit: znovu načíst záznam integrace a v aplikaci značky zkontrolovat, zda na schválení nečekají podmínky nebo souhlasy. Pokud problém trvá, založte issue a přiložte ladicí protokol. Oficiální API a další zapnuté kanály se mezitím stále zkoušejí.\n\nToto upozornění zmizí samo ve chvíli, kdy dorazí čerstvější údaj."
+      "description": "Poslední data vašeho vozidla byla zaznamenána přibližně před **{age} hodinami**, přestože integrace stále úspěšně načítá data.\n\nIntegrace se naposledy přihlásila k vašemu účtu přes záložní přihlášení, protože primární přihlášení selhalo (stav HTTP: {status}). Hodnoty, které vidíte, jsou poslední známé, nikoli aktuální.\n\nZaparkované vozidlo také nehlásí nic nového, což je normální. Co můžete zkusit: znovu načíst záznam integrace a v aplikaci značky zkontrolovat, zda na schválení nečekají podmínky nebo souhlasy. Pokud přihlášení stále selhává, založte issue a přiložte ladicí protokol.\n\nToto upozornění zmizí samo, jakmile dorazí novější údaj."
     },
     "historical_timeout": {
       "title": "{vin}: jednorázový historický export nebyl dokončen",

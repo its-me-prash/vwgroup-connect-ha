@@ -2768,7 +2768,7 @@
     },
     "stale_data_signin": {
       "title": "{car}: dane pojazdu nie odświeżyły się od {age} h",
-      "description": "Ostatnie dane przesłane przez Twój samochód zostały zarejestrowane około **{age} godz. temu**, mimo że integracja nadal poprawnie odpytuje serwer.\n\nLogowanie do Twojego konta (logowanie główne) nie powiodło się (status HTTP: {status}), dlatego integracja działa na kanale zapasowym. Stąd brak świeżych odczytów. Nie wynika to z tego, że samochód stoi zaparkowany.\n\nWartości, które teraz widzisz, są ostatnimi znanymi, a nie danymi na żywo.\n\nCo możesz spróbować: przeładować wpis integracji i sprawdzić w aplikacji marki, czy nie czekają na akceptację warunki lub zgody. Jeśli problem się powtarza, zgłoś issue i dołącz dziennik debugowania. Oficjalne API i inne włączone kanały są w międzyczasie nadal próbowane.\n\nTo ostrzeżenie zniknie automatycznie w chwili, gdy nadejdzie świeższy odczyt."
+      "description": "Ostatnie dane Twojego auta zarejestrowano około **{age} godz.** temu, mimo że integracja nadal pobiera dane bez błędów.\n\nIntegracja ostatnio zalogowała się na Twoje konto logowaniem zapasowym, ponieważ logowanie podstawowe się nie powiodło (status HTTP: {status}). Wartości, które widzisz, są ostatnimi znanymi, a nie danymi na żywo.\n\nZaparkowane auto również nie zgłasza niczego nowego, co jest normalne. Co możesz spróbować: ponownie wczytać wpis integracji i sprawdzić w aplikacji marki, czy regulamin lub zgody nie czekają na Twoje zatwierdzenie. Jeśli logowanie nadal się nie udaje, zgłoś issue i dołącz log debugowania.\n\nTo ostrzeżenie zniknie samo, gdy tylko pojawi się nowszy odczyt."
     },
     "historical_timeout": {
       "title": "{vin}: jednorazowy eksport historyczny nie został ukończony",

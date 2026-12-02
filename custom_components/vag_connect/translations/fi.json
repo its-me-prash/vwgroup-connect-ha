@@ -2768,7 +2768,7 @@
     },
     "stale_data_signin": {
       "title": "{car}: ajoneuvon tiedot eivät ole päivittyneet {age} tuntiin",
-      "description": "Auton viimeksi raportoimat tiedot kerättiin noin **{age} tuntia sitten**, vaikka integraatio hakee tietoja edelleen onnistuneesti.\n\nTilillesi kirjautuminen (ensisijainen kirjautuminen) epäonnistuu (HTTP-tila: {status}), joten integraatio toimii varakanavan varassa. Siksi tuoreita lukemia ei tule. Syynä ei ole se, että auto on pysäköitynä.\n\nNäkemäsi arvot ovat viimeksi tiedossa olleet, eivät reaaliaikaisia.\n\nVoit kokeilla: lataa integraation kohde uudelleen ja tarkista merkin sovelluksesta, odottavatko käyttöehdot tai suostumukset hyväksyntääsi. Jos ongelma toistuu, avaa issue ja liitä mukaan virheenkorjausloki. Virallista API:a ja muita käytössä olevia kanavia yritetään sillä välin edelleen.\n\nTämä varoitus poistuu automaattisesti heti, kun tuoreempi lukema saapuu."
+      "description": "Autosi viimeisimmät tiedot tallennettiin noin **{age} tuntia** sitten, vaikka integraatio hakee tietoja edelleen onnistuneesti.\n\nIntegraatio kirjautui viimeksi tilillesi varakirjautumisen kautta, koska ensisijainen kirjautuminen epäonnistui (HTTP-tila: {status}). Näkemäsi arvot ovat viimeksi tiedetyt, eivät reaaliaikaisia.\n\nPysäköity auto ei myöskään raportoi mitään uutta, ja se on normaalia. Voit kokeilla näitä: lataa integraation merkintä uudelleen ja tarkista merkin sovelluksesta, odottavatko käyttöehdot tai suostumukset hyväksyntääsi. Jos kirjautuminen epäonnistuu jatkuvasti, avaa issue ja liitä mukaan virheenkorjausloki.\n\nTämä varoitus poistuu itsestään heti, kun uudempi lukema saapuu."
     },
     "historical_timeout": {
       "title": "{vin}: kertaluonteinen historiatietojen vienti ei valmistunut",
