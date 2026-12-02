@@ -67,7 +67,8 @@
           "password": "Wachtwoord",
           "spin": "S-PIN",
           "country": "Regio (alleen Volkswagen VS/Canada)",
-          "scan_interval": "Update-interval"
+          "scan_interval": "Update-interval",
+          "enable_mbb_commands": "Duurzame tweerichtingscommando's (MBB) inschakelen — Car-Net Volkswagen / oudere Audi"
         }
       },
       "mfa": {

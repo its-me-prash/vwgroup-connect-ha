@@ -19,7 +19,8 @@
           "password": "Passwort",
           "spin": "S-PIN (optional, für Türverriegelung)",
           "country": "Region (nur Volkswagen US/Kanada)",
-          "scan_interval": "Aktualisierungsintervall (Minuten)"
+          "scan_interval": "Aktualisierungsintervall (Minuten)",
+          "enable_mbb_commands": "Dauerhafte Zwei-Wege-Befehle (MBB) aktivieren — Car-Net Volkswagen / ältere Audi"
         }
       },
       "mfa": {

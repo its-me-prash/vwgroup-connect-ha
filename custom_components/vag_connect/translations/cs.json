@@ -67,7 +67,8 @@
           "password": "Heslo",
           "spin": "S-PIN",
           "country": "Region (pouze Volkswagen USA/Kanada)",
-          "scan_interval": "Interval aktualizace"
+          "scan_interval": "Interval aktualizace",
+          "enable_mbb_commands": "Zapnout trvalé obousměrné příkazy (MBB) — Car-Net Volkswagen / starší Audi"
         }
       },
       "mfa": {

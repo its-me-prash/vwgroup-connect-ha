@@ -67,7 +67,8 @@
           "password": "Mot de passe",
           "spin": "S-PIN",
           "country": "Région (Volkswagen US/Canada uniquement)",
-          "scan_interval": "Intervalle de mise à jour"
+          "scan_interval": "Intervalle de mise à jour",
+          "enable_mbb_commands": "Activer les commandes bidirectionnelles durables (MBB) — Volkswagen Car-Net / anciennes Audi"
         }
       },
       "mfa": {

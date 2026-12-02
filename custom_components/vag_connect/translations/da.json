@@ -19,7 +19,8 @@
           "password": "Adgangskode",
           "spin": "S-PIN",
           "country": "Region (kun Volkswagen USA/Canada)",
-          "scan_interval": "Opdateringsinterval"
+          "scan_interval": "Opdateringsinterval",
+          "enable_mbb_commands": "Aktivér vedvarende tovejskommandoer (MBB) — Car-Net Volkswagen / ældre Audi"
         }
       },
       "mfa": {
