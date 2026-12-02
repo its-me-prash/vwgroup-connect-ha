@@ -193,6 +193,6 @@ def test_the_placeholders_the_card_uses_are_the_ones_it_is_given(
     ``{foo}`` in front of the user."""
     import re
 
-    supplied = {"car", "vin", "age"}
+    supplied = {"car", "vin", "age", "field", "source"}  # #1917 added the last two
     used = set(re.findall(r"\{(\w+)\}", card["title"] + card["description"]))
     assert used <= supplied, f"{name} uses {used - supplied}"
