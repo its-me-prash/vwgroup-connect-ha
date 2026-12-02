@@ -175,7 +175,11 @@ def test_a_known_status_switches_the_text_and_fills_the_placeholder() -> None:
     got = _raise(signin_failed=True, signin_status=403)
     assert got["translation_key"] == "stale_data_signin"
     ph = got["translation_placeholders"]
-    assert ph == {"car": "Škoda Enyaq", "vin": "***000000", "age": "96", "status": "403"}
+    # #1917 added "field" and "source"; with no basis given they read "unknown"
+    assert ph == {
+        "car": "Škoda Enyaq", "vin": "***000000", "age": "96", "status": "403",
+        "field": "unknown", "source": "unknown",
+    }
     assert got["is_fixable"] is False
 
 
@@ -288,7 +292,7 @@ def test_the_new_text_exists_with_the_right_placeholders(path: Path) -> None:
     issues = json.loads(path.read_text(encoding="utf-8"))["issues"]
     new = issues["stale_data_signin"]
     assert issues["stale_data"]["title"] == new["title"]
-    assert set(re.findall(r"\{(\w+)\}", new["description"])) == {"age", "status"}
+    assert set(re.findall(r"\{(\w+)\}", new["description"])) == {"age", "status", "field", "source"}
     assert set(re.findall(r"\{(\w+)\}", new["title"])) == {"car", "age"}
     assert "—" not in new["description"] and "–" not in new["description"]
     # #2284: the text states only what the code knows, no causal claims
