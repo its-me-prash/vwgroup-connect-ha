@@ -304,6 +304,7 @@
           "abrp_user_token": "Token ABRP (pro vozidlo)",
           "keep_raw_datasets": "Uchovávat surová data EU Data Act (diagnostika)",
           "cache_render_images": "Ukládat kopie obrázků vozidla pro karty dashboardu (/local/vehicles)",
+          "show_maintainer_notices": "Zobrazovat oznámení projektu",
           "auto_utility_meters": "Automaticky vytvářet měsíční měřidla (nabitá energie, kilometry)",
           "test_cohort": "Pomozte vylepšit VW Group Connect (dobrovolná testovací skupina)",
           "vwde_cred_relogin": "Volkswagen.de: při vypršení webové relace se znovu přihlásit uloženým heslem",
@@ -333,6 +334,7 @@
           "abrp_user_token": "Token 'Generic' z aplikace ABRP: Nastavení -> vaše auto -> Live Data. Nikdy se neloguje.",
           "keep_raw_datasets": "Užitečné pouze na kanálu portálu EU Data Act. Po zapnutí se posledních několik surových ZIP souborů s daty, které portál dodá, uchová na disku (v .storage, na vozidlo a s limitem velikosti), aby bylo možné chybnou nebo chybějící hodnotu reprodukovat z přesně těch bajtů, které vůz odeslal. Tyto soubory obsahují vaši GPS polohu, VIN a telemetrii, proto je funkce ve výchozím nastavení vypnutá – zapněte ji jen při řešení potíží.",
           "cache_render_images": "Ve výchozím nastavení vypnuto. Po zapnutí se kopie obrázků vozidla ukládají do složky www/vehicles ve vašem Home Assistantu, aby je vaše vlastní karty dashboardu mohly zobrazit na adrese /local/vehicles/. Home Assistant tuto složku poskytuje bez přihlášení, takže tyto soubory může otevřít kdokoli, kdo se k vašemu Home Assistantu dostane. Entity s obrázky vozidla kopie nepotřebují a fungují v obou případech. Po vypnutí se nic neukládá a kopie, které tato integrace uložila dříve, se odstraní. Změna se projeví po opětovném načtení integrace nebo restartu Home Assistantu.",
+          "show_maintainer_notices": "Zobrazuje oznámení projektu jako opravy, například když aktualizace odstraní potíže s přihlašováním. Podepsaný seznam stahuje integrace z repozitáře projektu na GitHubu přibližně dvakrát denně, dále po spuštění Home Assistantu a když toto nastavení zapnete, změníte u záznamu značku vozidla nebo záznam přidáte, odeberete, povolíte či zakážete. Integrace přitom neodesílá žádná data; GitHub vidí vaši IP adresu a čas. Když to vypnete u kteréhokoli záznamu, vypne se to pro všechny záznamy.",
           "auto_utility_meters": "Ve výchozím nastavení vypnuto. Když je zapnuto, integrace vytvoří pomocníky Home Assistant utility_meter, kteří sčítají nabitou energii a ujeté kilometry za kalendářní měsíc, jednoho na vozidlo. Přepínač se objeví pouze tehdy, když už existuje odpovídající zdrojový senzor. Jsou to trvalí pomocníci: opětovným vypnutím se přestanou vytvářet noví, ale již vytvoření zůstanou – ty odstraňte v Nastavení → Zařízení a služby → Pomocníci.",
           "test_cohort": "Ve výchozím nastavení vypnuto. Když tuto možnost zapnete, integrace bude moci na vašem voze zkoušet experimentální čtení dat — třeba právě probíhající pokus o získání polohy GPS u vozů Volkswagen v EU — a občas vám zobrazí upozornění (které lze zavřít) s prosbou o sdílení diagnostického souboru, aby se pro váš model mohla potvrdit nová funkce. 5.2.1+: nikdy to neobsahuje VIN, GPS, tokeny ani e-mail. Právě takto se odemykají nové funkce pro váš vůz i pro všechny, kdo jezdí stejným modelem — a kdykoli to zase můžete vypnout.",
           "vwde_cred_relogin": "Ve výchozím nastavení vypnuto. Týká se pouze čtecího kanálu Volkswagen.de. Když tiché obnovení relace selže, integrace se znovu přihlásí heslem, které jste již uložili, místo aby vás žádala o opětovné přidání kanálu. Kvůli tomu může Volkswagen poslat nejvýše jeden e-mailový kód každých 15 minut; pokud je kód vyžadován, nelze jej zadat automaticky a budete požádáni o opětovné přidání kanálu.",
@@ -2814,6 +2816,10 @@
           "entry_gone": "Tento záznam integrace již neexistuje."
         }
       }
+    },
+    "maintainer_notice": {
+      "title": "{title}",
+      "description": "{description}"
     }
   },
   "services": {

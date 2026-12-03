@@ -304,6 +304,7 @@
           "abrp_user_token": "Token ABRP (per veicolo)",
           "keep_raw_datasets": "Conserva i set di dati grezzi EU Data Act (diagnostica)",
           "cache_render_images": "Salva copie delle immagini dell'auto per le schede della dashboard (/local/vehicles)",
+          "show_maintainer_notices": "Mostra gli avvisi del progetto",
           "auto_utility_meters": "Crea automaticamente contatori mensili (energia caricata, chilometraggio)",
           "test_cohort": "Aiutaci a migliorare VW Group Connect (gruppo di test ad adesione volontaria)",
           "vwde_cred_relogin": "Volkswagen.de: accedi di nuovo con la password salvata quando la sessione web scade",
@@ -333,6 +334,7 @@
           "abrp_user_token": "Il token 'Generic' dell'app ABRP: Impostazioni -> la tua auto -> Live Data. Mai registrato nei log.",
           "keep_raw_datasets": "Utile solo sul canale del portale EU Data Act. Se attivo, gli ultimi file ZIP di dati grezzi forniti dal portale vengono conservati su disco (in .storage, per veicolo e con un limite di dimensione) così un valore errato o mancante può essere riprodotto dai byte esatti inviati dalla tua auto. Questi file contengono la posizione GPS, il VIN e la telemetria, quindi è disattivato per impostazione predefinita: attivalo solo durante la risoluzione dei problemi.",
           "cache_render_images": "Disattivato per impostazione predefinita. Se attivo, le copie delle immagini dell'auto vengono salvate nella cartella www/vehicles del tuo Home Assistant, così le tue schede della dashboard possono mostrarle all'indirizzo /local/vehicles/. Home Assistant serve quella cartella senza alcun accesso, quindi chiunque riesca a raggiungere il tuo Home Assistant può aprire questi file. Le entità immagine non hanno bisogno delle copie e funzionano in entrambi i casi. Se disattivato, non viene salvato nulla e le copie che questa integrazione aveva salvato in precedenza vengono rimosse. Una modifica ha effetto dopo il ricaricamento dell'integrazione o il riavvio di Home Assistant.",
+          "show_maintainer_notices": "Mostra gli avvisi del progetto tra le riparazioni, per esempio quando un aggiornamento risolve un problema di accesso. L'elenco firmato viene scaricato dal repository GitHub del progetto circa due volte al giorno, dopo l'avvio di Home Assistant e quando attivi questa impostazione, cambi la marca del veicolo di una voce o aggiungi, rimuovi, abiliti o disabiliti una voce. L'integrazione non invia alcun dato; GitHub vede il tuo indirizzo IP e l'orario. Se la disattivi in una qualsiasi voce, si disattiva per tutte le voci.",
           "auto_utility_meters": "Disattivato per impostazione predefinita. Quando è attivo, l'integrazione crea gli helper utility_meter di Home Assistant che sommano l'energia caricata e il chilometraggio per mese solare, uno per veicolo. L'interruttore compare solo quando esiste già un sensore di origine compatibile. Sono helper permanenti: disattivandolo di nuovo si smette di crearne di nuovi ma non si eliminano quelli già creati — rimuovili in Impostazioni → Dispositivi e servizi → Helper.",
           "test_cohort": "Disattivato per impostazione predefinita. Attivalo per permettere all'integrazione di provare letture sperimentali sulla tua auto — come il tentativo, tuttora in corso, di recuperare la posizione GPS per le auto Volkswagen europee — e di mostrarti ogni tanto una notifica (che puoi chiudere) in cui ti chiede di condividere un file di diagnostica, così da confermare una nuova funzionalità per il tuo modello. 5.2.1+: non vengono mai inclusi VIN, GPS, token o indirizzo email. È così che si sbloccano nuove funzioni per la tua auto e per tutti quelli che guidano lo stesso modello, e puoi disattivarlo di nuovo in qualsiasi momento.",
           "vwde_cred_relogin": "Disattivato per impostazione predefinita. Riguarda solo il canale di lettura Volkswagen.de. Quando il ripristino silenzioso della sessione fallisce, l'integrazione accede di nuovo con la password che hai già salvato invece di chiederti di aggiungere di nuovo il canale. Questo può far sì che Volkswagen invii al massimo un codice via e-mail ogni 15 minuti; se è richiesto un codice, non può essere inserito automaticamente e ti verrà chiesto di aggiungere di nuovo il canale.",
@@ -2814,6 +2816,10 @@
           "entry_gone": "Quella voce di integrazione non esiste più."
         }
       }
+    },
+    "maintainer_notice": {
+      "title": "{title}",
+      "description": "{description}"
     }
   },
   "services": {

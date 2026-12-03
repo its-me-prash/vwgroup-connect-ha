@@ -27,6 +27,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.typing import ConfigType
 
 from ._vol import vol
 
@@ -45,8 +46,14 @@ from .coordinator import (
     _self_update_entry,
     entry_settings_fingerprint,
 )
+from .notices import async_setup_notices
 
 _LOGGER = logging.getLogger(__name__)
+
+# #2303 — async_setup below exists for the notices, which serve every entry at
+# once. Home Assistant requires a CONFIG_SCHEMA next to an async_setup; this one
+# says the integration has no YAML configuration.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
@@ -300,6 +307,22 @@ def _pin_companion_app_sync_off(hass: HomeAssistant, entry: VagConnectConfigEntr
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_COMPANION_APP_SYNC_INTERVAL: COMPANION_APP_SYNC_OFF},
     )
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Set up what serves all entries at once: the notices from the project.
+
+    #2303 — started the way Home Assistant starts its own alerts integration
+    (see notices.py). It must never keep the integration from loading, so any
+    error here is logged at debug level and setup goes on. Added, removed,
+    disabled or changed entries reach the notices through Home Assistant's own
+    config entry change signal, so no entry hook below calls into them.
+    """
+    try:
+        await async_setup_notices(hass)
+    except Exception:  # noqa: BLE001 — notices are never worth a failed setup
+        _LOGGER.debug("Notices from the project were not started", exc_info=True)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: VagConnectConfigEntry) -> bool:
