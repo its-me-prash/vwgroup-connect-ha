@@ -45,6 +45,7 @@ from .const import (
     CONF_STALE_THRESHOLD_HOURS,
     CONF_KEEP_RAW_DATASETS,
     CONF_CACHE_RENDER_IMAGES,
+    CONF_SHOW_MAINTAINER_NOTICES,
     CONF_BRAND,
     CONF_CLIENT_ID_OVERRIDE,
     CONF_COUNTRY,
@@ -4012,6 +4013,18 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                     default=current_options.get(
                         CONF_CACHE_RENDER_IMAGES,
                         current_data.get(CONF_CACHE_RENDER_IMAGES, False),
+                    ),
+                ): _BOOL_SELECTOR,
+                # #2303 - signed notices from the project as Repairs cards.
+                # Default ON; off on any entry switches them off for all
+                # entries (one feed per Home Assistant). Applied at once, no
+                # reload needed: notices.py follows Home Assistant's config
+                # entry change signal.
+                vol.Optional(
+                    CONF_SHOW_MAINTAINER_NOTICES,
+                    default=current_options.get(
+                        CONF_SHOW_MAINTAINER_NOTICES,
+                        current_data.get(CONF_SHOW_MAINTAINER_NOTICES, True),
                     ),
                 ): _BOOL_SELECTOR,
                 # v1.14.0 (#29 + #51 Facelift) — PPE/PPC Climate body.

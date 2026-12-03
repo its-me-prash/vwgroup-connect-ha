@@ -196,6 +196,11 @@ CONF_KEEP_RAW_DATASETS        = "keep_raw_datasets"
 # ``local_path`` attribute for hand-written dashboard cards. When off, nothing is
 # written and this entry's own earlier copies are removed at setup.
 CONF_CACHE_RENDER_IMAGES      = "cache_render_images"
+# #2303 - signed notices from the project as Repairs cards (notices.py). Default
+# ON. Read with options winning over data, and switched off for ALL entries as
+# soon as one entry has it off: there is one feed per Home Assistant, not one
+# per entry, so a single "no" has to be enough.
+CONF_SHOW_MAINTAINER_NOTICES  = "show_maintainer_notices"
 # v1.12.0 (#63) — Read-only mode. When True, the integration creates
 # only status sensors + binary sensors (read-only), no switches/buttons/
 # locks/numbers/climate that would send commands. Useful for users who
