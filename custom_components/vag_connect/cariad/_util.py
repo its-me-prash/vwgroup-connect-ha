@@ -8,11 +8,93 @@ import hashlib
 import json
 import logging
 import re
+import secrets
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 _LOGGER = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# MyŠkoda Android app identity (#2284)
+# ---------------------------------------------------------------------------
+# RE'd from the MyŠkoda APK (8.19.0, versionCode 261106003; the same set is in
+# 8.16.0 br0/b.smali and 8.18.0). The app's OkHttp clients — both the
+# authenticated "[bff-api-auth]" one and the "[bff-api-no-auth]" one used for
+# the token exchange — attach this identity on EVERY request via the ``ni0``
+# interceptor. We send it on the two mysmob calls where looking like the app
+# matters: the key-management route (create/list/delete) and the token exchange
+# / refresh. Every value is client-generated (the installation id is a local
+# UUID, not a server-registered one; traceparent is random per request), so we
+# reproduce it exactly. Kept here, not in a client module, so the API layer
+# (skoda.py) and the auth layer (idk.py) share ONE definition.
+SKODA_APP_VERSION_NAME = "8.19.0"
+SKODA_APP_VERSION_CODE = "261106003"
+SKODA_APP_USER_AGENT = (
+    f"MySkoda/Android/{SKODA_APP_VERSION_NAME}/{SKODA_APP_VERSION_CODE}"
+)
+
+# Namespace for deriving the MyŠkoda installation id from the account. Fixed, so
+# the value is reproducible; derived from a DNS-style name rather than a
+# hand-written literal.
+_SKODA_INSTALL_NS = uuid.uuid5(uuid.NAMESPACE_DNS, "skoda-install.vagconnect.local")
+
+
+def skoda_install_id(account: str | None) -> str:
+    """A stable MyŠkoda ``X-APP-INSTALLATION-ID`` for one account.
+
+    The real app persists ONE locally-generated id and sends it on authorize,
+    exchange, refresh and key-management alike. We cannot persist one here
+    cheaply (the login runs in a throw-away config-flow client, the polling in a
+    separate coordinator client, and both are rebuilt on every restart), so we
+    reproduce the *one-stable-id* property deterministically instead: a UUIDv5 of
+    the account. Both clients derive the same value from the same account, and it
+    survives a restart — unlike a per-process ``uuid4`` which would look like a
+    new device install on every reload. The account is one-way hashed into the
+    UUID (not recoverable) and the id only ever goes to the mysmob backend, which
+    already knows the account. Falls back to a random id when no account is given
+    (e.g. a test double)."""
+    acct = str(account or "").strip().lower()
+    if not acct:
+        return str(uuid.uuid4())
+    return str(uuid.uuid5(_SKODA_INSTALL_NS, acct))
+
+
+def skoda_app_identity_headers(
+    language: str | None = None,
+    country: str | None = None,
+    install_id: str | None = None,
+) -> dict[str, str]:
+    """The MyŠkoda app's app-identity header set (``ni0``), byte-for-byte.
+
+    ``language``/``country`` mirror the app's ``Locale.getLanguage()`` /
+    ``getCountry()``: language is normalised to the ISO-639-1 lower-case
+    2-letter form (a region subtag is dropped, e.g. ``en-GB`` → ``en``),
+    country to ISO-3166-1 alpha-2 upper-case; each falls back to a valid
+    default (``en`` / ``DE``) when absent or malformed, exactly as the old
+    key-route code did. ``install_id`` should be a stable id shared across the
+    account's calls (see :func:`skoda_install_id`); when omitted a fresh random
+    one is generated. ``traceparent`` is a fresh random W3C value per call, as
+    the app's interceptor emits.
+    """
+    lang = str(language or "").replace("_", "-").split("-", 1)[0].strip().lower()
+    if len(lang) != 2 or not lang.isalpha():
+        lang = "en"
+    ctry = str(country or "").strip().upper()
+    if len(ctry) != 2 or not ctry.isalpha():
+        ctry = "DE"
+    iid = str(install_id or "").strip() or str(uuid.uuid4())
+    return {
+        "User-Agent": SKODA_APP_USER_AGENT,
+        "X-APP-VERSION-NAME": SKODA_APP_VERSION_NAME,
+        "X-APP-VERSION-CODE": SKODA_APP_VERSION_CODE,
+        "X-APP-PLATFORM": "Android",
+        "X-APP-INSTALLATION-ID": iid,
+        "X-DEVICE-LANGUAGE": lang,
+        "X-DEVICE-COUNTRY": ctry,
+        "traceparent": f"00-{secrets.token_hex(16)}-{secrets.token_hex(8)}-00",
+    }
 
 # #2096 — an own SoC capture time later than the poll by more than this is no
 # evidence (a car clock that jumped ahead). Without the limit, one such time in

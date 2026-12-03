@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import time
+import uuid
 from collections.abc import Iterable
 from html.parser import HTMLParser
 from typing import Any
@@ -49,6 +50,7 @@ from ..exceptions import (
 from ..models import BrandConfig, TokenSet
 from .._util import (
     host_in_domains, is_https_on_domains, oauth_error_code, oauth_error_label,
+    skoda_app_identity_headers,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -399,6 +401,16 @@ class IDKAuth:
         self._session = session
         self._brand = brand
         self.user_id: str | None = None
+        # #2284 — app-identity for the Škoda token exchange/refresh. The real
+        # MyŠkoda app sends the full ``ni0`` header set (X-APP-*, X-DEVICE-*, the
+        # app User-Agent, traceparent) on exchange-authorization-code; sending only
+        # Content-Type/Accept with a made-up UA is the one app-vs-us difference
+        # left on that call. SkodaClient mirrors the HA locale and a shared
+        # installation id onto these after construction; empty values fall back to
+        # the app's defaults inside the helper.
+        self._ha_language: str = ""
+        self._ha_country: str = ""
+        self._skoda_install_id: str = ""
         # MBB-mode (hybrid flow) support: when authenticate(mbb_mode=True) is
         # called, the final app:// redirect URL is stored here so callers can
         # extract the cross-service-signed id_token from its query/fragment.
@@ -1592,6 +1604,23 @@ class IDKAuth:
             code_verifier=code_verifier if "con-veh" in token_url else "",
         )
 
+    def _skoda_identity_headers(self) -> dict[str, str]:
+        """The MyŠkoda app-identity header set for the Škoda token exchange and
+        refresh (#2284). Reads the HA locale and per-install id the coordinator
+        mirrored onto us in __init__, but stays tolerant of an auth object built
+        without __init__ (test doubles): a missing locale falls back to a valid
+        ISO default inside the helper, and a missing install id is minted once and
+        cached so it stays stable across exchange+refresh on the same object."""
+        iid = getattr(self, "_skoda_install_id", "")
+        if not iid:
+            iid = str(uuid.uuid4())
+            self._skoda_install_id = iid
+        return skoda_app_identity_headers(
+            getattr(self, "_ha_language", ""),
+            getattr(self, "_ha_country", ""),
+            iid,
+        )
+
     async def _refresh_skoda(self, refresh_token: str) -> TokenSet:
         """Škoda uses a proprietary refresh endpoint."""
         url = (
@@ -1604,7 +1633,8 @@ class IDKAuth:
             headers={
                 "Content-Type": "application/json",
                 "Accept": "application/json",
-                "User-Agent": self._brand.user_agent,
+                # #2284 — same app identity as the exchange above.
+                **self._skoda_identity_headers(),
             },
         ) as resp:
             if resp.status == 400:
@@ -2143,7 +2173,12 @@ class IDKAuth:
             headers={
                 "Content-Type": "application/json",
                 "Accept": "application/json",
-                "User-Agent": self._brand.user_agent,
+                # #2284 — present the MyŠkoda app's full identity (incl. the app
+                # User-Agent, which overrides the brand UA here) so the exchange
+                # looks like the app, not a bare client. The read endpoints accept
+                # our token without it, but this call is the one that started
+                # answering 403 while the app kept working.
+                **self._skoda_identity_headers(),
             },
         ) as resp:
             if resp.status != 200:
