@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import logging
 
-import asyncio
 import os
 from typing import Iterable
 from datetime import datetime, timezone
@@ -34,11 +33,11 @@ from datetime import datetime, timezone
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .cariad._util import hash_vin, mask_vin
 from .cariad.api.graphql import RENDER_IMAGE_TYPES, RENDER_TYPE_BY_MEDIA
-from .const import CONF_CACHE_RENDER_IMAGES
+from .const import CONF_CACHE_RENDER_IMAGES, DOMAIN
 from .coordinator import VagConnectCoordinator
 from .entity_base import VagConnectEntity
 
@@ -228,7 +227,7 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up image entities — 7 per vehicle that has render images.
 
@@ -353,7 +352,7 @@ async def async_setup_entry(
     if entities:
         async_add_entities(entities)
         if cache_local:
-            asyncio.ensure_future(_cache_all_images(hass, coordinator))
+            _start_cache_download(hass, entry, coordinator)
 
     # Listener: create entities if any render-image data arrives on a
     # subsequent poll (v1.24.0 — same broadened trigger as setup).
@@ -374,9 +373,27 @@ async def async_setup_entry(
         if new_entities:
             async_add_entities(new_entities)
             if cache_local:
-                asyncio.ensure_future(_cache_all_images(hass, coordinator))
+                _start_cache_download(hass, entry, coordinator)
 
     entry.async_on_unload(coordinator.async_add_listener(_on_coordinator_update))
+
+
+def _start_cache_download(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: VagConnectCoordinator,
+) -> None:
+    """Download the local copies as a background task of this entry.
+
+    #2304 - tied to the entry, so Home Assistant tracks the download and
+    cancels it when the entry unloads, instead of leaving it running under a
+    reloaded or removed entry.
+    """
+    entry.async_create_background_task(
+        hass,
+        _cache_all_images(hass, coordinator),
+        f"{DOMAIN} render image cache {entry.entry_id}",
+    )
 
 
 async def _cache_all_images(

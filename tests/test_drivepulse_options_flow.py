@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -25,12 +26,66 @@ VIN_A = "WVWZZZTESTFAKE001"
 VIN_B = "WVWZZZTESTFAKE002"
 
 
-def _device(dev_id: str, domain: str = "drivepulse") -> MagicMock:
-    dev = MagicMock()
-    dev.id = dev_id
-    dev.identifiers = {(domain, f"x-{dev_id}")}
-    dev.config_entries = set()
-    return dev
+DP_ENTRY = "DP1"
+
+
+class _Device:
+    """A registry device that fails on the API newer Home Assistant removes.
+
+    ``config_entries`` is deprecated in favour of the single ``config_entry_id``
+    and breaks in 2027.10.0, so reading it fails the test here.
+    """
+
+    def __init__(self, dev_id: str, domain: str, entry_id: str | None) -> None:
+        self.id = dev_id
+        self.identifiers = {(domain, f"x-{dev_id}")}
+        self.config_entry_id = entry_id
+
+    @property
+    def config_entries(self) -> set[str]:
+        raise AssertionError("read DeviceEntry.config_entries (breaks 2027.10.0)")
+
+
+class _Devices:
+    """``registry.devices`` in both shapes: iterating it is all that is allowed.
+
+    On 2026.6 iterating yields device ids (a mapping), on newer versions the
+    devices themselves (a view). ``.values()`` and the other mapping methods
+    are deprecated there and break in 2027.9.0, so they fail the test here.
+    """
+
+    def __init__(self, devices: list[_Device], yields_ids: bool) -> None:
+        self._devices = devices
+        self._yields_ids = yields_ids
+
+    def __iter__(self):
+        return iter([d.id for d in self._devices] if self._yields_ids else self._devices)
+
+    def __getattr__(self, name: str):
+        raise AssertionError(f"used registry.devices.{name} (breaks 2027.9.0)")
+
+    def __getitem__(self, key: str):
+        raise AssertionError("used registry.devices as a mapping (breaks 2027.9.0)")
+
+
+def _registry(devices: list[_Device], yields_ids: bool = False) -> MagicMock:
+    registry = MagicMock()
+    registry.devices = _Devices(devices, yields_ids)
+    by_id = {d.id: d for d in devices}
+    registry.async_get = MagicMock(side_effect=by_id.get)
+    registry.test_devices = devices
+    return registry
+
+
+def _entries_for_config_entry(registry: MagicMock, entry_id: str) -> list[_Device]:
+    """Home Assistant's lookup by owning entry, over the fake registry."""
+    return [d for d in registry.test_devices if d.config_entry_id == entry_id]
+
+
+def _device(
+    dev_id: str, domain: str = "drivepulse", entry_id: str | None = None
+) -> _Device:
+    return _Device(dev_id, domain, entry_id)
 
 
 def _other_entry(links: dict | None) -> MagicMock:
@@ -45,6 +100,7 @@ def _flow(
     devices: list | None = None,
     others: list | None = None,
     vehicles: dict | None = None,
+    yields_ids: bool = False,
 ) -> VagConnectOptionsFlow:
     entry = MagicMock()
     entry.entry_id = "E1"
@@ -61,23 +117,37 @@ def _flow(
         target.data = data
 
     hass.config_entries.async_update_entry = MagicMock(side_effect=_update)
-    hass.config_entries.async_entries = MagicMock(
-        return_value=[entry, *(others or [])]
-    )
+    drivepulse_entry = MagicMock()
+    drivepulse_entry.entry_id = DP_ENTRY
+    drivepulse_entry.domain = "drivepulse"
+
+    def _entries(domain: str | None = None) -> list:
+        if domain == "drivepulse":
+            return [drivepulse_entry]
+        return [entry, *(others or [])]
+
+    hass.config_entries.async_entries = MagicMock(side_effect=_entries)
     hass.config_entries.async_reload = MagicMock(return_value="reload-task")
     hass.async_create_task = MagicMock()
     flow.hass = hass
-    registry = MagicMock()
-    registry.devices = {d.id: d for d in (devices or [])}
-    flow._test_registry = registry  # noqa: SLF001
+    flow._test_registry = _registry(devices or [], yields_ids)  # noqa: SLF001
     return flow
 
 
-def _run(flow: VagConnectOptionsFlow, coro):
+@contextmanager
+def _registry_patched(flow: VagConnectOptionsFlow):
     with patch(
         "homeassistant.helpers.device_registry.async_get",
         return_value=flow._test_registry,  # noqa: SLF001
+    ), patch(
+        "homeassistant.helpers.device_registry.async_entries_for_config_entry",
+        side_effect=_entries_for_config_entry,
     ):
+        yield
+
+
+def _run(flow: VagConnectOptionsFlow, coro):
+    with _registry_patched(flow):
         return asyncio.run(coro)
 
 
@@ -339,3 +409,31 @@ def test_strings_valid_json_and_complete() -> None:
         assert "vehicle" in step["data"] and "obd_device" in step["data"]
         assert "no_obd_source" in opt["error"]
         assert "obd_device_in_use" in opt["error"]
+
+
+# ── the device registry, in its old and its new shape (#2304) ────────────────
+
+
+@pytest.mark.parametrize(
+    "yields_ids", [False, True], ids=["devices view (newer HA)", "mapping (2026.6)"]
+)
+def test_device_ids_come_without_a_deprecated_registry_api(yields_ids: bool) -> None:
+    """Found through the owning DrivePulse entry and through the identifier.
+
+    The fake registry fails on ``registry.devices.values()`` and every other
+    mapping method (breaks 2027.9.0) and on ``DeviceEntry.config_entries``
+    (breaks 2027.10.0), so using either again fails here.
+    """
+    flow = _flow(
+        {CONF_SCAN_INTERVAL: 5},
+        [
+            _device("by_identifier"),
+            _device("by_entry", domain="other", entry_id=DP_ENTRY),
+            _device("both", entry_id=DP_ENTRY),
+            _device("foreign", domain="other", entry_id="E9"),
+        ],
+        yields_ids=yields_ids,
+    )
+    with _registry_patched(flow):
+        ids = flow._obd_source_device_ids()  # noqa: SLF001
+    assert ids == {"by_identifier", "by_entry", "both"}

@@ -36,7 +36,7 @@ from homeassistant.const import (
     UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import VagConnectCoordinator
 from .entity_base import VagConnectEntity, register_dynamic_spawner
@@ -3234,7 +3234,9 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         translation_key="last_trip_total_fuel_consumption_l",
         data_key="last_trip_total_fuel_consumption_l",
         native_unit_of_measurement="L",
-        device_class=SensorDeviceClass.VOLUME,
+        # #2304 - the volume device_class allows only total/total_increasing,
+        # so Home Assistant logged a warning for this measurement. Per-trip
+        # amount, like the electric twin below: no device_class, keep L.
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:gas-station",
         suggested_display_precision=2,
@@ -5456,7 +5458,7 @@ _COMPANION_READ_OF_HELD = frozenset({"target_temperature"})
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Sensor-Entities einrichten.
 
