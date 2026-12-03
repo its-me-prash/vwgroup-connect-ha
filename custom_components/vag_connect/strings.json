@@ -305,6 +305,7 @@
           "abrp_user_token": "ABRP token (per vehicle)",
           "keep_raw_datasets": "Keep raw EU Data Act datasets (diagnostics)",
           "cache_render_images": "Save copies of the car pictures for dashboard cards (/local/vehicles)",
+          "show_maintainer_notices": "Show notices from the project",
           "auto_utility_meters": "Auto-create monthly meters (charged energy, mileage)",
           "test_cohort": "Help improve VW Group Connect (opt-in test cohort)",
           "vwde_cred_relogin": "Volkswagen.de: re-login with your stored password when the web session dies",
@@ -334,6 +335,7 @@
           "vweu_device_grant": "Volkswagen only, BETA. Adds two-way control (lock/unlock, climate, charging) and live CARIAD reads by signing in with your Volkswagen ID. Volkswagen only issues a 1-hour token here, so your password is stored to renew it automatically — it is sent only to Volkswagen's own login server and is never written to logs or diagnostics. If you would rather not store a password, use the read-only channels instead. Ticking this opens the sign-in step.",
           "keep_raw_datasets": "Only useful on the EU Data Act portal channel. When on, the last few raw dataset ZIPs the portal delivers are kept on disk (under .storage, per vehicle and size-capped) so a wrong or missing value can be reproduced from the exact bytes your car sent. These files contain your GPS, VIN and telemetry, so it is off by default; turn it on only while troubleshooting.",
           "cache_render_images": "Off by default. When on, copies of the car pictures are saved in the www/vehicles folder of your Home Assistant, so your own dashboard cards can show them at /local/vehicles/. Home Assistant serves that folder without any login, so anyone who can reach your Home Assistant can open these files. The car picture entities do not need the copies and work either way. When off, nothing is saved and copies this integration saved earlier are removed. A change takes effect after the integration reloads or Home Assistant restarts.",
+          "show_maintainer_notices": "Shows notices from the project as Repairs cards, for example when an update fixes a broken sign-in. The signed list is fetched from this project's GitHub repository about twice a day, after Home Assistant starts, and when you switch this on, change an entry's brand, or add, remove, enable or disable an entry. No data from the integration is sent; GitHub sees your IP address and the time. Turning this off on any entry turns it off for all entries.",
           "auto_utility_meters": "Off by default. When on, the integration creates Home Assistant utility_meter helpers that total your charged energy and mileage per calendar month, one per vehicle. The toggle only appears when a matching source sensor already exists. These are permanent helpers: switching this back off stops new ones being created but does not delete the ones already made — remove those under Settings → Devices & Services → Helpers.",
           "test_cohort": "Off by default. Turn this on to let the integration try experimental reads on your car — such as the ongoing attempt to recover GPS location for Volkswagen EU cars — and occasionally show a dismissible notification asking you to share a diagnostics file so a new capability can be confirmed for your model. 5.2.1+: no VIN, GPS, tokens or email is ever included. Older versions did not strip the volkswagen.de session cookies or the account tokens, so update before you attach a file. It is how new features get unlocked for your car and everyone driving the same model, and you can switch it off again at any time.",
           "vwde_cred_relogin": "Off by default. Only affects the Volkswagen.de read channel. When the silent session resume fails, the integration signs back in with the password you already stored instead of asking you to re-add the channel. This can make Volkswagen send at most one email code every 15 minutes; if a code is required it cannot be entered automatically, so you will be asked to re-add the channel."
@@ -2814,6 +2816,10 @@
           "entry_gone": "That integration entry no longer exists."
         }
       }
+    },
+    "maintainer_notice": {
+      "title": "{title}",
+      "description": "{description}"
     }
   },
   "selector": {

@@ -69,6 +69,7 @@ from ._channel_labels import channel_display_name
 from ._vwde_reauth import VwDeReauthMixin
 from .cariad._util import mask_email, mask_vin
 from .const import DOMAIN
+from .notices import ISSUE_PREFIX as _NOTICE_ISSUE_PREFIX
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -975,6 +976,11 @@ def sweep_legacy_raw_vin_issues(
             continue
         domain, issue_id = key
         if domain != DOMAIN or not isinstance(issue_id, str):
+            continue
+        # #2303 — a notice id may be 17 digits (a time stamp, say), which the
+        # alphabet check takes for a VIN. Deleting that card at every setup
+        # would forget the user's dismissal; notices.py owns those cards.
+        if issue_id.startswith(_NOTICE_ISSUE_PREFIX):
             continue
         if _looks_like_raw_vin(issue_id.rpartition("_")[2]):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
