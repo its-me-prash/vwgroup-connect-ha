@@ -304,6 +304,7 @@
           "abrp_user_token": "ABRP-token (per kjøretøy)",
           "keep_raw_datasets": "Behold rå EU Data Act-datasett (diagnostikk)",
           "cache_render_images": "Lagre kopier av bilbildene for dashbordkort (/local/vehicles)",
+          "show_maintainer_notices": "Vis meldinger fra prosjektet",
           "auto_utility_meters": "Opprett månedlige målere automatisk (ladet energi, kilometerstand)",
           "test_cohort": "Hjelp oss å forbedre VW Group Connect (frivillig testgruppe)",
           "vwde_cred_relogin": "Volkswagen.de: logg inn på nytt med det lagrede passordet når nettøkten utløper",
@@ -333,6 +334,7 @@
           "abrp_user_token": "«Generic»-tokenet fra ABRP-appen: Innstillinger -> bilen din -> Live Data. Logges aldri.",
           "keep_raw_datasets": "Bare nyttig på EU Data Act-portalkanalen. Når det er på, lagres de siste rå datasett-ZIP-filene portalen leverer på disk (under .storage, per kjøretøy og med en størrelsesgrense), slik at en feil eller manglende verdi kan gjenskapes fra nøyaktig de bytene bilen din sendte. Disse filene inneholder GPS-posisjon, VIN og telemetri, så det er av som standard – slå det på bare under feilsøking.",
           "cache_render_images": "Av som standard. Når det er på, lagres kopier av bilbildene i mappen www/vehicles i Home Assistant, slik at dine egne dashbordkort kan vise dem på /local/vehicles/. Home Assistant leverer den mappen uten innlogging, så alle som kan nå Home Assistant-en din, kan åpne disse filene. Bildeentitetene trenger ikke kopiene og fungerer uansett. Når det er av, lagres ingenting, og kopier denne integrasjonen har lagret tidligere, fjernes. En endring trer i kraft når integrasjonen lastes inn på nytt eller Home Assistant startes på nytt.",
+          "show_maintainer_notices": "Viser meldinger fra prosjektet som reparasjonsmeldinger, for eksempel når en oppdatering løser et innloggingsproblem. Den signerte listen hentes fra prosjektets GitHub-repository omtrent to ganger om dagen, etter at Home Assistant har startet, og når du slår på denne innstillingen, endrer kjøretøymerket for en oppføring eller legger til, fjerner, aktiverer eller deaktiverer en oppføring. Ingen data fra integrasjonen sendes; GitHub ser IP-adressen din og tidspunktet. Slår du dette av på én oppføring, er det av for alle oppføringer.",
           "auto_utility_meters": "Av som standard. Når den er på, oppretter integrasjonen Home Assistant utility_meter-hjelpere som summerer ladet energi og kilometerstand per kalendermåned, én per kjøretøy. Bryteren vises bare når en matchende kildesensor allerede finnes. Dette er permanente hjelpere: å slå det av igjen stopper at nye opprettes, men sletter ikke de som allerede er laget – fjern dem under Innstillinger → Enheter og tjenester → Hjelpere.",
           "test_cohort": "Avslått som standard. Slå den på for å la integrasjonen prøve eksperimentelle avlesninger fra bilen din — for eksempel det pågående forsøket på å hente GPS-posisjon for Volkswagen-biler i EU — og av og til vise et varsel du kan lukke, der du blir bedt om å dele en diagnostikkfil så en ny funksjon kan bekreftes for modellen din. 5.2.1+: verken VIN, GPS, tokens eller e-post er noen gang med. Det er slik nye funksjoner låses opp for bilen din og for alle andre som kjører samme modell, og du kan slå det av igjen når som helst.",
           "vwde_cred_relogin": "Av som standard. Påvirker bare Volkswagen.de-lesekanalen. Når den stille gjenopptakingen av økten mislykkes, logger integrasjonen inn på nytt med passordet du allerede har lagret i stedet for å be deg om å legge til kanalen på nytt. Dette kan få Volkswagen til å sende høyst én e-postkode hvert 15. minutt; hvis en kode kreves, kan den ikke oppgis automatisk, og du blir bedt om å legge til kanalen på nytt.",
@@ -2814,6 +2816,10 @@
           "entry_gone": "Den integrasjonsoppføringen finnes ikke lenger."
         }
       }
+    },
+    "maintainer_notice": {
+      "title": "{title}",
+      "description": "{description}"
     }
   },
   "services": {

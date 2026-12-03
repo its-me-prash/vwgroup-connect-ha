@@ -45,6 +45,7 @@ from .const import (
     CONF_STALE_THRESHOLD_HOURS,
     CONF_KEEP_RAW_DATASETS,
     CONF_CACHE_RENDER_IMAGES,
+    CONF_SHOW_MAINTAINER_NOTICES,
     CONF_BRAND,
     CONF_CLIENT_ID_OVERRIDE,
     CONF_COUNTRY,
@@ -4014,6 +4015,18 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                         current_data.get(CONF_CACHE_RENDER_IMAGES, False),
                     ),
                 ): _BOOL_SELECTOR,
+                # #2303 - signed notices from the project as Repairs cards.
+                # Default ON; off on any entry switches them off for all
+                # entries (one feed per Home Assistant). Applied at once, no
+                # reload needed: notices.py follows Home Assistant's config
+                # entry change signal.
+                vol.Optional(
+                    CONF_SHOW_MAINTAINER_NOTICES,
+                    default=current_options.get(
+                        CONF_SHOW_MAINTAINER_NOTICES,
+                        current_data.get(CONF_SHOW_MAINTAINER_NOTICES, True),
+                    ),
+                ): _BOOL_SELECTOR,
                 # v1.14.0 (#29 + #51 Facelift) — PPE/PPC Climate body.
                 # Audi-only effect; harmless toggle on other brands.
                 # Forces ``climatisationMode: comfort`` body shape and
@@ -4778,19 +4791,28 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         """Device ids of the DrivePulse integration in the device registry."""
         from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
 
+        registry = dr.async_get(self.hass)
         ids: set[str] = set()
-        # The registry's device collection is dict-like at runtime but typed
-        # as a plain collection, hence the untyped local.
-        registry_devices: Any = dr.async_get(self.hass).devices
-        for dev in registry_devices.values():
-            if any(i[0] == "drivepulse" for i in (dev.identifiers or ())):
+        # The devices of every DrivePulse entry. Asked per entry, because newer
+        # Home Assistant deprecates both older ways: reading
+        # ``DeviceEntry.config_entries`` (breaks 2027.10.0) and using
+        # ``registry.devices`` as a mapping, ``.values()`` included (breaks
+        # 2027.9.0). async_entries_for_config_entry exists unchanged from our
+        # minimum 2026.6.0 on.
+        for ent in self.hass.config_entries.async_entries("drivepulse"):
+            for dev in dr.async_entries_for_config_entry(registry, ent.entry_id):
                 ids.add(dev.id)
-                continue
-            for eid in dev.config_entries or ():
-                ent = self.hass.config_entries.async_get_entry(eid)
-                if ent is not None and ent.domain == "drivepulse":
-                    ids.add(dev.id)
-                    break
+        # Plus any device that carries a DrivePulse identifier. Iterating
+        # ``registry.devices`` is supported on every version, but it yields
+        # device ids on 2026.6 (a mapping) and devices on newer versions (a
+        # view), hence the untyped local and the lookup for an id.
+        registry_devices: Any = registry.devices
+        for item in registry_devices:
+            device = registry.async_get(item) if isinstance(item, str) else item
+            if device is not None and any(
+                i[0] == "drivepulse" for i in (device.identifiers or ())
+            ):
+                ids.add(device.id)
         return ids
 
     def _obd_link_possible(self) -> bool:

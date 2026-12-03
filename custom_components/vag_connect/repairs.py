@@ -69,6 +69,7 @@ from ._channel_labels import channel_display_name
 from ._vwde_reauth import VwDeReauthMixin
 from .cariad._util import mask_email, mask_vin
 from .const import DOMAIN
+from .notices import ISSUE_PREFIX as _NOTICE_ISSUE_PREFIX
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -976,6 +977,11 @@ def sweep_legacy_raw_vin_issues(
         domain, issue_id = key
         if domain != DOMAIN or not isinstance(issue_id, str):
             continue
+        # #2303 — a notice id may be 17 digits (a time stamp, say), which the
+        # alphabet check takes for a VIN. Deleting that card at every setup
+        # would forget the user's dismissal; notices.py owns those cards.
+        if issue_id.startswith(_NOTICE_ISSUE_PREFIX):
+            continue
         if _looks_like_raw_vin(issue_id.rpartition("_")[2]):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
 
@@ -1007,10 +1013,23 @@ class _AuthRepairFlow(RepairsFlow):
             )
         # User confirmed — kick off the matching config_flow step
         flow_step = _FIXABLE_REASONS.get(self._reason, "reauth")
-        await self.hass.config_entries.flow.async_init(
-            DOMAIN,
-            context={"source": flow_step, "entry_id": self._entry_id},
-        )
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            # #2304 - the entry was removed and its sign-in notice outlived it.
+            # Finishing the repair, not aborting it, is what makes Home
+            # Assistant delete the notice; an abort would leave it in place,
+            # with a reason that no string of these notices translates.
+            return self.async_create_entry(data={})
+        if flow_step == "reauth":
+            # #2304 - Home Assistant's own way to start a reauth: it starts none
+            # while a reauth or reconfigure of this entry is already open, so a
+            # second click does not stack a second sign-in form.
+            entry.async_start_reauth(self.hass)
+        else:
+            await self.hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": flow_step, "entry_id": self._entry_id},
+            )
         return self.async_create_entry(title="", data={})
 
 

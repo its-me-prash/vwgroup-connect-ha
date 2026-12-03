@@ -17,8 +17,8 @@ mypy, and the HA signatures we pass schemas into changed from one to the other
 in 2026.10: against 2026.10 our ``voluptuous.Schema`` is rejected, and if we
 switched the import to probatio, the same 31 errors would reappear mirrored
 against 2026.9 — measured, not assumed. Pinning either name makes the checker
-wrong on one half of the versions we support, and our manifest floor is
-2024.4.0.
+wrong on one half of the versions we support, and our floor (``hacs.json``)
+is 2026.6.0.
 
 So the schema factory is typed ``Any`` at this ONE seam instead of spreading
 thirty-one ignores (or a version-dependent import) across six modules. What is

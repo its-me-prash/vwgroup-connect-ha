@@ -34,6 +34,7 @@ from custom_components.vag_connect.const import (
     STRATEGY_COMPANION_ADB,
 )
 from custom_components.vag_connect.coordinator import VagConnectCoordinator
+from tests.test_entities import _device_info_dict
 
 FIXTURES = Path(__file__).parent / "fixtures" / "companion_app_sync"
 BATTERY = Path(__file__).parent / "fixtures" / "companion_battery"
@@ -414,9 +415,10 @@ def test_slider_lives_on_the_settings_device_next_to_the_poll_interval():
 
     num = _number()
     poll = VagConnectScanIntervalNumber(num._coordinator, num._entry)
-    assert num._attr_device_info["identifiers"] == {(DOMAIN, f"{_ENTRY_ID}_settings")}
+    info = _device_info_dict(num._attr_device_info)
+    assert info["identifiers"] == {(DOMAIN, f"{_ENTRY_ID}_settings")}
     assert num._attr_device_info == poll._attr_device_info
-    assert num._attr_device_info["entry_type"] == DeviceEntryType.SERVICE
+    assert info["entry_type"] == DeviceEntryType.SERVICE
     assert num.unique_id == f"{_ENTRY_ID}_app_sync_interval" != poll.unique_id
 
 

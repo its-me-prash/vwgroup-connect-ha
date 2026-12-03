@@ -12,9 +12,9 @@ because the HA signatures we pass schemas into changed from one library's
 
 Pinning either name is wrong on half the versions we support: against 2026.10
 ``voluptuous.Schema`` is rejected, and importing probatio instead reproduces
-the same count mirrored against 2026.9 (measured, not assumed, and our manifest
-floor is 2024.4.0). Hence one ``Any`` seam in ``_vol`` rather than thirty-one
-ignores spread across six modules.
+the same count mirrored against 2026.9 (measured, not assumed, and our floor
+in ``hacs.json`` is 2026.6.0). Hence one ``Any`` seam in ``_vol`` rather
+than thirty-one ignores spread across six modules.
 
 These tests exist to stop the wall coming back quietly: the first pins that
 runtime behaviour is unchanged, and the second is the drift guard — a new

@@ -304,6 +304,7 @@
           "abrp_user_token": "ABRP-token (per voertuig)",
           "keep_raw_datasets": "Ruwe EU Data Act-datasets bewaren (diagnose)",
           "cache_render_images": "Kopieën van de autobeelden opslaan voor dashboardkaarten (/local/vehicles)",
+          "show_maintainer_notices": "Meldingen van het project tonen",
           "auto_utility_meters": "Maandelijkse meters automatisch aanmaken (geladen energie, kilometerstand)",
           "test_cohort": "Help VW Group Connect verbeteren (opt-in testgroep)",
           "vwde_cred_relogin": "Volkswagen.de: opnieuw inloggen met het opgeslagen wachtwoord als de websessie verloopt",
@@ -333,6 +334,7 @@
           "abrp_user_token": "Het 'Generic'-token uit de ABRP-app: Instellingen -> je auto -> Live Data. Wordt nooit gelogd.",
           "keep_raw_datasets": "Alleen nuttig op het EU Data Act-portaalkanaal. Indien ingeschakeld worden de laatste paar ruwe dataset-ZIP's die het portaal levert op schijf bewaard (onder .storage, per voertuig en met een groottelimiet), zodat een verkeerde of ontbrekende waarde kan worden gereproduceerd uit precies de bytes die je auto heeft verzonden. Deze bestanden bevatten je GPS-locatie, VIN en telemetrie, dus standaard staat dit uit – schakel het alleen in tijdens het oplossen van problemen.",
           "cache_render_images": "Standaard uit. Indien ingeschakeld worden kopieën van de autobeelden opgeslagen in de map www/vehicles van je Home Assistant, zodat je eigen dashboardkaarten ze kunnen tonen op /local/vehicles/. Home Assistant serveert die map zonder inlog, dus iedereen die je Home Assistant kan bereiken, kan deze bestanden openen. De beeldentiteiten hebben de kopieën niet nodig en werken in beide gevallen. Indien uitgeschakeld wordt er niets opgeslagen en worden kopieën die deze integratie eerder heeft opgeslagen verwijderd. Een wijziging gaat in nadat de integratie opnieuw is geladen of Home Assistant opnieuw is gestart.",
+          "show_maintainer_notices": "Toont meldingen van het project als reparatiemeldingen, bijvoorbeeld wanneer een update een probleem met inloggen oplost. De ondertekende lijst wordt ongeveer twee keer per dag opgehaald uit de GitHub-repository van het project, en ook nadat Home Assistant is gestart en wanneer je deze instelling aanzet, het voertuigmerk van een invoer wijzigt of een invoer toevoegt, verwijdert, inschakelt of uitschakelt. Er worden geen gegevens uit de integratie verstuurd; GitHub ziet je IP-adres en het tijdstip. Zet je dit bij één invoer uit, dan staat het overal uit.",
           "auto_utility_meters": "Standaard uit. Wanneer ingeschakeld maakt de integratie Home Assistant utility_meter-helpers aan die je geladen energie en kilometerstand per kalendermaand optellen, één per voertuig. De schakelaar verschijnt alleen als er al een bijpassende bronsensor bestaat. Dit zijn permanente helpers: dit weer uitschakelen stopt het aanmaken van nieuwe, maar verwijdert de reeds gemaakte niet – verwijder die via Instellingen → Apparaten en diensten → Helpers.",
           "test_cohort": "Standaard uitgeschakeld. Zet dit aan om de integratie experimenteel gegevens van je auto te laten uitlezen — zoals de lopende poging om de GPS-locatie van Volkswagen EU-auto's terug te halen — en af en toe een melding te tonen die je kunt wegklikken, met de vraag of je een diagnosebestand wilt delen zodat een nieuwe functie voor jouw model bevestigd kan worden. 5.2.1+: er zit nooit een VIN, GPS, token of e-mailadres in. Zo worden nieuwe functies ontgrendeld voor jouw auto en voor iedereen die hetzelfde model rijdt — en je kunt het op elk moment weer uitzetten.",
           "vwde_cred_relogin": "Standaard uit. Heeft alleen invloed op het Volkswagen.de-leeskanaal. Als het stille hervatten van de sessie mislukt, logt de integratie opnieuw in met het wachtwoord dat je al hebt opgeslagen in plaats van je te vragen het kanaal opnieuw toe te voegen. Hierdoor kan Volkswagen hooguit eens per 15 minuten een e-mailcode sturen; als er een code nodig is, kan die niet automatisch worden ingevoerd en wordt je gevraagd het kanaal opnieuw toe te voegen.",
@@ -2814,6 +2816,10 @@
           "entry_gone": "Die integratievermelding bestaat niet meer."
         }
       }
+    },
+    "maintainer_notice": {
+      "title": "{title}",
+      "description": "{description}"
     }
   },
   "services": {

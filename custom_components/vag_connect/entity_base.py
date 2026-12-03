@@ -25,8 +25,8 @@ from .coordinator import VagConnectCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-# Added in Home Assistant 2025.x; older cores (hacs.json allows 2024.4) lack it,
-# and there no state can match it.
+# Added in Home Assistant 2025.x, so the hacs.json floor 2026.6.0 has it; on an
+# older core the lookup gives None, and there no state can match it.
 _UNLOAD_IN_PROGRESS = getattr(ConfigEntryState, "UNLOAD_IN_PROGRESS", None)
 
 

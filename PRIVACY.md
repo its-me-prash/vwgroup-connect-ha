@@ -3,18 +3,27 @@
 > **Summary:** VW Group Connect runs entirely inside your Home Assistant instance.
 > Your credentials and vehicle data never leave Home Assistant, except to the
 > manufacturer's official API — or to one of the optional services listed below.
-> Every third-party service is **off until you switch it on**. Two things do run
-> by default, both acting on your own manufacturer account, and both are named
-> below. We do not collect telemetry, we do not have a server, we do not have
-> your data.
+> Every third-party service is **off until you switch it on**, with one
+> exception: about twice a day the integration downloads a short, signed list
+> of notices from this project's GitHub repository. Nothing from your account
+> or your car is sent; GitHub sees your IP address, the time and that this
+> integration asked for the file. It can be switched off (see "Notices from the
+> project" below). Two more things run by default, both acting on your own manufacturer account,
+> and both are named below. We do not collect telemetry, we do not have a
+> server, we do not have your data.
 
 > **Kurzfassung:** VW Group Connect läuft komplett in deiner Home Assistant
 > Instanz. Deine Zugangsdaten und Fahrzeugdaten verlassen Home Assistant nur
 > direkt zu den offiziellen Hersteller-APIs — oder zu einem der unten
 > aufgeführten optionalen Dienste. Jeder Dienst eines Dritten ist
-> **ausgeschaltet, bis du ihn einschaltest**. Zwei Dinge laufen von sich aus,
-> beide auf deinem eigenen Herstellerkonto, und beide stehen unten. Wir sammeln
-> keine Telemetrie, wir haben keinen Server, wir haben deine Daten nicht.
+> **ausgeschaltet, bis du ihn einschaltest**, mit einer Ausnahme: etwa zweimal
+> am Tag lädt die Integration eine kurze, signierte Liste mit Hinweisen aus dem
+> GitHub-Repository dieses Projekts. Von deinem Konto und deinem Auto wird
+> nichts mitgeschickt; GitHub sieht deine IP-Adresse, die Uhrzeit und dass diese
+> Integration die Datei abgerufen hat. Du kannst es ausschalten (siehe „Notices
+> from the project“ unten). Zwei weitere Dinge laufen von sich aus, beide auf deinem eigenen
+> Herstellerkonto, und beide stehen unten. Wir sammeln keine Telemetrie, wir
+> haben keinen Server, wir haben deine Daten nicht.
 
 ---
 
@@ -32,8 +41,9 @@
 | Phone screen content | Only between your phone and your HA, if you enable the companion | Not persisted |
 | Push registration token | Brand push service (FCM / MQTT), if you enable push | In memory only — not written to disk |
 
-**Nothing in this list goes to the maintainer.** There is no "phone home" and no
-analytics.
+**Nothing in this list goes to the maintainer.** There are no analytics. The
+notices file described below is downloaded from GitHub on its own, and that
+download sends nothing from this list.
 
 ---
 
@@ -41,7 +51,8 @@ analytics.
 
 Every row in this first table is **OFF by default**. None of it happens unless
 you turn it on in HA → VW Group Connect → Configure. Two things that are **on**
-by default follow in the second table.
+by default and act on your manufacturer account follow in the second table; the
+notices from the project, also **on** by default, follow after that.
 
 | Feature | Goes to | Default | What is sent |
 |---|---|---|---|
@@ -63,6 +74,49 @@ and they run unless you turn them off.
 | Škoda official-API key | **ON** (source mode `auto`) | On a Škoda login the integration enrols an official API key for the car, sending the VIN and a key name. Set the Škoda source mode to `mysmob_only` to prevent it. |
 
 Neither is revoked when you remove the integration — see below.
+
+### Notices from the project (ON by default)
+
+| Feature | Goes to | Default | What is sent |
+|---|---|---|---|
+| Notices from the project | `raw.githubusercontent.com` (GitHub) | **ON** | A plain download of one file, `https://raw.githubusercontent.com/its-me-prash/vwgroup-connect-ha/notices/notices.json`. Nothing from your account or your car is sent, and nothing else the integration knows: no VIN, no version, no brand. GitHub sees your IP address and the time, and from the fixed address and the User-Agent `vag_connect-notices` that this integration asked for the file. |
+
+- **When.** Once after Home Assistant has started, then every 12 hours. Also
+  when you switch this option on or change the brand of an entry, and when an
+  entry of this integration is added, removed, enabled or disabled; several
+  such changes in a row cause at most one request at once and one more 10
+  seconds later. An entry that is not loaded when you disable it is picked up
+  at the next regular check. Other settings, reloading the integration and its
+  setting entities cause no request. After a failed attempt (no network, an
+  error from GitHub, a file that fails its check) the next attempt is the next
+  regular one, or the next change listed here. Nothing is requested while no
+  entry is enabled.
+- **What it is for.** The file is a short list of notices signed by the
+  maintainer, for example "update to this version, it fixes the sign-in". A
+  notice that applies to your installation appears as a card under Settings →
+  System → Repairs. Whether it applies (integration version, Home Assistant
+  version, the brands you have set up) is decided in your Home Assistant; none
+  of it is sent. Your Home Assistant language only picks the language of the
+  text. A notice is text without links, images or HTML (simple formatting such
+  as bold or a list can still show in the description), and its only link
+  points into this project's GitHub repository. A file without a valid
+  signature is ignored and the cards stay as they are. Nothing in the file can
+  change code, settings or entities.
+- **Nothing goes to the maintainer.** The request goes to GitHub only.
+- **On your disk** it keeps one value of its own: the time stamp of the newest
+  file it accepted (`.storage/vag_connect.notices`), so an older file cannot
+  replace a newer one. Home Assistant's issue registry also keeps, for each
+  notice card, its id, when it appeared and whether you dismissed it, until the
+  card is removed.
+- **How to turn it off.** HA → VW Group Connect → Configure → "Show notices
+  from the project" (`show_maintainer_notices`). Switching it off on **any**
+  entry switches it off for all of them, also on an entry that is not loaded:
+  the notice cards are removed within seconds, at most about 10 seconds if
+  another change was just handled, without a request, and no request is made
+  until it is on again on every entry.
+
+How the maintainer writes and signs a notice is in
+[`docs/NOTICES.md`](docs/NOTICES.md).
 
 ---
 
@@ -127,7 +181,10 @@ deletes. It does **not** remove:
 - the raw dataset archive, if you had enabled it
 - the ADB key pair in `.storage/vag_connect_adbkey`, if you used the companion
 - any `utility_meter` helpers the integration created for you
-- repair notices it had raised
+- repair notices it had raised (the notice cards from the project are the
+  exception: they are removed when the last entry is removed)
+- `.storage/vag_connect.notices`, which holds only the time stamp of the newest
+  notices file
 
 On the manufacturer's side it also does not withdraw the standing Data Act
 request or the Škoda API key described above. If you want all of that gone,
@@ -192,7 +249,9 @@ voluntarily follows CRA-aligned practices:
 - Coordinated vulnerability disclosure — see [`SECURITY.md`](SECURITY.md)
 - No telemetry to the maintainer, no analytics, no remote update channel beyond
   HACS. (The optional ABRP feed above is telemetry you send to a service of your
-  choosing, under your own token — it never reaches us.)
+  choosing, under your own token — it never reaches us.) The notices file from
+  this project's repository is signed, text only and shown as a Repairs card; it
+  cannot change code, settings or entities, and it can be switched off.
 - Reproducible release ZIPs uploaded to GitHub Releases
 - Source code under the GNU AGPL v3.0-or-later, fully auditable
 
@@ -205,4 +264,4 @@ data is handled. The change log of this file is the git history of `PRIVACY.md`.
 
 ---
 
-*Last updated: 2026-11-05 — describes the repository state after v5.2.3.*
+*Last updated: 2026-12-03 — adds the notices from the project (#2303).*

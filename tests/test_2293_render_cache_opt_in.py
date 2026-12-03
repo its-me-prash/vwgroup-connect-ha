@@ -56,7 +56,25 @@ def _entry(coordinator: MagicMock, data: dict | None = None) -> MagicMock:
     entry = MagicMock()
     entry.runtime_data = coordinator
     entry.data = data if data is not None else {}
+    entry.entry_id = "e1"
+    # #2304 - the download runs as a background task of the entry. Like Home
+    # Assistant's ConfigEntry: the entry keeps the task and cancels it on unload.
+    entry.background_tasks = []
+
+    def _background(_hass, coro, _name):
+        task = asyncio.ensure_future(coro)
+        entry.background_tasks.append(task)
+        return task
+
+    entry.async_create_background_task = MagicMock(side_effect=_background)
     return entry
+
+
+async def _unload(entry: MagicMock) -> None:
+    """What unloading the entry does to its background tasks."""
+    for task in entry.background_tasks:
+        task.cancel()
+    await asyncio.gather(*entry.background_tasks, return_exceptions=True)
 
 
 def _coordinator(vehicles: dict) -> MagicMock:
@@ -244,6 +262,39 @@ async def test_on_creates_the_folder_and_starts_the_download(tmp_path) -> None:
         await asyncio.sleep(0)
     assert (tmp_path / "www" / "vehicles").is_dir()
     cache.assert_called_once()
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["at setup", "on a later poll"])
+async def test_the_download_belongs_to_the_entry_and_unload_cancels_it(
+    tmp_path, later
+) -> None:
+    """#2304 - started as the entry's background task, not as a loose future,
+    so unloading the entry stops a download that is still running."""
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def _slow_download(_hass, _coordinator):
+        started.set()
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    vehicles = {VIN: {"image_urls": {"MYAPN8NB": SIDE_URL}}}
+    coordinator = _coordinator({} if later else vehicles)
+    entry = _entry(coordinator, {OPT: True})
+    with patch.object(mod, "_cache_all_images", new=_slow_download):
+        await mod.async_setup_entry(_hass(tmp_path), entry, MagicMock())
+        if later:
+            coordinator.vehicles = vehicles
+            coordinator.async_add_listener.call_args.args[0]()
+        await asyncio.sleep(0)
+    assert started.is_set()
+    assert len(entry.background_tasks) == 1
+    await _unload(entry)
+    assert cancelled.is_set()
+    assert entry.background_tasks[0].cancelled()
 
 
 async def test_on_keeps_the_existing_copies(tmp_path) -> None:
