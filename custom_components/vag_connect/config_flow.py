@@ -4791,19 +4791,28 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         """Device ids of the DrivePulse integration in the device registry."""
         from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
 
+        registry = dr.async_get(self.hass)
         ids: set[str] = set()
-        # The registry's device collection is dict-like at runtime but typed
-        # as a plain collection, hence the untyped local.
-        registry_devices: Any = dr.async_get(self.hass).devices
-        for dev in registry_devices.values():
-            if any(i[0] == "drivepulse" for i in (dev.identifiers or ())):
+        # The devices of every DrivePulse entry. Asked per entry, because newer
+        # Home Assistant deprecates both older ways: reading
+        # ``DeviceEntry.config_entries`` (breaks 2027.10.0) and using
+        # ``registry.devices`` as a mapping, ``.values()`` included (breaks
+        # 2027.9.0). async_entries_for_config_entry exists unchanged from our
+        # minimum 2026.6.0 on.
+        for ent in self.hass.config_entries.async_entries("drivepulse"):
+            for dev in dr.async_entries_for_config_entry(registry, ent.entry_id):
                 ids.add(dev.id)
-                continue
-            for eid in dev.config_entries or ():
-                ent = self.hass.config_entries.async_get_entry(eid)
-                if ent is not None and ent.domain == "drivepulse":
-                    ids.add(dev.id)
-                    break
+        # Plus any device that carries a DrivePulse identifier. Iterating
+        # ``registry.devices`` is supported on every version, but it yields
+        # device ids on 2026.6 (a mapping) and devices on newer versions (a
+        # view), hence the untyped local and the lookup for an id.
+        registry_devices: Any = registry.devices
+        for item in registry_devices:
+            device = registry.async_get(item) if isinstance(item, str) else item
+            if device is not None and any(
+                i[0] == "drivepulse" for i in (device.identifiers or ())
+            ):
+                ids.add(device.id)
         return ids
 
     def _obd_link_possible(self) -> bool:

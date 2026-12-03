@@ -125,6 +125,38 @@ def _make_entry(coord=None, data=None):
     return entry
 
 
+def _device_info_dict(info) -> dict:
+    """The fields a DeviceInfo sets, read the way every version allows.
+
+    #2304 - DeviceInfo is a TypedDict on 2026.6 and a dataclass in Home
+    Assistant's development branch, where reading it like a dict (``[...]``,
+    ``.get()``, ``in``) is deprecated and breaks in 2027.12.0. The dataclass
+    has ``as_dict()``; the TypedDict is a plain dict.
+    """
+    as_dict = getattr(info, "as_dict", None)
+    return as_dict() if callable(as_dict) else dict(info)
+
+
+def test_device_info_dict_reads_the_dataclass_without_mapping_access():
+    class _DataclassDeviceInfo:
+        """Newer Home Assistant's DeviceInfo, failing on the deprecated access."""
+
+        def as_dict(self):
+            return {"identifiers": {("vag_connect", "VIN")}, "sw_version": "1.0"}
+
+        def _deprecated(self, *_args, **_kwargs):
+            raise AssertionError("DeviceInfo read as a mapping (breaks 2027.12.0)")
+
+        __getitem__ = __contains__ = get = keys = items = _deprecated
+        __iter__ = None
+
+    assert _device_info_dict(_DataclassDeviceInfo()) == {
+        "identifiers": {("vag_connect", "VIN")}, "sw_version": "1.0",
+    }
+    # the TypedDict of the older versions is a plain dict
+    assert _device_info_dict({"sw_version": "1.0"}) == {"sw_version": "1.0"}
+
+
 # ── entity_base ────────────────────────────────────────────────────────────────
 
 class TestEntityBase:
@@ -166,7 +198,7 @@ class TestEntityBase:
         coord = _make_coordinator()
         vin = list(coord.data.keys())[0]
         e = VagConnectEntity(coord, vin, "test")
-        info = e.device_info
+        info = _device_info_dict(e.device_info)
         from custom_components.vag_connect.const import DOMAIN
         assert (DOMAIN, vin) in info["identifiers"]
 
@@ -181,7 +213,7 @@ class TestEntityBase:
         coord = _make_coordinator()
         vin = list(coord.data.keys())[0]
         e = VagConnectEntity(coord, vin, "test")
-        assert e.device_info.get("sw_version") == "3.2.1"
+        assert _device_info_dict(e.device_info).get("sw_version") == "3.2.1"
 
 
 # ── sensor ─────────────────────────────────────────────────────────────────────
