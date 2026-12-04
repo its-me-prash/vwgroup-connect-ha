@@ -31,6 +31,11 @@ from .._util import (
     normalize_workshop_string,
     safe_float,
     safe_int,
+    skoda_app_identity_headers,
+    skoda_install_id,
+    SKODA_APP_USER_AGENT,
+    SKODA_APP_VERSION_CODE,
+    SKODA_APP_VERSION_NAME,
     workshop_phone_from_contact,
 )
 from ..exceptions import APIError, AuthenticationError
@@ -265,23 +270,13 @@ _OFFICIAL_KEY_NAME = "Home Assistant"
 # check below covers exactly what we may send). Kept next to the constant so a
 # future rename is tested against the real rule instead of a memory of it.
 _KEY_NAME_ALLOWED = r"^[\w \-]+$"
-# The key-management route is only exercised by the MyŠkoda app (v8.16+); spoof the
-# real app User-Agent on these calls so a possible min-app-version gate is satisfied
-# (MySkoda/Android/{versionName}/{versionCode}, format verbatim from the 8.16 APK).
-# MyŠkoda 8.18.0 (vc 261012003) and 8.19.0 (vc 261106003, header interceptor
-# ``ni0``) build the same header the same way; the values follow the current app
-# so a min-app-version gate keeps being satisfied.
-_KEYGEN_USER_AGENT = "MySkoda/Android/8.19.0/261106003"
-# 1:1 with the app: the MyŠkoda "[bff-api-auth]" client attaches a full app-identity
-# header set on EVERY request (RE'd byte-for-byte from 8.16 br0/b.smali). The read
-# endpoints accept our token without it, but the key-management route (create/list/
-# delete) is stricter and 400s a request that omits these — the only app-vs-us
-# difference left after host/method/token/body were all confirmed identical. Every
-# value is client-generated (the installation-id is a locally-persisted UUID, not a
-# server-registered one; traceparent is random per request), so we reproduce them
-# exactly. Values from the current APK (8.19.0, vc 261106003; same header set).
-_KEYGEN_APP_VERSION_NAME = "8.19.0"
-_KEYGEN_APP_VERSION_CODE = "261106003"
+# The MyŠkoda app's app-identity header set now lives in one place, _util, so the
+# key-management route here and the token exchange in the auth layer (idk.py) send
+# the identical set (#2284). These names are kept as thin aliases of the shared
+# constants so existing imports/tests still resolve.
+_KEYGEN_USER_AGENT = SKODA_APP_USER_AGENT
+_KEYGEN_APP_VERSION_NAME = SKODA_APP_VERSION_NAME
+_KEYGEN_APP_VERSION_CODE = SKODA_APP_VERSION_CODE
 
 _COMBUSTION_ENGINE_TYPES = ("gasoline", "petrol", "diesel", "cng", "lpg")
 
@@ -695,6 +690,45 @@ class SkodaClient(CariadBaseClient):
         # last payload that came back as a dict or None). In memory only, so
         # the first poll after a restart asks again.
         self._warning_lights_seen: dict[str, tuple[float, dict[str, Any] | None]] = {}
+        # #2284 — one MyŠkoda "installation id" shared by the key-management
+        # route and the token exchange/refresh, so we present the app's
+        # single-id-for-everything behaviour. Derived from the account (see
+        # skoda_install_id) so the throw-away config-flow login client and this
+        # coordinator client carry the SAME id, and it survives a restart — a
+        # per-process uuid4 would differ between the two and look like a new
+        # device on every reload.
+        self._skoda_install_id: str = skoda_install_id(getattr(self, "_email", ""))
+        # Backing fields for the HA-locale properties below; the coordinator sets
+        # _ha_language / _ha_country after construction, and the setters mirror
+        # them (and the shared install id) onto the auth layer so the Škoda token
+        # exchange/refresh carry the same app-identity headers as the key route.
+        self._ha_language_val: str = ""
+        self._ha_country_val: str = ""
+        auth = getattr(self, "_auth", None)
+        if auth is not None:
+            auth._skoda_install_id = self._skoda_install_id
+
+    @property
+    def _ha_language(self) -> str:
+        return self._ha_language_val
+
+    @_ha_language.setter
+    def _ha_language(self, value: str) -> None:
+        self._ha_language_val = str(value or "")
+        auth = getattr(self, "_auth", None)
+        if auth is not None:
+            auth._ha_language = self._ha_language_val
+
+    @property
+    def _ha_country(self) -> str:
+        return self._ha_country_val
+
+    @_ha_country.setter
+    def _ha_country(self, value: str) -> None:
+        self._ha_country_val = str(value or "")
+        auth = getattr(self, "_auth", None)
+        if auth is not None:
+            auth._ha_country = self._ha_country_val
 
     def set_official_mode(self, mode: str) -> None:
         """Set the Škoda official-API source mode (CONF_SKODA_OFFICIAL_MODE)."""
@@ -755,6 +789,7 @@ class SkodaClient(CariadBaseClient):
         never itself sink the poll."""
         off = self._supplementary_official
         if off is None:
+            self._note_official_read_outcome(vin, "not armed")
             return None
         # #2284 — a car without a key of its own (and no manual key) is not asked.
         # The request would be refused before it is sent, and counting that as a
@@ -762,16 +797,21 @@ class SkodaClient(CariadBaseClient):
         # entry, also for the ones whose key works.
         has_key = getattr(off, "has_key_for", None)
         if callable(has_key) and not has_key(vin):
+            self._note_official_read_outcome(vin, "no key for this car")
             return None
         # #2165 (@matroeh) — ask for this VIN's key. The shared flag blocked every
         # VIN as soon as one key's budget ran out.
         if off.over_rate_limit_for(vin) is True:
+            self._note_official_read_outcome(vin, "rate-limited (key budget spent)")
             return None
         # #1850 — a read that keeps failing is skipped for a while. Checked
         # BEFORE the call, because the cost being avoided is the call itself.
         now = time.monotonic()
         until = getattr(self, "_official_skip_until", 0.0)
         if now < until:
+            self._note_official_read_outcome(
+                vin, f"paused {int(until - now)}s (failure streak)"
+            )
             return None
         try:
             got = await off.get_status(vin)
@@ -779,22 +819,44 @@ class SkodaClient(CariadBaseClient):
             # #2284 — this car's key was rejected (expired, or bound to another
             # car). That says nothing about the other keys, so it does not start
             # the channel-wide pause; the car is asked again on the next poll.
+            self._note_official_read_outcome(vin, "401 key rejected")
             return None
-        except Exception:  # noqa: BLE001
+        except Exception as err:  # noqa: BLE001
             # #2165 — a rate-limit answer already blocks THIS VIN's key for the
             # window the server gave; counting it toward the channel-wide failure
             # streak as well would pause the other keys' reads with it.
             if off.over_rate_limit_for(vin) is not True:
                 self._note_official_failure()
+            self._note_official_read_outcome(vin, f"error:{type(err).__name__}")
             return None
         if got is None:
             # A None here is "no data", not an exception, and the channel still
             # cost a request to find that out. Counted the same way.
             self._note_official_failure()
+            self._note_official_read_outcome(vin, "no data")
             return None
         self._official_5xx_streak = 0
         self._official_skip_until = 0.0
+        self._note_official_read_outcome(vin, "ok")
         return got  # type: ignore[no-any-return]
+
+    def _note_official_read_outcome(self, vin: str, outcome: str) -> None:
+        """#2284 — record WHY the official read returned nothing (or ``ok``), so a
+        silently-skipped read is visible instead of looking like "no data".
+
+        The label lands in ``probe_outcomes['skoda_official_read']`` (surfaced in
+        the integration diagnostics) with no VIN or key in it, and a DEBUG line
+        carries only the last 6 chars of the VIN. Before this, four of the skip
+        reasons — no key, rate-limited, failure-streak pause and a 401 — left no
+        trace at all, so a user whose official key was being rejected saw the same
+        picture as one whose portal simply had no data."""
+        outcomes = getattr(self, "probe_outcomes", None)
+        if isinstance(outcomes, dict):
+            outcomes["skoda_official_read"] = outcome
+        if outcome != "ok":
+            _LOGGER.debug(
+                "Škoda official read for %s not served: %s", vin[-6:], outcome
+            )
 
     def _note_official_failure(self) -> None:
         """Advance the official channel's failure streak and set its skip window.
@@ -862,40 +924,22 @@ class SkodaClient(CariadBaseClient):
         """The MyŠkoda app's byte-for-byte app-identity header set for the official
         api-keys management endpoint (create/list/delete). RE'd from 8.16
         (br0/b.smali): the gateway 400s a key-management request that omits these,
-        even though the read endpoints accept the same Bearer without them. Every
-        value is client-generated so we can reproduce them exactly — a stable
-        per-instance installation id (a UUID, like the app's locally-persisted one),
-        the fixed app-version/platform, a device locale, and a fresh W3C traceparent
-        per call."""
-        import secrets  # noqa: PLC0415
-        import uuid  # noqa: PLC0415
-        install_id = getattr(self, "_keygen_install_id", "") or ""
-        if not install_id:
-            install_id = str(uuid.uuid4())
-            self._keygen_install_id = install_id
-        # X-DEVICE-LANGUAGE / X-DEVICE-COUNTRY mirror the app's Locale.getLanguage()
-        # and Locale.getCountry(): the coordinator feeds the HA instance locale
-        # (hass.config.language / .country) via _ha_language/_ha_country, and we
-        # normalize to the exact ISO forms the app sends — language ISO-639-1
-        # lower-case 2-letter (drop any region subtag, e.g. "en-GB" → "en"), country
-        # ISO-3166-1 alpha-2 upper-case. Fall back to a valid default when HA has none.
-        lang = str(getattr(self, "_ha_language", "") or "")
-        lang = lang.replace("_", "-").split("-", 1)[0].strip().lower()
-        if len(lang) != 2 or not lang.isalpha():
-            lang = "en"
-        ctry = str(getattr(self, "_ha_country", "") or "").strip().upper()
-        if len(ctry) != 2 or not ctry.isalpha():
-            ctry = "DE"
-        return {
-            "User-Agent": _KEYGEN_USER_AGENT,
-            "X-APP-VERSION-NAME": _KEYGEN_APP_VERSION_NAME,
-            "X-APP-VERSION-CODE": _KEYGEN_APP_VERSION_CODE,
-            "X-APP-PLATFORM": "Android",
-            "X-APP-INSTALLATION-ID": install_id,
-            "X-DEVICE-LANGUAGE": lang,
-            "X-DEVICE-COUNTRY": ctry,
-            "traceparent": f"00-{secrets.token_hex(16)}-{secrets.token_hex(8)}-00",
-        }
+        even though the read endpoints accept the same Bearer without them. The set
+        itself is built in :func:`skoda_app_identity_headers` (shared with the token
+        exchange, #2284); here we only supply the stable per-entry installation id
+        and the HA locale the coordinator fed us (_ha_language / _ha_country)."""
+        iid = getattr(self, "_skoda_install_id", "")
+        if not iid:
+            # Normally set in __init__; lazily mint+cache one so a client built
+            # without it (e.g. a test double) still gets a STABLE id across calls,
+            # like the app's locally-persisted one.
+            iid = str(uuid.uuid4())
+            self._skoda_install_id = iid
+        return skoda_app_identity_headers(
+            getattr(self, "_ha_language", ""),
+            getattr(self, "_ha_country", ""),
+            iid,
+        )
 
     async def mint_api_key(
         self, vin: str, name: str = _OFFICIAL_KEY_NAME
