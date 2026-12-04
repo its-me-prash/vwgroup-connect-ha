@@ -2223,6 +2223,15 @@ class SkodaClient(CariadBaseClient):
                 d.vehicle_at_saved_location = saved_loc
             c = charging.get("status", {})
             d.battery_soc = v(c, "battery", "stateOfChargeInPercent")
+            # #2306 — Škoda began shipping status.battery.temperature on the
+            # charging endpoint: {valueInCelsius, state (COLD/WARM),
+            # carCapturedTimestamp}. The 2026-12-03 Scout wave #2305–#2324 is
+            # nineteen reports of this one field. valueInCelsius feeds the
+            # existing battery_temp_c sensor (device_class temperature),
+            # mirroring vw_eu's HV battery cell temperature. The COLD/WARM
+            # state and the per-field timestamp stay in diagnostics; no new
+            # entity is added.
+            d.battery_temp_c = safe_float(v(c, "battery", "temperature", "valueInCelsius"))
             d.charging_state = v(c, "state")
             # v2.0.1 (#131 follow-up) — defensive parsing.
             if isinstance(d.charging_state, str):
