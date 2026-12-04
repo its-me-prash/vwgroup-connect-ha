@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **A project notice can now carry a support contact, and a one-time welcome explains the notices feature (#2303).** The signed notices feed gained an optional `support_email` field. A notice that sets it shows the address on its Repairs card as a plain `Support:` line, so a notice about a backend portal can point you at that portal's own support channel. The address is not free text: it must match one of a short allow-list of addresses built into the integration, the allow-list lives in shipped code and never in the downloaded file, and the feed's existing refusal of `@` and link-like text anywhere in a notice's title and body is unchanged — so a signed file still cannot carry an address of its own. Separately, the first time the integration starts with at least one loaded entry it shows a one-time notification (under Settings → Notifications, not a Repairs card) that says what the notices feature is, that nothing from your account or car is sent, and how to switch it off ("Show notices from the project" in Configure); it appears once and never again, in English or German by your Home Assistant language. Nothing about an existing installation changes until the maintainer publishes a notice that uses the new field. Not tried on a car. Covered by `tests/test_notices_feed.py` and `tests/test_notices_ha.py`. <!-- no-credit: maintainer feature extending the #2303 notices work -->
+
 ## [5.10.0b1] - 2026-12-04 — "Named sources / Benannte Quellen"
 
 ### Hinzugefügt / Added

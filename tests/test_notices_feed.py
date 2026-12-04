@@ -515,11 +515,49 @@ def test_notice_rules_positive_control() -> None:
                 title={"en": "x" * 100, "pt-BR": "y", "zh-Hans": "z"},
                 description={"en": "x" * 1500},
                 learn_more_url=nf.LINK_PREFIX + "releases/tag/5.9.1",
+                support_email=next(iter(nf.ALLOWED_SUPPORT_EMAILS)),
             )
         ]
     )
     assert feed.rejected == ()
     assert feed.notices[0].brands == frozenset({"volkswagen", "volkswagen_na"})
+    assert feed.notices[0].support_email == next(iter(nf.ALLOWED_SUPPORT_EMAILS))
+
+
+def test_support_email_must_be_on_the_allow_list() -> None:
+    """A support address reaches a card only through this structured field, and
+    only if it is on the hard-coded allow-list in shipped code."""
+    allowed = next(iter(nf.ALLOWED_SUPPORT_EMAILS))
+    feed = _feed([_notice(support_email=allowed)])
+    assert feed.rejected == ()
+    assert feed.notices[0].support_email == allowed
+    # A different address, a near-miss, a case change and a wrong type are each
+    # dropped: the match is exact and the list is not taken from the payload.
+    for bad in ("support@attacker.example", allowed + ".evil.example", allowed.upper(), 123):
+        dropped = _feed([_notice(support_email=bad)])
+        assert dropped.notices == (), bad
+        assert len(dropped.rejected) == 1
+
+
+def test_an_address_in_the_free_text_is_still_refused() -> None:
+    """The structured field is not a way around the @ ban: an address written
+    into the description is refused as before (regression guard)."""
+    assert _feed([_notice(description={"en": "Write to euda-support@cariad.technology."})]).notices == ()
+
+
+def test_select_carries_support_email_to_the_shown_notice() -> None:
+    allowed = next(iter(nf.ALLOWED_SUPPORT_EMAILS))
+    kwargs = {
+        "integration_version": "5.9.0",
+        "ha_version": "2026.11.0",
+        "brands": {"volkswagen"},
+        "language": "en",
+        "now": NOW,
+    }
+    with_email = nf.select(_feed([_notice(support_email=allowed)]), **kwargs)
+    assert [s.support_email for s in with_email] == [allowed]
+    without = nf.select(_feed([_notice(id="plain")]), **kwargs)
+    assert without[0].support_email is None
 
 
 # ── text rules ─────────────────────────────────────────────────────────────

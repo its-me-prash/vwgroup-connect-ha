@@ -5,6 +5,12 @@ How the maintainer publishes a notice that appears as a card under
 those installations do with the file. Introduced in #2303. What a user sees
 and how to turn it off is in [`PRIVACY.md`](../PRIVACY.md).
 
+A separate one-time **welcome** notification (not part of this feed) is shown
+locally in the notifications panel when the feature is first active, to say that
+project notices are on and how to turn them off. It is built in the integration
+code (`async_show_welcome` in `notices.py`), needs no key and no published file,
+and is shown once per installation.
+
 The design follows Home Assistant's own `homeassistant_alerts` integration:
 one coordinator without a config entry, a first update once Home Assistant has
 started, then a fixed interval (3 hours there, 12 hours here), and the result
@@ -131,6 +137,7 @@ Each notice, nothing else allowed and no `null` values:
 | `ha_versions` | no | The same for the Home Assistant version. |
 | `brands` | no | Brand keys as in the integration's setup (`audi`, `volkswagen`, `volkswagen_commercial`, `skoda`, `seat`, `cupra`, `volkswagen_na`, `audi_na`, `porsche`, `audi_acpp`, `skoda_official`). The notice applies if any entry has one of them. Without `brands` it applies to every installation. |
 | `learn_more_url` | no | Must start with `https://github.com/its-me-prash/vwgroup-connect-ha/`. Printable ASCII only, no query, no percent-encoding, no `.` or `..` segment, no empty path segment except a trailing slash, no user, no port, a fragment only of letters, digits, `_` and `-`, at most 300 characters. |
+| `support_email` | no | One address from a fixed allow-list in the integration code (`ALLOWED_SUPPORT_EMAILS` in `notices_feed.py`, currently only `euda-support@cariad.technology`), matched exactly. The integration shows it on the card as a plain `Support: <address>` line. The free-text `@` ban in `title` and `description` stays, so a contact address can reach a card only through this field and only if it is on the list — a signed notice can never place an address of its own. Add an address to the allow-list, in a release, to allow it. |
 
 **Versions always have three parts**: `5.9.0`, not `5.9`. The version
 comparison Home Assistant uses treats `5.9` and `5.9.0` as neither smaller,
@@ -148,8 +155,13 @@ description counts, so title and text never mix languages.
 ## What a notice may say
 
 - **Only something the user can act on**: update to a version, sign in again,
-  change a setting, avoid a known broken version. No news, no announcements,
-  no thanks, no requests for donations or stars.
+  change a setting, avoid a known broken version, or report a finding to a
+  known support address through `support_email`. No thanks, no requests for
+  donations or stars.
+- **A support contact only through `support_email`**, never in the text. The
+  field takes one address from a fixed allow-list in the integration code, so a
+  notice cannot name an address of its own; the `@` character stays forbidden in
+  `title` and `description`.
 - **Short and dated in the text** where it matters ("since 2 December").
 - **Expires within 60 days.** Publish a new file if it still applies.
 - **Text without links, images or HTML.** The Repairs dialog renders the

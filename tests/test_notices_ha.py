@@ -523,6 +523,62 @@ async def test_the_card_is_in_the_language_of_home_assistant(hass, session, key)
     await coordinator.async_shutdown()
 
 
+async def test_support_email_adds_a_plain_support_line_to_the_card(hass, session, key) -> None:
+    allowed = next(iter(nf.ALLOWED_SUPPORT_EMAILS))
+    session.queue.append(_ok(_signed(key, [_notice("a", support_email=allowed)])))
+    coordinator = await _setup(hass)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "notice_a")
+    assert issue.translation_placeholders == {
+        "title": "Title a",
+        "description": f"Text a\n\nSupport: {allowed}",
+    }
+    await coordinator.async_shutdown()
+
+
+async def test_a_card_without_support_email_keeps_the_plain_description(hass, session, key) -> None:
+    session.queue.append(_ok(_signed(key, [_notice("a")])))
+    coordinator = await _setup(hass)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "notice_a")
+    assert issue.translation_placeholders == {"title": "Title a", "description": "Text a"}
+    await coordinator.async_shutdown()
+
+
+async def test_the_welcome_notification_is_shown_once(hass, session, key, monkeypatch) -> None:
+    created: list[tuple[Any, Any, Any]] = []
+    monkeypatch.setattr(
+        "homeassistant.components.persistent_notification.async_create",
+        lambda hass_, message, title=None, notification_id=None: created.append(
+            (notification_id, title, message)
+        ),
+    )
+    session.queue.append(_ok(_signed(key, [])))
+    coordinator = await _setup(hass)
+    assert len(created) == 1
+    nid, _title, message = created[0]
+    assert nid == notices.WELCOME_NOTIFICATION_ID
+    # The message tells the user where to turn the feature off.
+    assert "Show notices from the project" in message
+    # Shown once ever: a second start finds the store flag and shows nothing.
+    await notices.async_show_welcome(hass)
+    assert len(created) == 1
+    await coordinator.async_shutdown()
+
+
+async def test_no_welcome_notification_when_the_gate_is_closed(
+    hass, session, key, entries, monkeypatch
+) -> None:
+    created: list[Any] = []
+    monkeypatch.setattr(
+        "homeassistant.components.persistent_notification.async_create",
+        lambda *a, **k: created.append((a, k)),
+    )
+    entries.entries[0].options[CONF_SHOW_MAINTAINER_NOTICES] = False
+    session.queue.append(_ok(_signed(key, [])))
+    coordinator = await _setup(hass)
+    assert created == []
+    await coordinator.async_shutdown()
+
+
 async def test_brands_and_versions_come_from_this_installation(hass, session, key, entries) -> None:
     feed = _signed(
         key,

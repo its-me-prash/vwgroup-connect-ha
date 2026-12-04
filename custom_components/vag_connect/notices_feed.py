@@ -94,6 +94,15 @@ LINK_PREFIX = "https://github.com/its-me-prash/vwgroup-connect-ha/"
 _LINK_HOST = "github.com"
 _LINK_PATH = "/its-me-prash/vwgroup-connect-ha/"
 
+#: The only support addresses a notice's ``support_email`` field may carry,
+#: matched exactly (case included). The free-text ``@`` ban in title and
+#: description (FORBIDDEN_CHARACTERS) stays, so a contact address can reach a
+#: card only through this structured field and only if it is on this list: a
+#: signed notice can therefore never place an arbitrary address -- a phishing
+#: lure -- into a trusted Repairs card. Add an address here, in a release, to
+#: allow it; never take one from the payload.
+ALLOWED_SUPPORT_EMAILS = frozenset({"euda-support@cariad.technology"})
+
 _ENVELOPE_KEYS = frozenset({"format", "key_id", "payload", "signature"})
 _PAYLOAD_KEYS = frozenset({"issued", "notices"})
 _NOTICE_REQUIRED = frozenset({"id", "severity", "expires", "title", "description"})
@@ -102,6 +111,7 @@ _NOTICE_KEYS = _NOTICE_REQUIRED | {
     "ha_versions",
     "brands",
     "learn_more_url",
+    "support_email",
 }
 _RANGE_KEYS = frozenset({"min", "max_exclusive"})
 
@@ -201,6 +211,7 @@ class Notice:
     ha_versions: VersionRange | None = None
     brands: frozenset[str] | None = None
     learn_more_url: str | None = None
+    support_email: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +233,7 @@ class Shown:
     description: str
     learn_more_url: str | None
     expires: datetime
+    support_email: str | None = None
 
 
 # ── envelope ────────────────────────────────────────────────────────────────
@@ -517,12 +529,26 @@ def _parse_notice(item: object, issued: datetime) -> Notice:
         ),
         brands=_parse_brands(item["brands"]) if "brands" in item else None,
         learn_more_url=_parse_link(item["learn_more_url"]) if "learn_more_url" in item else None,
+        support_email=(
+            _parse_support_email(item["support_email"]) if "support_email" in item else None
+        ),
     )
 
 
 def _parse_link(value: object) -> str:
     if not isinstance(value, str) or not is_allowed_link(value):
         raise _NoticeRejected("learn_more_url is not a link into the project repository")
+    return value
+
+
+def _parse_support_email(value: object) -> str:
+    """One address from ``ALLOWED_SUPPORT_EMAILS``, matched exactly.
+
+    The allow-list lives in shipped code, never in the payload, so a signed
+    notice cannot name an address of its own.
+    """
+    if not isinstance(value, str) or value not in ALLOWED_SUPPORT_EMAILS:
+        raise _NoticeRejected("support_email is not an allowed support address")
     return value
 
 
@@ -649,6 +675,7 @@ def select(
                 description=notice.description[lang],
                 learn_more_url=notice.learn_more_url,
                 expires=notice.expires,
+                support_email=notice.support_email,
             )
         )
     return shown
