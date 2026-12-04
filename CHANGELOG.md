@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.10.0b1] - 2026-12-04 — "Named sources / Benannte Quellen"
+
 ### Hinzugefügt / Added
 
 - **Škoda: the battery temperature from the charging endpoint now feeds the battery-temperature sensor (#2306).** Škoda began sending `status.battery.temperature` on the charging endpoint as a `{valueInCelsius, state, carCapturedTimestamp}` object, and its `valueInCelsius` had no reader, so the battery-temperature sensor (`battery_temp_c`, device class temperature, already defined) stayed unavailable on these cars. The Celsius value is now read into that sensor — the same field vw_eu already fills for its high-voltage battery temperature. The `COLD`/`WARM` state and the field's own capture timestamp are not wired to an entity and stay in diagnostics; no new entity is added. The 2026-12-03 Vehicle Data Scout wave #2305–#2324 is nineteen reports of this one field (#2313 among those numbers is a pull request), consolidated under #1816. Not tried on a car. Covered by `tests/test_2306_skoda_battery_temperature.py`. Thanks to @Kaputnixx and the reporters of the Scout wave.
