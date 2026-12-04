@@ -447,12 +447,63 @@ class NoticesCoordinator(DataUpdateCoordinator[dict[str, notices_feed.Shown]]):
 
 NOTICES_KEY: HassKey[NoticesCoordinator] = HassKey(f"{DOMAIN}_notices")
 
+#: One-time welcome that tells the user the notices feature is active and how to
+#: turn it off. It goes in the notifications panel, not Repairs: a welcome is
+#: information, not a repair, and keeping it out of Repairs leaves the warning
+#: and error cards there meaning what they say. It is built locally, not
+#: fetched, so it needs no key and no signed feed. A small store records that it
+#: was shown once, so it does not return after a restart or after the user
+#: dismisses it.
+WELCOME_NOTIFICATION_ID = f"{DOMAIN}_welcome_notices"
+_WELCOME_STORE_KEY = f"{DOMAIN}.welcome"
+_WELCOME_PRIVACY_URL = (
+    "https://github.com/its-me-prash/vwgroup-connect-ha/blob/main/PRIVACY.md"
+)
+#: Title and markdown message per base language; English is the fallback. The
+#: text ships with the integration, so a link to the project's own privacy
+#: document is fine here (unlike a signed feed notice, this is not untrusted).
+_WELCOME_TEXT: dict[str, tuple[str, str]] = {
+    "en": (
+        "Project notices are on",
+        "This integration can show short notices from the project under "
+        "Settings > System > Repairs - for example when an update fixes a "
+        "broken sign-in, or when the car-data portal changes. They are signed "
+        "and fetched from the project's GitHub about twice a day; no data from "
+        "your integration is sent.\n\n"
+        "To turn them off, open the integration's **Configure** dialog and "
+        "switch off **Show notices from the project**. More is in the "
+        f"[privacy document]({_WELCOME_PRIVACY_URL}).\n\n"
+        "_You can dismiss this message._"
+    ),
+    "de": (
+        "Projekt-Hinweise sind aktiv",
+        "Diese Integration kann unter Einstellungen > System > Reparaturen "
+        "kurze Hinweise des Projekts anzeigen - zum Beispiel wenn ein Update "
+        "ein Anmeldeproblem behebt oder sich am Fahrzeugdaten-Portal etwas "
+        "ändert. Die Hinweise sind signiert und werden etwa zweimal täglich "
+        "aus dem GitHub-Repository des Projekts geladen; aus deiner Integration "
+        "werden keine Daten mitgeschickt.\n\n"
+        "Zum Abschalten öffne den **Konfigurieren**-Dialog der Integration und "
+        "schalte **Hinweise des Projekts anzeigen** aus. Mehr steht im "
+        f"[Datenschutz-Dokument]({_WELCOME_PRIVACY_URL}).\n\n"
+        "_Du kannst diese Meldung ausblenden._"
+    ),
+}
+
 
 @callback
 def _async_create_card(
     hass: HomeAssistant, issue_id: str, notice: notices_feed.Shown
 ) -> bool:
     """Create or update one card; ``False`` if that failed."""
+    description = notice.description
+    if notice.support_email:
+        # The address is one of notices_feed.ALLOWED_SUPPORT_EMAILS, validated
+        # at parse time; it reaches the card only through that structured field,
+        # never through the description text (where "@" stays forbidden). Shown
+        # as plain text: Python-Markdown does not autolink a bare address, so no
+        # mailto link is rendered even here.
+        description = f"{description}\n\nSupport: {notice.support_email}"
     try:
         ir.async_create_issue(
             hass,
@@ -464,7 +515,7 @@ def _async_create_card(
             translation_key=TRANSLATION_KEY,
             translation_placeholders={
                 "title": notice.title,
-                "description": notice.description,
+                "description": description,
             },
             learn_more_url=notice.learn_more_url,
         )
@@ -530,6 +581,42 @@ async def async_update_cards(
     )
 
 
+async def async_show_welcome(hass: HomeAssistant) -> None:
+    """Show the one-time welcome notification, only while the notices gate is open.
+
+    The gate is open when at least one entry is enabled and no entry has the
+    option switched off, the same condition the feed uses. The welcome is shown
+    once ever: a small store records it, so it does not return after a restart
+    or after the user dismisses it. A user who has the option off before the
+    first start never sees it. Nothing here ever blocks setup.
+    """
+    entries = hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+    if not gate_open(gate_signature(entries)):
+        return
+    store: Store[dict[str, bool]] = Store(hass, 1, _WELCOME_STORE_KEY)
+    try:
+        state = await store.async_load()
+    except Exception:  # noqa: BLE001 — unreadable store: worst case it shows once more
+        state = None
+    if isinstance(state, dict) and state.get("shown"):
+        return
+    language = (hass.config.language or "en").split("-")[0]
+    title, message = _WELCOME_TEXT.get(language, _WELCOME_TEXT["en"])
+    try:
+        from homeassistant.components.persistent_notification import (  # noqa: PLC0415
+            async_create as pn_create,
+        )
+
+        pn_create(hass, message, title=title, notification_id=WELCOME_NOTIFICATION_ID)
+    except Exception:  # noqa: BLE001 — a failed welcome never blocks setup
+        _LOGGER.debug("Welcome notification could not be shown", exc_info=True)
+        return
+    try:
+        await store.async_save({"shown": True})
+    except Exception:  # noqa: BLE001 — only the "shown once" guarantee is lost
+        _LOGGER.debug("Welcome state not saved", exc_info=True)
+
+
 async def async_setup_notices(hass: HomeAssistant) -> None:
     """Start the notices once per Home Assistant run (from ``async_setup``)."""
     if NOTICES_KEY in hass.data:
@@ -552,6 +639,7 @@ async def async_setup_notices(hass: HomeAssistant) -> None:
     coordinator.async_watch_entries()
 
     async def _async_initial_refresh(hass: HomeAssistant) -> None:
+        await async_show_welcome(hass)
         await coordinator.async_refresh()
 
     async_at_started(hass, _async_initial_refresh)
