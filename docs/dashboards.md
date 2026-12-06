@@ -209,6 +209,55 @@ lock.q4_e_tron_central_locking
 
 ---
 
+## EU Data Act: show the age of a vehicle reading
+
+A recent **Last snapshot received** means Home Assistant read a file. It does
+not mean the car measured every value recently. **Portal file created** dates
+the file; **Vehicle Last Reported** dates the vehicle's data as a whole. None
+of those is a substitute for the selected sensor's own capture time.
+
+In **Edit dashboard → Add card → Manual**, paste this Markdown card. Replace
+the example battery and odometer entity IDs with your own. No custom card,
+additional vehicle requests, or changes to sensor availability are needed.
+
+```yaml
+type: markdown
+title: Vehicle data age
+content: |
+  {% set readings = [
+    ('Battery level', 'sensor.my_vehicle_battery_soc'),
+    ('Odometer', 'sensor.my_vehicle_odometer_km')
+  ] %}
+  {% for label, entity in readings %}
+  {% set stamp = as_timestamp(state_attr(entity, 'data_captured_at'), none) %}
+  {% set source = state_attr(entity, 'freshness_source') %}
+  {% if states(entity) in ['unknown', 'unavailable'] %}
+  - **{{ label }}:** no usable value
+  {% elif state_attr(entity, 'ambiguous_reading') == true %}
+  - **{{ label }}:** conflicting readings; age not trusted
+  {% elif source == 'carried' %}
+  - **{{ label }}:** previous value retained; no new reading
+  {% elif source == 'point' and stamp is not none and stamp <= as_timestamp(now()) %}
+  - **{{ label }}:** measured {{ ((as_timestamp(now()) - stamp) // 60) | int }} min ago
+  {% else %}
+  - **{{ label }}:** measurement age unknown
+  {% endif %}
+  {% endfor %}
+```
+
+**For automations:** a successful poll is not a freshness test. If a
+decision depends on a reading, require its own valid, non-future
+`data_captured_at` with `freshness_source: point`, no ambiguity, and a
+maximum age that fits that decision. Treat missing, carried or ambiguous
+data as a reason not to act on that reading. Do not treat
+`carried_since` as the measurement time. The card only displays status;
+it cannot start or stop charging.
+
+See [the repeated-snapshot discussion](https://github.com/its-me-prash/vwgroup-connect-ha/discussions/2209)
+and [the CUPRA example](https://github.com/its-me-prash/vwgroup-connect-ha/discussions/2169).
+
+---
+
 ## 📦 Per-version feature highlights (what's available where)
 
 | HA Entity | Since | Brands |
