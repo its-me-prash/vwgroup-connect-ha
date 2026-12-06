@@ -46,6 +46,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Changed / Geändert
+
+- **Škoda: Log when the account cooldown ends after a successful recovery check (#1850).** The new info line confirms that the software lifted its local cooldown; it does not change request timing, retries, or the conditions for lifting the hold. It contains no account or vehicle details. Tested with simulated responses, not on a car. Thanks @indigomejor for showing where the outcome was missing from the log.
 ### Fixed / Behoben
 
 - **VW ID.7: Read the portal's explicit bonnet-open field (#2341).** The existing hood entity now reads the qualified `enginehood.open` boolean as well as the older UUID-addressed value. The validity flag and existing hood-source precedence still apply. The unrelated battery fields remain unmapped. Tested with simulated portal data, not on a car. Thanks @AustrixDev for the Scout report.
