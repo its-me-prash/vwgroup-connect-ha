@@ -1576,10 +1576,6 @@ class CariadBaseClient:
         """
         from ._v3_probes import probes_for_brand, base_url_for_brand  # noqa: PLC0415
 
-        # #1850: Optional discovery must not consume requests or its own
-        # interval while the account is cooling down.
-        if self._rate_lockout_remaining() > 0:
-            return 0
         if self._probe_disabled:
             return 0
         probes = probes_for_brand(self._brand.name)
@@ -1593,6 +1589,11 @@ class CariadBaseClient:
         # entirely for MBB entries. The dedicated MBB getters in the brand
         # client carry the bearer only to the legacy MBB hosts.
         if self._tokens.strategy == "mbb":
+            return 0
+
+        # #1850: Optional discovery must not consume requests or its own
+        # interval while the account is cooling down.
+        if self._rate_lockout_remaining() > 0:
             return 0
 
         # Rate-limit per VIN — never re-run within _PROBE_INTERVAL_S.
