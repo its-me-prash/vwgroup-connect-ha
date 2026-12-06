@@ -327,6 +327,10 @@ _SYNC_AGE_RE = (
 
 # ── Volkswagen — the one brand verified in-house (Golf GTE, app 4.2.1) ───────
 
+# Android may expose the preview link in text or the accessibility description.
+_MAPS_SHARE_LINK = r"https?://\S*(?:google\.[a-z.]+/maps|goo\.gl/maps)\S*"
+
+
 _VW = BrandPreset(
     brand="volkswagen",
     package="com.volkswagen.weconnect",
@@ -1024,13 +1028,15 @@ _VW = BrandPreset(
             values=(
                 FieldSelector(
                     target="latitude",
-                    label_re=r"(https?://\S*(?:google\.[a-z.]+/maps|goo\.gl/maps)\S*)",
+                    label_re=_MAPS_SHARE_LINK,
+                    content_desc_re=_MAPS_SHARE_LINK,
                     value_from="self",
                     parse="maps_lat",
                 ),
                 FieldSelector(
                     target="longitude",
-                    label_re=r"(https?://\S*(?:google\.[a-z.]+/maps|goo\.gl/maps)\S*)",
+                    label_re=_MAPS_SHARE_LINK,
+                    content_desc_re=_MAPS_SHARE_LINK,
                     value_from="self",
                     parse="maps_lon",
                 ),
@@ -1317,9 +1323,9 @@ def _first_int(text: str) -> int | None:
 # a coordinate.
 _MAPS_LATLON_RES = (
     re.compile(r"[!]3d(-?\d+\.\d+)[!]4d(-?\d+\.\d+)"),
-    re.compile(r"/place/(-?\d+\.\d+),\s*(-?\d+\.\d+)"),
-    re.compile(r"[/@](-?\d+\.\d+),\s*(-?\d+\.\d+)"),
-    re.compile(r"[?&](?:q|ll|daddr|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)"),
+    re.compile(r"/place/(-?\d+\.\d+)(?:,|%2[cC])(?:[ \t]|%20)*(-?\d+\.\d+)"),
+    re.compile(r"[/@](-?\d+\.\d+)(?:,|%2[cC])(?:[ \t]|%20)*(-?\d+\.\d+)"),
+    re.compile(r"[?&](?:q|ll|daddr|destination)=(-?\d+\.\d+)(?:,|%2[cC])(?:[ \t]|%20)*(-?\d+\.\d+)"),
 )
 
 

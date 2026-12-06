@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
+import pytest
+
 from custom_components.vag_connect.companion.channel import CompanionChannel
 from custom_components.vag_connect.companion.charge_target import find_charge_target_row
 from custom_components.vag_connect.companion.climate import ClimateController
@@ -54,6 +56,22 @@ def test_a_maps_link_logs_nothing(caplog) -> None:
     _channel()._apply_nav_values(PARKING, [_text("https://www.google.com/maps?q=47.1,8.6")], fields)
     assert "no Maps link" not in caplog.text
     assert fields["latitude"] == 47.1
+
+
+@pytest.mark.parametrize(
+    ("text", "description"),
+    [
+        ("https://www.google.com/maps/place/47.1%2C%208.6", ""),
+        ("https://www.google.com/maps/place/47.1,%208.6", ""),
+        ("Parking position", "https://www.google.com/maps/place/47.1, 8.6"),
+        ("", "https://www.google.com/maps/place/47.1%2c%208.6"),
+    ],
+)
+def test_parking_share_preview_variants(text: str, description: str) -> None:
+    node = UiNode("", description, text, "android.widget.TextView", False, (0, 0, 100, 50))
+    fields: dict = {}
+    _channel()._apply_nav_values(PARKING, [node], fields)
+    assert fields == {"latitude": 47.1, "longitude": 8.6}
 
 
 def test_other_nav_reads_are_not_logged_as_parking(caplog) -> None:

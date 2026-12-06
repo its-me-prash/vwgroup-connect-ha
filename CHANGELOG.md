@@ -49,9 +49,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Changed / Geändert
 
 - **Škoda: Log when the account cooldown ends after a successful recovery check (#1850).** The new info line confirms that the software lifted its local cooldown; it does not change request timing, retries, or the conditions for lifting the hold. It contains no account or vehicle details. Tested with simulated responses, not on a car. Thanks @indigomejor for showing where the outcome was missing from the log.
+
 ### Fixed / Behoben
 
 - **VW ID.7: Read the portal's explicit bonnet-open field (#2341).** The existing hood entity now reads the qualified `enginehood.open` boolean as well as the older UUID-addressed value. The validity flag and existing hood-source precedence still apply. The unrelated battery fields remain unmapped. Tested with simulated portal data, not on a car. Thanks @AustrixDev for the Scout report.
+
+- **VW companion: Read more Google Maps parking-share previews (#2197).** The parser now accepts a URL-encoded comma or space between coordinates and can read the link from the Android accessibility description as well as visible text. No links are opened and no coordinates are logged. Tested with synthetic previews; the reported phone still needs a retest. Thanks @K3str3l for the share format and follow-up log.
 
 ## [5.10.0b3] - 2026-12-06 — "Read reliability / Verlässliche Fahrzeugdaten"
 
