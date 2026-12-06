@@ -1576,6 +1576,10 @@ class CariadBaseClient:
         """
         from ._v3_probes import probes_for_brand, base_url_for_brand  # noqa: PLC0415
 
+        # #1850: Optional discovery must not consume requests or its own
+        # interval while the account is cooling down.
+        if self._rate_lockout_remaining() > 0:
+            return 0
         if self._probe_disabled:
             return 0
         probes = probes_for_brand(self._brand.name)
@@ -1680,6 +1684,10 @@ class CariadBaseClient:
         Returns the parsed JSON body for 2xx responses, ``None`` otherwise.
         Caller is expected to treat all non-dict returns as no-op.
         """
+        # A hold can begin after the pass started. Discovery does not use
+        # the dedicated recovery request reserved by _request.
+        if self._rate_lockout_remaining() > 0:
+            return None
         headers = {
             "Authorization": f"Bearer {self._access_token}",
             "Accept": "application/json",
