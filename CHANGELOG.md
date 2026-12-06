@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Fixed / Behoben
+
+- **VW companion: Read more Google Maps parking-share previews (#2197).** The parser now accepts a URL-encoded comma or space between coordinates and can read the link from the Android accessibility description as well as visible text. No links are opened and no coordinates are logged. Tested with synthetic previews; the reported phone still needs a retest. Thanks @K3str3l for the share format and follow-up log.
+
 ## [5.10.0b3] - 2026-12-06 — "Read reliability / Verlässliche Fahrzeugdaten"
 
 ### Fixed / Behoben
