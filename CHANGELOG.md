@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Fixed / Behoben
+
+- **VW ID.7: Read the portal's explicit bonnet-open field (#2341).** The existing hood entity now reads the qualified `enginehood.open` boolean as well as the older UUID-addressed value. The validity flag and existing hood-source precedence still apply. The unrelated battery fields remain unmapped. Tested with simulated portal data, not on a car. Thanks @AustrixDev for the Scout report.
+
 ## [5.10.0b3] - 2026-12-06 — "Read reliability / Verlässliche Fahrzeugdaten"
 
 ### Fixed / Behoben
