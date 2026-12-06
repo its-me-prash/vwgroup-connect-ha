@@ -50,6 +50,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Škoda: Try the official API at startup if the EU Data Act portal returns no data (#2284).** The first read could keep the saved battery level without trying the official API, even when it was configured and preferred. Setup now uses the same fallback as regular polling. The source settings and request limits still apply. This does not resolve a rejected API key or a failed MyŠkoda sign-in. Tested with simulated responses, not on a car. Thanks @kochnorbii for the original report and the Beta 2 reload logs.
 
+- **Background vehicle-data checks respect the account cooldown (#1850).** Optional discovery could still send requests after the normal reads had paused. It now skips those reads during the cooldown without consuming its next check; the dedicated Škoda recovery request is unchanged. Tested with simulated responses, not on a car. Thanks @indigomejor for the log that showed the overlap.
+
 ## [5.10.0b2] - 2026-12-04 — "Support line / Support-Zeile"
 
 ### Hinzugefügt / Added

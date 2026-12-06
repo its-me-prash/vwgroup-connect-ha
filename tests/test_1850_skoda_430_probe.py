@@ -264,3 +264,38 @@ async def test_rearmed_probe_never_outlives_the_hold(clock: _Clock) -> None:
     clock.now += _SKODA_430_PROBE_S + 1  # hold is over, nothing claims a probe
     assert client._rate_lockout_remaining() == 0
     assert not client._claim_rate_probe()
+
+
+@pytest.mark.asyncio
+async def test_scout_does_not_send_or_spend_its_interval_during_hold(
+    clock: _Clock,
+) -> None:
+    client, calls = await _held_by_430([_resp(200)])
+
+    assert await client.run_v3_probe_pass("TESTVIN") == 0
+    assert calls["i"] == 1
+    assert "TESTVIN" not in client._probe_last_pass_at
+
+    # The existing one-request recovery path is still allowed to lift the hold.
+    clock.now += _SKODA_430_PROBE_S
+    assert await _get(client) == {"ok": True}
+    assert calls["i"] == 2
+    assert client._rate_lockout_remaining() == 0
+
+    assert await client.run_v3_probe_pass("TESTVIN") > 0
+    assert calls["i"] > 2
+
+
+@pytest.mark.asyncio
+async def test_queued_scout_request_rechecks_hold_at_send_time(
+    clock: _Clock,
+) -> None:
+    client, calls = await _held_by_430([_resp(200)])
+    clock.now += _SKODA_430_PROBE_S
+
+    # A queued Scout request must not consume the dedicated recovery request.
+    assert await client._probe_request(_URL) is None
+    assert calls["i"] == 1
+
+    assert await _get(client) == {"ok": True}
+    assert calls["i"] == 2

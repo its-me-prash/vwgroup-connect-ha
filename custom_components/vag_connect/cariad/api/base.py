@@ -1591,6 +1591,11 @@ class CariadBaseClient:
         if self._tokens.strategy == "mbb":
             return 0
 
+        # #1850: Optional discovery must not consume requests or its own
+        # interval while the account is cooling down.
+        if self._rate_lockout_remaining() > 0:
+            return 0
+
         # Rate-limit per VIN — never re-run within _PROBE_INTERVAL_S.
         now = time.monotonic()
         last = self._probe_last_pass_at.get(vin, 0.0)
@@ -1680,6 +1685,10 @@ class CariadBaseClient:
         Returns the parsed JSON body for 2xx responses, ``None`` otherwise.
         Caller is expected to treat all non-dict returns as no-op.
         """
+        # A hold can begin after the pass started. Discovery does not use
+        # the dedicated recovery request reserved by _request.
+        if self._rate_lockout_remaining() > 0:
+            return None
         headers = {
             "Authorization": f"Bearer {self._access_token}",
             "Accept": "application/json",
