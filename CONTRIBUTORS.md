@@ -245,7 +245,6 @@ Everyone below has reported an issue or a Vehicle Data Scout finding, requested 
 - @emanuelsilvapt
 - @emw1956
 - @enzkii901
-- @EosReborn
 - @ericaborella24-spec
 - @erikbosman1965
 - @erikbp
