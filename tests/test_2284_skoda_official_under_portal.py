@@ -318,3 +318,74 @@ def test_the_poll_loops_no_data_branch_tries_the_official_api() -> None:
     off = window.index("self._revive_from_official(vin)")
     old = window.index("old = self._without_stale_held(")
     assert sup < off < old
+
+
+def _startup_reads(
+    client: SkodaClient, mode: str
+) -> list[tuple[str, dict[str, object] | None, bool, bool]]:
+    coord = _bare(client, mode)
+    coord.refresh_capabilities = AsyncMock()
+    coord._primary_channel_name = lambda: "eu_data_act"  # type: ignore[method-assign]
+    coord._held_supplier = lambda vin: None  # type: ignore[method-assign]
+    coord._enrich = AsyncMock(side_effect=lambda data: data)
+    return asyncio.run(coord._setup_initial_reads(["VIN1"]))
+
+
+def test_startup_tries_official_api_when_portal_has_no_data() -> None:
+    client = _portal_client("prefer_official", VehicleData(vin="VIN1", battery_soc=63))
+
+    [(_, data, failed, no_data)] = _startup_reads(client, "prefer_official")
+
+    client._supplementary_official.get_status.assert_awaited_once_with("VIN1")
+    assert not failed and not no_data
+    assert data is not None
+    assert data["battery_soc"] == 63
+    assert data["source_channel"] == "skoda_official"
+
+
+def test_startup_keeps_empty_result_when_official_key_is_rejected() -> None:
+    from custom_components.vag_connect.cariad.exceptions import AuthenticationError
+
+    client = _portal_client("prefer_official", None)
+    client.probe_outcomes = {}
+    client._supplementary_official.get_status.side_effect = AuthenticationError(
+        "key rejected (401)"
+    )
+
+    [(_, data, failed, no_data)] = _startup_reads(client, "prefer_official")
+
+    client._supplementary_official.get_status.assert_awaited_once_with("VIN1")
+    assert not failed and no_data
+    assert data is not None and data.get("battery_soc") is None
+    assert client.probe_outcomes["skoda_official_read"] == "401 key rejected"
+
+
+def test_startup_does_not_repeat_an_official_only_attempt() -> None:
+    client = _portal_client("official_only", None)
+
+    [(_, _, failed, no_data)] = _startup_reads(client, "official_only")
+
+    client._supplementary_official.get_status.assert_awaited_once_with("VIN1")
+    assert not failed and no_data
+
+
+def test_startup_leaves_the_official_api_off_in_mysmob_only() -> None:
+    client = _portal_client("mysmob_only", VehicleData(vin="VIN1", battery_soc=63))
+
+    [(_, _, failed, no_data)] = _startup_reads(client, "mysmob_only")
+
+    client._supplementary_official.get_status.assert_not_awaited()
+    assert not failed and no_data
+
+
+def test_startup_keeps_a_nonempty_portal_read() -> None:
+    client = _portal_client("prefer_official", VehicleData(vin="VIN1", battery_soc=63))
+    client._eu_portal.get_vehicle_data.return_value = VehicleData(
+        vin="VIN1", battery_soc=45
+    )
+
+    [(_, data, failed, no_data)] = _startup_reads(client, "prefer_official")
+
+    client._supplementary_official.get_status.assert_not_awaited()
+    assert not failed and not no_data
+    assert data is not None and data["battery_soc"] == 45

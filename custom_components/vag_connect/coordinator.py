@@ -6209,6 +6209,13 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 continue
             if isinstance(result, VehicleData):
                 merged = await self._merge_supplementary(vin, result)
+                # #2284: Give a configured Škoda fallback the same chance as
+                # on a regular poll before retaining an old snapshot at setup.
+                # The shared helper keeps the mode, quota and no-double-read rules.
+                if merged.no_data:
+                    revived = await self._revive_from_official(vin)
+                    if revived is not None:
+                        merged = revived
                 data = merged.to_dict()
                 data["_client"] = self._cariad_client
                 prepared.append((

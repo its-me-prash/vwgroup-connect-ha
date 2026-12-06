@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Fixed / Behoben
+
+- **Škoda: Try the official API at startup if the EU Data Act portal returns no data (#2284).** The first read could keep the saved battery level without trying the official API, even when it was configured and preferred. Setup now uses the same fallback as regular polling. The source settings and request limits still apply. This does not resolve a rejected API key or a failed MyŠkoda sign-in. Tested with simulated responses, not on a car. Thanks @kochnorbii for the Beta 2 reload report and @EosReborn for the original report.
+
 ## [5.10.0b2] - 2026-12-04 — "Support line / Support-Zeile"
 
 ### Hinzugefügt / Added
