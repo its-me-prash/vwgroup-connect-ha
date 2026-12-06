@@ -1836,6 +1836,7 @@ def reconcile(
     # is not enough: a carried 720 replaced by this poll's 720 is equal and
     # still fresh, so the derived fields are skipped by name.
     _derived = _derive_combustion_headline(merged, previous, fresh, notes)
+    _drop_carried_zero_combustion_range(merged, previous, fresh, notes)
     # #1917 — a carried value says so. Built from the FINAL result, because
     # later rules above can replace a carried value (the energy-derived
     # battery_soc) or take it out: a field counts as carried only if this poll
@@ -1874,6 +1875,50 @@ def reconcile(
     else:
         merged.pop("field_carried_since", None)
     return merged, notes
+
+
+def _drop_carried_zero_combustion_range(
+    merged: dict[str, Any],
+    previous: dict[str, Any],
+    fresh: dict[str, Any],
+    notes: list[str],
+) -> None:
+    """Drop the Tayron's carried 0 when both feeds contradict it (#2072).
+
+    An absent dedicated reading is unknown, not the portal's total. Keep a
+    zero this poll actually delivered, as well as export readings and cars
+    with any high-voltage battery evidence, where total and fuel can differ.
+    """
+    field = "combustion_range_km"
+    if (
+        fresh.get(field) is not None
+        or type(merged.get(field)) not in (int, float)
+        or merged[field] != 0
+        or not merged.get("has_combustion")
+        or any(
+            snapshot.get(flag)
+            for snapshot in (merged, previous)
+            for flag in ("has_battery", "is_hybrid", "is_electric")
+        )
+    ):
+        return
+    imported = merged.get("field_imported_from_export")
+    if isinstance(imported, list) and field in imported:
+        return
+    owners = fresh.get("field_sources")
+    if not isinstance(owners, dict) or owners.get("fuel_level") != "website_authproxy":
+        return
+    for evidence in ("fuel_level", "range_km", "total_range_km"):
+        reading = fresh.get(evidence)
+        if isinstance(reading, bool) or not isinstance(reading, (int, float)) or not reading > 0:
+            return
+    if not all(_is_batch_owned(fresh, key) for key in ("range_km", "total_range_km")):
+        return
+    merged.pop(field, None)
+    _restore_provenance(
+        merged, {}, field, _SOC_PROVENANCE_MAPS + ("field_sources", "ambiguous_fields"),
+    )
+    notes.append(f"{field} was a carried 0 contradicted by both feeds; dropped (#2072)")
 
 
 def _is_batch_owned(snapshot: dict[str, Any], field: str) -> bool:

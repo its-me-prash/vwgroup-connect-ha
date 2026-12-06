@@ -145,3 +145,61 @@ def test_never_delivered_headline_stays_missing() -> None:
     stored = _stored(range_km=None)
     out, _ = _poll(stored, ("website_authproxy", _car(combustion_range_km=600)))
     assert out["range_km"] is None
+
+
+def _full_tank_channels() -> tuple[tuple[str, VehicleData], tuple[str, VehicleData]]:
+    return (
+        ("website_authproxy", _car(fuel_level=100)),
+        ("eu_data_act", _car(range_km=750, total_range_km=750)),
+    )
+
+
+def test_tayron_carried_zero_is_not_a_measured_fuel_range() -> None:
+    """Beta 2 after refuelling: both channels answered, neither sent fuel range."""
+    stored = _stored(combustion_range_km=0)
+    out, notes = _poll(stored, *_full_tank_channels())
+    assert out["range_km"] == out["total_range_km"] == 750
+    assert out.get("combustion_range_km") is None
+    assert "combustion_range_km" not in out.get("field_carried_since", {})
+    assert "combustion_range_km" not in out.get("field_sources", {})
+    assert any("#2072" in note and "combustion_range_km" in note for note in notes)
+
+
+def test_tayron_dedicated_range_returns_when_the_channel_reports_it() -> None:
+    out, _ = _poll(_stored(combustion_range_km=0), *_full_tank_channels())
+    recovered, _ = _poll(
+        out, ("website_authproxy", _car(combustion_range_km=715, fuel_level=97)),
+    )
+    assert recovered["combustion_range_km"] == 715
+    assert recovered["field_sources"]["combustion_range_km"] == "website_authproxy"
+
+
+def test_tayron_fresh_zero_is_preserved() -> None:
+    out, _ = _poll(
+        _stored(combustion_range_km=0),
+        ("website_authproxy", _car(fuel_level=100, combustion_range_km=0)),
+        ("eu_data_act", _car(range_km=750, total_range_km=750)),
+    )
+    assert out["combustion_range_km"] == 0
+
+
+def test_fuel_range_zero_is_not_dropped_from_a_hybrid_or_empty_tank() -> None:
+    hybrid, _ = _poll(
+        _stored(combustion_range_km=0, has_battery=True, is_hybrid=True),
+        *_full_tank_channels(),
+    )
+    empty, _ = _poll(
+        _stored(combustion_range_km=0),
+        ("website_authproxy", _car(fuel_level=0)),
+        ("eu_data_act", _car(range_km=750, total_range_km=750)),
+    )
+    assert hybrid["combustion_range_km"] == empty["combustion_range_km"] == 0
+
+
+def test_carried_nonzero_and_zero_without_fresh_range_are_preserved() -> None:
+    nonzero, _ = _poll(_stored(combustion_range_km=40), *_full_tank_channels())
+    no_range, _ = _poll(
+        _stored(combustion_range_km=0), ("website_authproxy", _car(fuel_level=100)),
+    )
+    assert nonzero["combustion_range_km"] == 40
+    assert no_range["combustion_range_km"] == 0
