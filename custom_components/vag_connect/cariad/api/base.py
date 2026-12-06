@@ -1882,6 +1882,10 @@ class CariadBaseClient:
         finally:
             self._rate_probe_task = None
         self._rate_limit_locked_until = None
+        _LOGGER.info(
+            "%s account rate-limit hold cleared after successful probe",
+            self._brand.name,
+        )
         return result
 
     async def _request_locked(

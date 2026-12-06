@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Changed / Geändert
+
+- **Škoda: Log when the account cooldown ends after a successful recovery check (#1850).** The new info line confirms that the software lifted its local cooldown; it does not change request timing, retries, or the conditions for lifting the hold. It contains no account or vehicle details. Tested with simulated responses, not on a car. Thanks @indigomejor for showing where the outcome was missing from the log.
+
 ## [5.10.0b3] - 2026-12-06 — "Read reliability / Verlässliche Fahrzeugdaten"
 
 ### Fixed / Behoben
