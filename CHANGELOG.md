@@ -52,6 +52,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Background vehicle-data checks respect the account cooldown (#1850).** Optional discovery could still send requests after the normal reads had paused. It now skips those reads during the cooldown without consuming its next check; the dedicated Škoda recovery request is unchanged. Tested with simulated responses, not on a car. Thanks @indigomejor for the log that showed the overlap.
 
+- **VW Tayron: Do not show a carried 0 km as the fuel range when both feeds contradict it (#2072).** When volkswagen.de reports fuel in the tank and the portal reports positive main and total range but neither provides a dedicated fuel range, a stored zero no longer appears as a measured value on cars without high-voltage battery evidence. The dedicated range has no value until a channel supplies it again; the total is not substituted. A fresh zero, a nonzero stored reading and readings on plug-in hybrids are unchanged. Tested with simulated responses, not on a car. Thanks to @Mogsug.
+
 ## [5.10.0b2] - 2026-12-04 — "Support line / Support-Zeile"
 
 ### Hinzugefügt / Added
