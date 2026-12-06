@@ -4292,10 +4292,16 @@ def map_dataset_to_vehicle_data(
         _t_uuid = first("25ed3407-82de-353e-9f3e-f37952731932")  # trunk.open
         if _t_uuid is not None and "trunk" not in _distrusted:
             d.trunk_open = str(_t_uuid).strip().lower() in ("true", "1")
-    if d.hood_open is None:
-        _h_uuid = first("8540dd41-556c-3e41-aea9-3e28f8d80a2a")  # enginehood.open
-        if _h_uuid is not None and "enginehood" not in _distrusted:
-            d.hood_open = str(_h_uuid).strip().lower() in ("true", "1")
+    # #2341 — the walker aliases generic "open" to the UUID but preserves
+    # an explicitly qualified name. Both are known spellings of the hood field.
+    _hood_uuid = first("8540dd41-556c-3e41-aea9-3e28f8d80a2a")
+    _hood_dotted = first("enginehood.open")
+    if d.hood_open is None and "enginehood" not in _distrusted:
+        for _hood_value in (_hood_uuid, _hood_dotted):
+            _hood_bool = str(_hood_value).strip().lower()
+            if _hood_bool in ("true", "1", "false", "0"):
+                d.hood_open = _hood_bool in ("true", "1")
+                break
     if d.sunroof_open is None:
         _sr_uuid = first(
             "3d219e22-1311-3112-a9cc-f8db86a69a9f",  # sunrooffront.open
