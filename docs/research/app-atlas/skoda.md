@@ -1,7 +1,7 @@
 # App Atlas — Škoda (MyŠkoda)
 
 > **Auto-generated** by `.github/workflows/app-atlas-builder.yml` ·
-> Last refreshed: 2026-12-03
+> Last refreshed: 2026-12-07
 
 ## Identity
 
@@ -23,8 +23,8 @@
 |---|---|
 | Latest version-name | `8.19.0` |
 | Source that responded | `google_play` |
-| Previously cached version | `8.18.0` |
-| Changed since last run? | **YES** |
+| Previously cached version | `8.19.0` |
+| Changed since last run? | No |
 
 
 ## Discovered via APK extraction (Phase A.2)
