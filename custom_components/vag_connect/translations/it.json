@@ -2643,7 +2643,7 @@
     },
     "terms_and_conditions": {
       "title": "Accetta i termini e le condizioni — {brand}",
-      "description": "Ci sono nuovi termini e condizioni per {brand} ({username}).\n\n1. Apri l'app {brand}\n2. Accedi e accetta i termini\n3. Riavvia Home Assistant"
+      "description": "Ci sono condizioni da accettare per {brand} ({username}). L’app e il portale dati richiedono due conferme separate.\n\n1. Apri l’app {brand}, accedi e accetta le condizioni che compaiono.\n2. Apri il portale dati in un browser, accedi con lo stesso account e accetta le condizioni anche lì. Il portale può ancora chiedere la conferma anche se l’app non mostra più avvisi.\n3. Ricarica l’integrazione."
     },
     "marketing_consent": {
       "title": "Consenso richiesto — {brand}",

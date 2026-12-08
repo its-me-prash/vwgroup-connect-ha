@@ -2643,7 +2643,7 @@
     },
     "terms_and_conditions": {
       "title": "Akceptacja warunków — {brand}",
-      "description": "Pojawiły się nowe warunki użytkowania dla {brand} ({username}).\n\n1. Otwórz aplikację {brand}\n2. Zaloguj się i zaakceptuj warunki\n3. Uruchom ponownie Home Assistant"
+      "description": "Trzeba zaakceptować warunki dla {brand} ({username}). Aplikacja i portal danych wymagają osobnych potwierdzeń.\n\n1. Otwórz aplikację {brand}, zaloguj się i zaakceptuj wyświetlone warunki.\n2. Otwórz portal danych w przeglądarce, zaloguj się na to samo konto i zaakceptuj warunki także tam. Portal może nadal wymagać potwierdzenia, nawet jeśli aplikacja nie wyświetla już komunikatu.\n3. Załaduj ponownie integrację."
     },
     "marketing_consent": {
       "title": "Wymagana zgoda — {brand}",

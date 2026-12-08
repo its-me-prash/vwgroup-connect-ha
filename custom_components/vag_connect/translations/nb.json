@@ -2643,7 +2643,7 @@
     },
     "terms_and_conditions": {
       "title": "Godta vilkårene — {brand}",
-      "description": "Det finnes nye vilkår for {brand} ({username}).\n\n1. Åpne {brand}-appen\n2. Logg inn og godta vilkårene\n3. Start Home Assistant på nytt"
+      "description": "Du må godta vilkår for {brand} ({username}). Appen og dataportalen ber om godkjenning hver for seg.\n\n1. Åpne {brand}-appen, logg inn og godta vilkårene som vises.\n2. Åpne dataportalen i en nettleser, logg inn med samme konto og godta vilkårene der også. Portalen kan fortsatt be om godkjenning selv om appen ikke lenger viser noe varsel.\n3. Last inn integrasjonen på nytt."
     },
     "marketing_consent": {
       "title": "Samtykke kreves — {brand}",

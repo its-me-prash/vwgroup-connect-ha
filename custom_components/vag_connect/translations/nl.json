@@ -2643,7 +2643,7 @@
     },
     "terms_and_conditions": {
       "title": "Gebruiksvoorwaarden accepteren — {brand}",
-      "description": "Er zijn nieuwe gebruiksvoorwaarden voor {brand} ({username}).\n\n1. Open de {brand}-app\n2. Log in en accepteer de voorwaarden\n3. Herstart Home Assistant"
+      "description": "Je moet voorwaarden accepteren voor {brand} ({username}). De app en het dataportaal vragen elk apart om akkoord.\n\n1. Open de {brand}-app, log in en accepteer de voorwaarden die je te zien krijgt.\n2. Open het dataportaal in een browser, log in met hetzelfde account en accepteer ook daar de voorwaarden. Het portaal kan nog om akkoord vragen als de app geen melding meer toont.\n3. Herlaad de integratie."
     },
     "marketing_consent": {
       "title": "Toestemming vereist — {brand}",

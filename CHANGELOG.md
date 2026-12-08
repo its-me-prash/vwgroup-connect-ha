@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Terms repair now points to both the app and the data portal in ten more languages (#465).** The terms-and-conditions repair in cs, da, es, fi, fr, it, nb, nl, pl and sv now explains that the app and the EU Data Act portal ask for acceptance separately — sign in to both with the same account, then reload the integration — matching the English and German wording. The brand and username placeholders are unchanged, and there is no change to sign-in or consent handling. Thanks @felix-windsor.
+
 ## [5.10.0b4] - 2026-12-09 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
 
 ### Changed / Geändert
