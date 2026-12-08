@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.10.0b4] - 2026-12-08 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
+
 ### Changed / Geändert
 
 - **CUPRA/SEAT push diagnostics (#2163).** Diagnostics now distinguish an unavailable access token, FCM registration, the OLA subscription, and the FCM receive step without exposing exception text, tokens or vehicle identifiers. Polling, retries and the circuit breaker are unchanged. Thanks @Bege25 for the report.
