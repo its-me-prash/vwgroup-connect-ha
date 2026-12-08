@@ -48,9 +48,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Changed / Geändert
 
+- **CUPRA/SEAT push diagnostics (#2163).** Diagnostics now distinguish an unavailable access token, FCM registration, the OLA subscription, and the FCM receive step without exposing exception text, tokens or vehicle identifiers. Polling, retries and the circuit breaker are unchanged. Thanks @Bege25 for the report.
+
 - **Škoda: Log when the account cooldown ends after a successful recovery check (#1850).** The new info line confirms that the software lifted its local cooldown; it does not change request timing, retries, or the conditions for lifting the hold. It contains no account or vehicle details. Tested with simulated responses, not on a car. Thanks @indigomejor for showing where the outcome was missing from the log.
 
 ### Fixed / Behoben
+
+- **VW EU: Resolve conflicting climate states (#1881).** A uniquely newest state wins only when every candidate has a plausible time attached to that reading. Ties or uncertain times are reported as ambiguous, without using list order or nearby time records. Tested with synthetic exports. Thanks @rcpreisinger for testing the real state change.
+
+- **Citigo-e: Ignore stale combustion data (#2353).** The plain Citigo, other vehicles and contradictory fresh readings are unchanged. Verified with synthetic data, not on the reported car. Thanks @adaenzer for the report.
 
 - **VW ID.7: Read the portal's explicit bonnet-open field (#2341).** The existing hood entity now reads the qualified `enginehood.open` boolean as well as the older UUID-addressed value. The validity flag and existing hood-source precedence still apply. The unrelated battery fields remain unmapped. Tested with simulated portal data, not on a car. Thanks @AustrixDev for the Scout report.
 

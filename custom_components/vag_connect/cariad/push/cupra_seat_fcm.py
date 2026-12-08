@@ -163,6 +163,7 @@ class CupraSeatPushManager(PushManager):
         # Event loop captured at connect time so the SYNC firebase
         # callback can schedule the async handler safely.
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._connect_phase = "access-token"
         # v2.2.0 Phase 5a PR #18/20: backoff state moved to PushManager
         # base ``__init__`` (set by ``super().__init__(on_event)`` above).
 
@@ -257,9 +258,10 @@ class CupraSeatPushManager(PushManager):
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning(
                     "CUPRA/SEAT push: connection lost (vin count=%d, "
-                    "brand=%s): %s — reconnecting in %.1fs",
+                    "brand=%s, phase=%s): %s — reconnecting in %.1fs",
                     len(self._vins),
                     self._brand,
+                    self._connect_phase,
                     type(err).__name__,
                     self._backoff_seconds,
                 )
@@ -267,9 +269,11 @@ class CupraSeatPushManager(PushManager):
                 # v2.2.0 PR #13/20 — record this strike. After 3
                 # consecutive failures the breaker trips and we
                 # exit the outer loop (check below after backoff).
-                # class only — str(err)[:160] is truncation, not redaction (an
-                # aiohttp/FCM connect error's str() carries the endpoint URL).
-                self._record_failure(f"connect-loop: {type(err).__name__}")
+                # Report a fixed phase and the exception class only. The
+                # exception text can contain endpoints or credentials.
+                self._record_failure(
+                    f"connect-loop: {self._connect_phase}: {type(err).__name__}"
+                )
                 try:
                     await asyncio.wait_for(
                         self._stop_event.wait(),
@@ -306,12 +310,15 @@ class CupraSeatPushManager(PushManager):
         5. Park on ``_stop_event``; on stop, ``await client.stop()``.
         """
         self._loop = asyncio.get_running_loop()
+        self._connect_phase = "access-token"
         access_token = await self._access_token_provider()
         if not access_token:
+            self._connect_phase = "no-access-token"
             raise RuntimeError(
                 "CUPRA/SEAT push: access_token_provider returned empty"
             )
 
+        self._connect_phase = "fcm-registration"
         from firebase_messaging import (  # noqa: PLC0415
             FcmPushClient,
             FcmRegisterConfig,
@@ -337,12 +344,14 @@ class CupraSeatPushManager(PushManager):
             fcm_token = await client.checkin_or_register()
 
             # (3) per-VIN OLA subscription.
+            self._connect_phase = "ola-subscription"
             for vin in self._vins:
                 await self._post_ola_subscription(
                     vin, fcm_token, app_id, access_token
                 )
 
             # (4) start receiving.
+            self._connect_phase = "fcm-listen"
             await client.start()
 
             self._state = PushManagerState.CONNECTED

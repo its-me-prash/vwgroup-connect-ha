@@ -1404,6 +1404,7 @@ def _walk_fields(
     paired_ts = _collect_paired_ts(payload)  # #2096: key-paired capture times
     # #2096 — names whose current best candidate has a key-paired time.
     paired_best: set[str] = set()
+    climate_candidates: dict[str, list[tuple[float | None, str]]] = {}
 
     def add(
         name: Any,
@@ -1414,11 +1415,18 @@ def _walk_fields(
         ts_shown_inherited: bool | None = None,
         point_uuid: str = "",
         paired: bool = False,
+        point_has_own_time: bool = False,
     ) -> None:
         if not (isinstance(name, str) and name and value is not None):
             return
         if not isinstance(value, (str, int, float, bool)):
             return
+        if name == "climatisation_state" and isinstance(value, str):
+            state = value.strip().upper().replace("CLIMATISATION_STATE_", "")
+            if state and state != "INVALID" and not _is_sentinel(name, value):
+                climate_candidates.setdefault(state, []).append(
+                    (ts if point_has_own_time else None, value)
+                )
         vc = counts.setdefault(name, {})
         vc[str(value)] = vc.get(str(value), 0) + 1
         if point_uuid:
@@ -1628,6 +1636,7 @@ def _walk_fields(
                 add(
                     fname, node.get("value"), ts, ts_real, ts_inh,
                     point_uuid=_point_uuid, paired=_paired and not _generic,
+                    point_has_own_time=own_ts,
                 )
                 # v2.17.4/v2.17.5 — when the leaf name is a GENERIC token, also key
                 # by the per-point ``key`` UUID so points that collide on a bare
@@ -1758,6 +1767,35 @@ def _walk_fields(
                 if prev is not None:
                     best[name] = (winner, prev[1], prev[2], prev[3], prev[4])
                 del _contested_out[name]
+    # #1881: list order, count and a nearby archive marker cannot tell an
+    # old climate reading from a new one. Require a unique newest state,
+    # and a plausible directly attached time from every candidate.
+    if len(climate_candidates) > 1:
+        climate_name = "climatisation_state"
+        paired_best.discard(climate_name)
+        latest_plausible = time.time() + SOC_TS_FUTURE_MARGIN_S
+        own = [
+            (stamp, state, raw)
+            for state, points in climate_candidates.items()
+            for stamp, raw in points
+            if stamp is not None and 0 < stamp <= latest_plausible
+        ]
+        latest = max((stamp for stamp, _, _ in own), default=float("-inf"))
+        latest_states = {state for stamp, state, _ in own if stamp == latest}
+        if (
+            len(own) == sum(map(len, climate_candidates.values()))
+            and len(latest_states) == 1
+        ):
+            raw = min(raw for stamp, _, raw in own if stamp == latest)
+            best[climate_name] = (raw, latest, True, False, False)
+            if _contested_out is not None:
+                _contested_out.pop(climate_name, None)
+        else:
+            # A climate-only archive still arrived: retain an empty leaf,
+            # but expose neither a guessed state nor any borrowed time.
+            best[climate_name] = ("", float("-inf"), False, False, False)
+            if _contested_out is not None:
+                _contested_out[climate_name] = set(climate_candidates)
     if _uuid_out is not None:
         # #2204 — only the keys of the points that sent the value the row shows,
         # taken after the #1088 mode pass above, which can change that value.
@@ -3968,6 +4006,14 @@ def map_dataset_to_vehicle_data(
     # OFF/HEATING format the other channels use, and derive climatisation_active
     # the way the brand parsers do. Fill-if-empty (a brand-native read wins).
     _cs = first("climatisation_state")
+    _climate_conflict = (contested or {}).get("climatisation_state")
+    if not _cs and _climate_conflict:
+        ordered = sorted(_climate_conflict)
+        d.contested_fields["climatisation_state"] = ordered
+        if d.climatisation_state is None:
+            d.ambiguous_fields["climatisation_state"] = (
+                f"{len(ordered)} candidates disagree: {' vs '.join(ordered)}"
+            )
     if isinstance(_cs, str) and _cs.strip() and d.climatisation_state is None:
         _csv = _cs.strip().upper().replace("CLIMATISATION_STATE_", "")
         if _csv and _csv != "INVALID":
