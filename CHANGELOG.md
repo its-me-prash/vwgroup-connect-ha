@@ -46,7 +46,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
-## [5.10.0b4] - 2026-12-08 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
+## [5.10.0b4] - 2026-12-09 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
 
 ### Changed / Geändert
 
@@ -63,6 +63,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 - **VW ID.7: Read the portal's explicit bonnet-open field (#2341).** The existing hood entity now reads the qualified `enginehood.open` boolean as well as the older UUID-addressed value. The validity flag and existing hood-source precedence still apply. The unrelated battery fields remain unmapped. Tested with simulated portal data, not on a car. Thanks @AustrixDev for the Scout report.
 
 - **VW companion: Read more Google Maps parking-share previews (#2197).** The parser now accepts a URL-encoded comma or space between coordinates and can read the link from the Android accessibility description as well as visible text. No links are opened and no coordinates are logged. Tested with synthetic previews; the reported phone still needs a retest. Thanks @K3str3l for the share format and follow-up log.
+
+- **EU Data Act: select usable battery charge readings before comparing capture times.** An explicitly invalid high-voltage point cannot return through a name or UUID alias, and an out-of-range value cannot mask a usable sample. If an authoritative high-voltage point competes with several independently timestamped readings, only an unambiguous newer sample can replace it, with its own source and capture time. These cases are covered by synthetic regression tests. This does not confirm the source of the frozen Golf GTE reading in #2371. Thanks to @timo002.
 
 ## [5.10.0b3] - 2026-12-06 — "Read reliability / Verlässliche Fahrzeugdaten"
 
