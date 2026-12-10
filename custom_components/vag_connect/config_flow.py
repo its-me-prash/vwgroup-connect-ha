@@ -3625,6 +3625,23 @@ def _tibber_pkce_challenge(verifier: str) -> str:
 class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
     """Scan interval + S-PIN without full reconfigure."""
 
+    def _single_skoda_bound_key(self, key_map: Any) -> tuple[str, str] | None:
+        """Return the known single vehicle's effective key, if VIN-bound."""
+        if self._config_entry.data.get(CONF_BRAND) != "skoda":
+            return None
+        coord = getattr(self._config_entry, "runtime_data", None)
+        vehicles = getattr(coord, "vehicles", None)
+        if not isinstance(vehicles, dict) or len(vehicles) != 1:
+            return None
+        if not isinstance(key_map, dict):
+            return None
+        vin = str(next(iter(vehicles))).strip().upper()
+        record = key_map.get(vin)
+        key = record.get("key") if isinstance(record, dict) else None
+        if isinstance(key, str) and key.strip():
+            return vin, key.strip()
+        return None
+
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._config_entry = config_entry
         # b1/C1 — state for the optional "add vw.de read channel" sub-flow.
@@ -3753,6 +3770,25 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                         continue  # unchanged
                     _off_map[_vin] = {"key": _val, "source": "manual"}
                 user_input[CONF_SKODA_OFFICIAL_KEYS] = _off_map
+            elif not _clear_official and CONF_SKODA_OFFICIAL_API_KEY in user_input:
+                # On a single-car entry the displayed field edits the key
+                # the transport uses, rather than saving a shadowed fallback.
+                data = self._config_entry.data
+                options = self._config_entry.options
+                stored = options.get(CONF_SKODA_OFFICIAL_KEYS, data.get(CONF_SKODA_OFFICIAL_KEYS))
+                bound = self._single_skoda_bound_key(stored)
+                if bound is not None:
+                    vin, old_key = bound
+                    new_key = str(user_input.pop(CONF_SKODA_OFFICIAL_API_KEY) or "").strip()
+                    fallback = options.get(
+                        CONF_SKODA_OFFICIAL_API_KEY, data.get(CONF_SKODA_OFFICIAL_API_KEY)
+                    )
+                    if fallback is not None:
+                        user_input[CONF_SKODA_OFFICIAL_API_KEY] = fallback
+                    if new_key and new_key != old_key:
+                        user_input[CONF_SKODA_OFFICIAL_KEYS] = {
+                            **stored, vin: {"key": new_key, "source": "manual"}
+                        }
             # #1357 — fold the transient read_priority_<VIN> fields into the
             # CONF_READ_PRIORITY map {VIN: mode}. The value is a plain enum that
             # always renders, so a field set (back) to "auto" DROPS that VIN's entry
@@ -4243,6 +4279,7 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         if current_data.get(CONF_BRAND) == "skoda":
             from .const import (  # noqa: PLC0415
                 CONF_SKODA_OFFICIAL_API_KEY,
+                CONF_SKODA_OFFICIAL_KEYS,
                 CONF_SKODA_OFFICIAL_MODE,
                 SKODA_OFFICIAL_MODE_DEFAULT,
                 SKODA_OFFICIAL_MODES,
@@ -4264,19 +4301,20 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                 mode=SelectSelectorMode.DROPDOWN,
                 translation_key=CONF_SKODA_OFFICIAL_MODE,
             ))
+            _bound_key = self._single_skoda_bound_key(current_options.get(
+                CONF_SKODA_OFFICIAL_KEYS, current_data.get(CONF_SKODA_OFFICIAL_KEYS)
+            ))
+            _displayed_key = _bound_key[1] if _bound_key else current_options.get(
+                CONF_SKODA_OFFICIAL_API_KEY, current_data.get(CONF_SKODA_OFFICIAL_API_KEY, "")
+            )
             schema[vol.Optional(
-                CONF_SKODA_OFFICIAL_API_KEY,
-                default=str(current_options.get(
-                    CONF_SKODA_OFFICIAL_API_KEY,
-                    current_data.get(CONF_SKODA_OFFICIAL_API_KEY, ""),
-                )),
+                CONF_SKODA_OFFICIAL_API_KEY, default=str(_displayed_key),
             )] = _PASSWORD_SELECTOR
             # #1286 (n3roGit) — a switch to clear the stored official API key(s): the
             # manual key AND the auto-enrolled per-VIN map. Until now an auto-enrolled
             # key could not be removed from the UI. Shown only when a key is actually
             # stored. Ticking it + submitting wipes them here (a native login then
             # auto-mints a fresh one on the next update). Default off.
-            from .const import CONF_SKODA_OFFICIAL_KEYS  # noqa: PLC0415
             _has_official = bool(
                 current_options.get(
                     CONF_SKODA_OFFICIAL_API_KEY,

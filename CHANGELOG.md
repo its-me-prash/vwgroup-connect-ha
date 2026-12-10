@@ -46,6 +46,14 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.10.0b5] - 2026-12-13 — "Clearer charging data / Klarere Ladedaten"
+
+### Fixed / Behoben
+
+- **Škoda public API: Edit the key the single-car entry actually uses (#2284).** When a VIN-specific key takes precedence, the existing options field now shows and replaces that key instead of updating an unused fallback. Blank or unchanged submissions preserve key metadata; multi-car key selection is unchanged. Thanks @adaenzer and @kochnorbii for reporting the key and startup symptoms.
+- **Škoda public API: Distinguish access refusals and incomplete reads (#2284).** A documented per-vehicle 403 no longer pauses the official channel for other cars; unknown errors still use the existing backoff. Diagnostics distinguish an empty vehicle response from a successful read without a battery level, without disclosing upstream error text or credentials. This does not change the separate MyŠkoda sign-in. Thanks @adaenzer and @kochnorbii for the diagnostic comparisons.
+- **EU Data Act: Preserve the battery reading's own timestamp when readings agree (#2096).** If a valid HV state of charge has no capture time and an independently timestamped battery-state reading has exactly the same value, select that reading with its own timestamp and source. Disagreements, ambiguous timestamps and already-timed HV readings keep their existing selection rules. Thanks @zeboh for the replay and field observations.
+
 ## [5.10.0b4] - 2026-12-09 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
 
 ### Changed / Geändert
