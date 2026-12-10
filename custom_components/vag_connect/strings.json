@@ -185,6 +185,17 @@
           "companion_agent_token": "A random token is generated for you. Copy it into the agent app; use a different token for every vehicle. Custom tokens need at least 32 characters and 16 distinct characters, with no character making up more than half."
         }
       },
+      "audi_headless": {
+        "title": "Sign in with {brand}",
+        "description": "Enter your {brand} account email and password. The sign-in happens directly — no browser window to open and no address to paste. If {brand} shows a captcha or an extra security screen, you are handed to the browser sign-in automatically. Your password is used only for this sign-in and is not stored.",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "The email address of your {brand} account."
+        }
+      },
       "auth0": {
         "title": "Sign in with {brand} in the browser",
         "description": "{note}This integration can no longer sign in to {brand} with email and password alone — the final step now needs a device check only the official app can pass. The brand's own login page still works:\n\n1. Open this link, preferably in a private browser window: [{authorization_url}]({authorization_url})\n2. Sign in with your {brand} account.\n3. Your browser is then sent to a callback address that cannot load. **That connection error is expected.**\n4. Copy the complete address from the browser's address bar — or, if the browser shows none, the code value from it — and paste it below.\n\nThe link belongs to this attempt only; if it fails, a new one is shown.",
