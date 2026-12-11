@@ -53,16 +53,18 @@ picking between them. So this channel:
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
 import logging
+import re
 import secrets
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
-from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse, urlsplit
 
 from ..exceptions import AuthenticationError, TokenRefreshRetryError
 from ..models import (
@@ -286,6 +288,18 @@ def is_offered(brand: str, *, include_unproven: bool = False) -> bool:
     if b in AUTH0_PROVEN:
         return True
     return include_unproven
+
+
+def is_headless_offered(brand: str) -> bool:
+    """Whether to offer the headless credential sign-in for this brand.
+
+    Gated on :data:`AUTH0_PROVEN`, because the headless login drives the very
+    same code exchange the browser step uses — so it is offered only where that
+    exchange is evidenced to complete (Audi). Everywhere else the browser step
+    is the one put in front of the owner, and a headless login there would spend
+    a password on a guaranteed failure.
+    """
+    return brand.lower() in AUTH0_PROVEN
 
 
 # ---------------------------------------------------------------------------
@@ -901,3 +915,359 @@ class Auth0Grant:
         return self._to_tokens(
             payload, fallback_refresh=refresh_token, fallback_id=id_token
         )
+
+
+# ---------------------------------------------------------------------------
+# Headless credential login (#2373 — the Audi headless build).
+#
+# ``Auth0Grant`` above exchanges a code it is *handed*. The browser sign-in makes
+# the owner fetch that code by hand (open the authorize URL, sign in, copy the
+# callback). This half fetches it WITHOUT a browser: it drives the Auth0 Universal
+# Login page itself with the owner's e-mail + password, then returns the code for
+# the exact same :meth:`Auth0Grant.exchange_code`. It is additive — a second,
+# seamless way to the same token, never a replacement for the browser step, which
+# stays the fallback whenever a real captcha or an unclearable screen appears.
+#
+# Measured working end-to-end on a real Audi account on 2026-12-10: no browser, no
+# captcha, attestation-free exchange, the same token the browser path yields. The
+# mechanics below are that measurement. The VW-Group tenant serves the COMBINED
+# ``/u/login`` screen (e-mail + password in one POST), not Porsche's
+# identifier-first split; posting the split shape made the resume reject the login
+# with "User identifier prompt skipped".
+#
+# Secret discipline matches the rest of the module: the password is POSTed over
+# TLS to the tenant and never logged; the authorization code is returned, never
+# logged; page logging is a ``<title>`` + recognised wall keywords only, never the
+# body, the URL, the e-mail or any form value.
+
+
+class Auth0HeadlessUnavailable(RuntimeError):
+    """The headless credential login could not complete on this account.
+
+    Raised for a captcha, a passkey screen that would not decline, or any other
+    rendered wall the headless flow cannot clear — never for a wrong password
+    (that is :class:`AuthenticationError`). The config flow catches it and falls
+    back to the browser sign-in, which has no such wall, rather than failing.
+    """
+
+
+class Auth0CaptchaRequired(Auth0HeadlessUnavailable):
+    """A real ACUL captcha stands in front of the login.
+
+    A subtype of :class:`Auth0HeadlessUnavailable` so a caller that only wants to
+    fall back to the browser keeps working, while one that wants to say *this
+    needs the browser because of a captcha* can still tell the two apart.
+    """
+
+
+_ACUL_BLOB: Final = re.compile(r'atob\("([A-Za-z0-9+/=]+)"')
+
+
+def _acul_context(html: str) -> dict[str, Any] | None:
+    """Decode the base64 ACUL/transaction blob Auth0 embeds as ``atob("…")``.
+
+    The login page's real state lives here, not in its visible markup: the screen
+    name, the transaction state, and whether a captcha is actually required.
+    Returns ``None`` when the blob is absent or will not decode.
+    """
+    m = _ACUL_BLOB.search(html or "")
+    if not m:
+        return None
+    try:
+        ctx = json.loads(base64.b64decode(m.group(1)).decode("utf-8"))
+    except (ValueError, json.JSONDecodeError):
+        return None
+    return ctx if isinstance(ctx, dict) else None
+
+
+def _acul_screen_name(url: str, html: str) -> str | None:
+    """The ACUL screen name: the context's ``screen.name`` if present, else the
+    path segment after ``/u/`` (``login``, ``login-id``, ``passkey-enrollment``…)."""
+    ctx = _acul_context(html)
+    if isinstance(ctx, dict):
+        screen = ctx.get("screen")
+        name = screen.get("name") if isinstance(screen, dict) else None
+        if isinstance(name, str) and name:
+            return name
+    path = urlsplit(url).path
+    if "/u/" in path:
+        seg = path.split("/u/", 1)[1].split("/", 1)[0].split("?", 1)[0]
+        if seg:
+            return seg
+    return None
+
+
+def _acul_captcha_present(html: str) -> bool:
+    """True ONLY when the ACUL context carries a captcha to solve.
+
+    Every Auth0 login page mentions "captcha" in its JavaScript, so the keyword
+    alone is not a wall — deciding on it aborts a login that would have succeeded
+    (measured 2026-12-10). The real signal is ``screen.captcha`` with an image /
+    provider / site key in the decoded context.
+    """
+    ctx = _acul_context(html)
+    screen = ctx.get("screen") if isinstance(ctx, dict) else None
+    cap = screen.get("captcha") if isinstance(screen, dict) else None
+    if isinstance(cap, dict):
+        return bool(cap.get("image") or cap.get("provider")
+                    or cap.get("siteKey") or cap.get("sitekey"))
+    return False
+
+
+def _page_marker(html: str) -> str:
+    """A short, secret-free description of a rendered page for a log line.
+
+    Only the ``<title>`` and recognised wall keywords — never the body, the URL,
+    the e-mail or any form value — so a stuck login names where it stopped
+    without putting anything sensitive in a log.
+    """
+    title = ""
+    m = re.search(r"<title[^>]*>(.*?)</title>", html or "",
+                  re.IGNORECASE | re.DOTALL)
+    if m:
+        title = re.sub(r"\s+", " ", m.group(1)).strip()[:80]
+    low = (html or "").lower()
+    markers = [kw for kw in (
+        "captcha", "recaptcha", "hcaptcha", "consent", "robot", "challenge",
+        "verify", "blocked", "forbidden", "are you human") if kw in low]
+    parts = []
+    if title:
+        parts.append(f"title={title!r}")
+    if markers:
+        parts.append("markers=" + ",".join(markers))
+    return "; ".join(parts) if parts else "no title/markers"
+
+
+def _code_in(location: str, callback: str) -> str | None:
+    """The ``code`` from a redirect ``Location`` whose path is ``callback``.
+
+    Matches on the callback's path only (never echoing the query, which carries
+    the code and state), so a code is recognised on the route's own callback and
+    nowhere else.
+    """
+    if not location:
+        return None
+    if location.split("?", 1)[0].split("#", 1)[0] != callback:
+        return None
+    codes = parse_qs(urlsplit(location).query).get("code")
+    return codes[0] if codes else None
+
+
+class Auth0HeadlessLogin:
+    """Drive the Auth0 Universal Login page to a code without a browser.
+
+    Bound to a brand and used with a :class:`Route` the same way the browser step
+    is: the route carries the client id and the one callback this tenant
+    registers, and the code the login yields is exchanged on that route by
+    :class:`Auth0Grant`. The PKCE verifier stays with the caller (it owns the
+    exchange); this class never sees it.
+
+    Only ever constructed for a brand on :data:`AUTH0_PROVEN`: the exchange is
+    evidenced for Audi alone, and a headless login into a brand whose exchange
+    cannot complete would spend an owner's password on a guaranteed failure.
+    """
+
+    _SETTLE_S: Final = 2.5  # the ULP needs a moment after the credential POST
+    _MAX_BODY: Final = 200_000
+    _ACUL_SDK: Final = "@auth0/auth0-acul-js@1.2.0"
+    _FORM_HEADERS: Final = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": _USER_AGENT,
+    }
+    _GET_HEADERS: Final = {"User-Agent": _USER_AGENT}
+    _JS_FLAGS: Final = {
+        "js-available": "true", "webauthn-available": "false",
+        "is-brave": "false", "webauthn-platform-available": "false",
+    }
+
+    def __init__(self, session: ClientSession, *, brand: str) -> None:
+        self._session = session
+        self._brand = brand.lower()
+
+    async def _request(
+        self, method: str, url: str, *, data: str | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> tuple[int, str, str]:
+        """One request WITHOUT following redirects; cookies ride the session.
+
+        Returns ``(status, location, body)``. A network or decode failure is a
+        :class:`TokenRefreshRetryError` so the next attempt can simply retry.
+        """
+        from aiohttp import ClientTimeout  # noqa: PLC0415
+
+        try:
+            async with self._session.request(
+                method, url, data=data, headers=dict(headers or {}),
+                allow_redirects=False,
+                timeout=ClientTimeout(total=_REQUEST_TIMEOUT_S),
+            ) as resp:
+                body = (await resp.text(errors="replace"))[: self._MAX_BODY]
+                return resp.status, resp.headers.get("Location", "") or "", body
+        except Exception as exc:  # noqa: BLE001 — network / decode
+            raise TokenRefreshRetryError(
+                f"Auth0 headless login: request failed ({type(exc).__name__})"
+            ) from exc
+
+    async def _skip_passkey(self, url: str, html: str) -> str | None:
+        """Decline an ACUL passkey-enrollment screen; return its resume Location.
+
+        Mirrors ``cariad/auth/porsche.py``'s passkey decline: re-POST the screen's
+        own transaction state with ``action=abort-passkey-enrollment``.
+        """
+        ctx = _acul_context(html)
+        if not isinstance(ctx, dict):
+            return None
+        state = (ctx.get("transaction") or {}).get("state")
+        if not state:
+            return None
+        seed = dict((ctx.get("untrustedData") or {}).get("submittedFormData") or {})
+        seed.update({"state": state, "action": "abort-passkey-enrollment",
+                     "acul-sdk": self._ACUL_SDK})
+        status, loc, _ = await self._request(
+            "POST", url, data=urlencode(seed),
+            headers={**self._FORM_HEADERS, "acul-sdk": self._ACUL_SDK})
+        return loc if status in (301, 302, 303, 307, 308) and loc else None
+
+    async def _follow_to_code(self, location: str, base: str, callback: str) -> str:
+        """Walk the resume chain (cookies carried by the session) to the callback
+        code. Declines a passkey screen and keeps going; a real captcha or any
+        other rendered page is the wall and raises, so the caller can fall back to
+        the browser sign-in. Logs each hop host+path+status only — never the query
+        that carries the state or the code."""
+        current = base
+        for _ in range(12):
+            if not location:
+                raise Auth0HeadlessUnavailable("resume chain stopped with no next step")
+            code = _code_in(location, callback)
+            if code:
+                return code
+            target = urljoin(current, location)
+            if target.split("?", 1)[0] == callback:
+                code = _code_in(target, callback)
+                if code:
+                    return code
+                raise Auth0HeadlessUnavailable("reached the callback without a code")
+            status, loc2, body = await self._request(
+                "GET", target, headers=self._GET_HEADERS)
+            where = urlsplit(target)
+            _LOGGER.debug("Auth0 headless: chain %s%s -> HTTP %d",
+                          where.hostname, where.path, status)
+            if status in (301, 302, 303, 307, 308):
+                current, location = target, loc2
+                continue
+            if status == 200:
+                screen = _acul_screen_name(target, body)
+                if screen and "passkey" in screen:
+                    resumed = await self._skip_passkey(target, body)
+                    if resumed:
+                        current, location = target, resumed
+                        continue
+                    raise Auth0HeadlessUnavailable(
+                        "passkey-enrollment decline did not resume")
+                if _acul_captcha_present(body):
+                    raise Auth0CaptchaRequired(
+                        f"captcha in the resume chain; {_page_marker(body)}")
+                raise Auth0HeadlessUnavailable(
+                    f"resume chain reached an unclearable page "
+                    f"(screen={screen or '?'}; {_page_marker(body)})")
+            raise Auth0HeadlessUnavailable(
+                f"resume chain stopped with HTTP {status} at "
+                f"{where.hostname}{where.path}")
+        raise Auth0HeadlessUnavailable("resume chain did not reach the callback")
+
+    async def login(
+        self, authorize_url: str, route: Route, *, email: str, password: str,
+    ) -> str:
+        """Sign in with credentials and return an authorization code for ``route``.
+
+        ``authorize_url`` is the one the caller built for this attempt
+        (:func:`authorization_url_for`) — the PKCE challenge and state it carries
+        must match the verifier the caller keeps for the exchange.
+
+        Raises :class:`AuthenticationError` for a wrong e-mail/password,
+        :class:`Auth0CaptchaRequired` / :class:`Auth0HeadlessUnavailable` for a
+        captcha or any wall the headless flow cannot clear (so the caller falls
+        back to the browser sign-in), and :class:`TokenRefreshRetryError` on a
+        network failure. The returned code is single use and bound to ``route`` by
+        PKCE; exchange it with :meth:`Auth0Grant.exchange_code`.
+        """
+        callback = route.redirect_uri.split("?", 1)[0]
+        sp = urlsplit(authorize_url)
+        base = f"{sp.scheme}://{sp.netloc}"
+
+        # 1) GET /authorize (no redirect) → the login-screen Location + the Auth0
+        #    transaction state. An existing SSO session can answer with the code
+        #    straight away, with no form to fill.
+        status, loc, body = await self._request(
+            "GET", authorize_url, headers=self._GET_HEADERS)
+        if not loc:
+            _LOGGER.debug("Auth0 headless: /authorize did not redirect (HTTP %d; %s)",
+                          status, _page_marker(body))
+            raise Auth0HeadlessUnavailable(
+                f"/authorize did not reach a login screen (HTTP {status})")
+        code = _code_in(loc, callback)
+        if code:
+            return code
+        auth0_state = (parse_qs(urlsplit(loc).query).get("state") or [""])[0]
+
+        # 2) Render the login screen so the transaction is initialised; its path
+        #    distinguishes the combined screen (/u/login) from identifier-first
+        #    (/u/login/identifier).
+        screen_url = urljoin(base, loc)
+        status, loc2, body = await self._request(
+            "GET", screen_url, headers=self._GET_HEADERS)
+        hops = 0
+        while status in (301, 302, 303, 307, 308) and loc2 and hops < 4:
+            screen_url = urljoin(screen_url, loc2)
+            status, loc2, body = await self._request(
+                "GET", screen_url, headers=self._GET_HEADERS)
+            hops += 1
+        screen_path = urlsplit(screen_url).path
+        auth0_state = (parse_qs(urlsplit(screen_url).query).get("state")
+                       or [auth0_state])[0]
+        if status == 200 and _acul_captcha_present(body):
+            raise Auth0CaptchaRequired(
+                f"captcha at the login screen; {_page_marker(body)}")
+        if not auth0_state:
+            raise Auth0HeadlessUnavailable(
+                "no login-transaction state in the authorize redirect")
+        if "/u/login/identifier" in screen_path:
+            # Identifier-first (Porsche's shape). The VW-Group tenant serves the
+            # combined screen; if it ever presents this one, the browser step is
+            # the proven path rather than a second, unproven POST sequence here.
+            raise Auth0HeadlessUnavailable(
+                "tenant presented the identifier-first login; use the browser "
+                "sign-in")
+
+        # 3) COMBINED login: e-mail + password in ONE POST to /u/login.
+        data = urlencode({
+            "state": auth0_state, "username": email, "password": password,
+            "action": "default", **self._JS_FLAGS})
+        login_url = f"{base}/u/login?state={auth0_state}"
+        status, loc, body = await self._request(
+            "POST", login_url, data=data, headers=self._FORM_HEADERS)
+        if status in (400, 401):
+            raise AuthenticationError(
+                "Auth0 headless login rejected the e-mail or password")
+        if status == 200:
+            if _acul_captcha_present(body):
+                raise Auth0CaptchaRequired(
+                    f"captcha at the login step; {_page_marker(body)}")
+            screen = _acul_screen_name(login_url, body)
+            if screen and "passkey" in screen:
+                loc = await self._skip_passkey(login_url, body) or ""
+                if not loc:
+                    raise Auth0HeadlessUnavailable(
+                        "passkey-enrollment decline did not resume")
+            else:
+                _LOGGER.debug(
+                    "Auth0 headless: login step rendered a page (screen=%s; %s)",
+                    screen or "?", _page_marker(body))
+                raise Auth0HeadlessUnavailable(
+                    f"login step did not redirect (screen={screen or '?'})")
+        elif status not in (301, 302, 303, 307, 308) or not loc:
+            raise Auth0HeadlessUnavailable(f"login POST returned HTTP {status}")
+
+        # 4) Settle, then follow the resume chain to the callback's ?code=.
+        await asyncio.sleep(self._SETTLE_S)
+        return await self._follow_to_code(loc, base, callback)

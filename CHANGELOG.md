@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Audi: sign in with your e-mail and password, no browser (#1712).** A new setup step signs in to Audi directly with the account e-mail and password and exchanges the same token the browser sign-in produces — nothing to open, no address to paste. If Audi shows a captcha or an extra security screen, the flow hands over to the browser sign-in automatically. The password is used only for this sign-in and is not stored; only the refresh token is kept, exactly as with the browser sign-in. Verified once end to end on a real Audi account; the tests pin the mechanics against mocked sign-in hops. <!-- no-credit: maintainer feature tracked in #1712 -->
+
 ## [5.10.0b4] - 2026-12-09 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
 
 ### Changed / Geändert
