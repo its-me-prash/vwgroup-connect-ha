@@ -212,6 +212,17 @@
           "reauth_auth0": "Logga in via webbläsaren (rekommenderas)",
           "reauth_credentials": "Ange e-post + lösenord (endast EU Data Act-portalen)"
         }
+      },
+      "audi_headless": {
+        "title": "Logga in med {brand}",
+        "description": "Ange e-postadressen och lösenordet för ditt {brand}-konto. Inloggningen sker direkt — inget webbläsarfönster som behöver öppnas och ingen adress att klistra in. Om {brand} visar en captcha eller en extra säkerhetsskärm skickas du automatiskt vidare till inloggning i webbläsaren. Ditt lösenord används bara för den här inloggningen och sparas inte.",
+        "data": {
+          "username": "E-postadress",
+          "password": "Lösenord"
+        },
+        "data_description": {
+          "username": "E-postadressen för ditt {brand}-konto."
+        }
       }
     },
     "error": {

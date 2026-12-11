@@ -212,6 +212,17 @@
           "reauth_auth0": "Log ind via browseren (anbefalet)",
           "reauth_credentials": "Indtast e-mail + adgangskode (kun EU Data Act-portal)"
         }
+      },
+      "audi_headless": {
+        "title": "Log ind med {brand}",
+        "description": "Indtast e-mailadressen og adgangskoden til din {brand}-konto. Login sker direkte — der er ikke noget browservindue, der skal åbnes, og ingen adresse, der skal indsættes. Hvis {brand} viser en captcha eller et ekstra sikkerhedstrin, sendes du automatisk videre til login i browseren. Din adgangskode bruges kun til dette login og gemmes ikke.",
+        "data": {
+          "username": "E-mailadresse",
+          "password": "Adgangskode"
+        },
+        "data_description": {
+          "username": "E-mailadressen til din {brand}-konto."
+        }
       }
     },
     "error": {

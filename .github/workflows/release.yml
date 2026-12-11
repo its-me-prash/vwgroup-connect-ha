@@ -243,7 +243,7 @@ jobs:
       # at the tag, where hacs.json sits. We do the same. Manual installers use
       # the GitHub-provided "Source code (zip)".
       - name: GitHub Release erstellen
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
         with:
           body_path: /tmp/release_notes.md
           name: "VW Group Connect v${{ steps.version.outputs.version }}"

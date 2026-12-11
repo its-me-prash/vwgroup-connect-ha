@@ -212,6 +212,17 @@
           "reauth_auth0": "Iniciar sesión a través del navegador (recomendado)",
           "reauth_credentials": "Introducir correo + contraseña (solo portal EU Data Act)"
         }
+      },
+      "audi_headless": {
+        "title": "Iniciar sesión con {brand}",
+        "description": "Introduce el correo electrónico y la contraseña de tu cuenta de {brand}. El inicio de sesión se hace directamente — no hay que abrir ninguna ventana del navegador ni pegar ninguna dirección. Si {brand} muestra un captcha o una pantalla de seguridad adicional, pasarás automáticamente al inicio de sesión en el navegador. Tu contraseña se usa solo para este inicio de sesión y no se guarda.",
+        "data": {
+          "username": "Dirección de correo electrónico",
+          "password": "Contraseña"
+        },
+        "data_description": {
+          "username": "La dirección de correo electrónico de tu cuenta de {brand}."
+        }
       }
     },
     "error": {

@@ -1,12 +1,12 @@
 # App Atlas — Cross-Brand Summary
 
-> Auto-generated · Last refreshed: 2026-12-03 03:13 UTC
+> Auto-generated · Last refreshed: 2026-12-07 14:19 UTC
 
 | Brand | Android package | Latest version | Source | Expected backend | OLA enforced? |
 |---|---|---|---|---|---|
 | **SEAT** | `com.seat.myseat.ola` | `3.0.2` | `google_play` | `ola` |  |
 | **CUPRA** | `com.cupra.mycupra` | `3.0.2` | `google_play` | `ola` |  |
-| **Volkswagen EU (We Connect ID)** | `com.volkswagen.weconnect` | `4.10.1` | `google_play` | `cariad_bff` |  |
+| **Volkswagen EU (We Connect ID)** | `com.volkswagen.weconnect` | `4.12.2` | `google_play` | `cariad_bff` |  |
 | **Audi (myAudi)** | `de.myaudi.mobile.assistant` | `5.10.1` | `google_play` | `cariad_bff` |  |
 | **Škoda (MyŠkoda)** | `cz.skodaauto.myskoda` | `8.19.0` | `google_play` | `mysmob` |  |
 | **Volkswagen US/CA (myVW)** | `com.vw.carnet.release` | `2026.9.29-9674` | `google_play` | `con_veh_net` |  |
