@@ -39,6 +39,21 @@ _BASE = "https://public.api.connect.skoda-auto.cz/api/v1"
 _TIMEOUT = ClientTimeout(total=30)
 _USER_AGENT = "vwgroup-connect-ha (Home Assistant)"
 
+# Only the documented per-vehicle refusals are isolated from the shared
+# backoff. A generic 403 can also represent a gateway-wide failure.
+_READ_REFUSALS = {
+    "https://public.api.connect.skoda-auto.cz/problems/api-key-not-authorized":
+        "403 key not authorized",
+    "https://public.api.connect.skoda-auto.cz/problems/operation-not-authorized":
+        "403 vehicle access not authorized",
+}
+
+
+class SkodaOfficialVehicleRefused(AuthenticationError):
+    """A documented public-API access refusal for this vehicle."""
+
+    status = 403
+
 
 def _to_bool_open(value: Any) -> bool | None:
     """Map an overall-status string to open=True / closed=False."""
@@ -241,9 +256,16 @@ class SkodaOfficialClient:
             raise AuthenticationError(
                 "Škoda official API: key rejected (401) — expired or wrong vehicle"
             )
+        if status == 403 and isinstance(body, dict):
+            problem_type = body.get("type")
+            if isinstance(problem_type, str) and problem_type in _READ_REFUSALS:
+                raise SkodaOfficialVehicleRefused(_READ_REFUSALS[problem_type])
         if status != 200 or not isinstance(body, dict):
             raise APIError(status, f"{_BASE}/vehicles/{vin}", str(body)[:200])
-        return self._parse_vehicle(vin, body.get("vehicle") or body)
+        vehicle = body.get("vehicle")
+        if not isinstance(vehicle, dict) or not vehicle:
+            return VehicleData(vin=vin, no_data=True)
+        return self._parse_vehicle(vin, vehicle)
 
     # -- parse ----------------------------------------------------------------
 
