@@ -9,16 +9,15 @@ read through the supplementary vw.de channel plus the EU Data Act portal._
 | Surface | Result |
 |---|---|
 | `details/de-DE` equipment list | **works**; full list exposed on `equipment_count` (unrecorded) and in device diagnostics |
-| `vehicles/{vin}/measurements` with a standard HTTP/2 client | **works** — `200` for `range`, `fuelLevel` and `odometer`, also as one combined request |
-| same cookies in the HA container (bundled httpx 2.14.0) | **403 / BFF 4004 missingUserConsent** |
-| `charging/status`, `maintenance/status`, `fuel/status`, `usercapabilities`, `details`, `vehicleimages` | work in the HA container (200) |
+| `vehicles/{vin}/measurements` | **works headless** — `200` for `range`, `fuelLevel` and `odometer`, also as one combined request |
+| `charging/status`, `maintenance/status`, `fuel/status`, `usercapabilities`, `details`, `vehicleimages` | work headless (200) |
 | `parkingposition` | **401 / BFF 4003 unauthorizedCall** in every tested variant |
 | `vw-de-vwd` realm | **not needed**; it cannot be completed headless (`consent_required`) |
 
-The refusal is **not** a browser-only entitlement and **not** a missing scope or
-cookie. The same persisted session answers `200` from a plain HTTP/2 client and
-`403 / 4004` from the client bundled with Home Assistant. The remaining
-difference is the HTTP/2/TLS client fingerprint, not the request content.
+The earlier `403 / BFF 4004 missingUserConsent` on measurements was a **bug in
+our own URL**, not an entitlement: the `gdc` was passed as the `ids` argument,
+so the request carried `?id=myvw-wcar-prod` instead of the measurement ids.
+With the correct `id`, the same session answers `200`.
 
 ## 2. Equipment list
 
@@ -81,48 +80,47 @@ creates no new entities.
 The old `selectivestatus?jobs=measurements` probe is **404** through the proxy;
 the dedicated endpoint above is the one the web app uses.
 
-## 4. The client-fingerprint finding
+## 4. The 4004: a malformed `id`
 
-A clean interactive e-mail-OTP sign-in was performed; the resulting cookies
-were then used by two clients against the same endpoint:
+`build_vcf_measurements_url()` has the signature
 
-| Client | Result |
-|---|---|
-| plain `aiohttp` + `httpx 0.29.0` (HTTP/2), same cookie jar | **200** for `range`, `fuelLevel`, `odometer` and every combination |
-| Home Assistant container, bundled `httpx 2.14.0`, same cookie file | **403 / BFF 4004** |
+```python
+build_vcf_measurements_url(vin, ids=_VCF_MEASUREMENT_IDS, gdc=None)
+```
 
-The request content was verified to be identical:
+and the first integration call site passed the platform as a **positional**
+second argument:
 
-- the **Cookie header** names, values and order hashed byte-for-byte identical on
-  both sides (14 cookies, including `SESSION`, `salt`, `csrf_token`);
-- the connector headers are the same (`User-Agent`, `Accept`,
-  `Accept-Language`, `Referer`, `Content-Type: application/json;version=1`,
-  `traceId`, `X-CSRF-TOKEN`);
-- the URL and `gdc` are the same (`myvw-wcar-prod`);
-- the response is `x-proxy-request: true` in both cases, i.e. the authproxy
-  attached a bearer.
+```python
+build_vcf_measurements_url(vin, self._gdc(vin))   # ids = "myvw-wcar-prod"
+```
 
-What was ruled out as the cause:
+The resulting URL was
 
-| Variant | Result |
-|---|---|
-| `id=range` only vs the full triple | both 200 outside HA |
-| browser header set (`DNT`, `Sec-Fetch-*`, `Origin`, `TE: trailers`, `en-US`) | still 4004 in HA |
-| plain default TLS context instead of HA's cipher list | still 4004 in HA |
-| all v1/v2 consents granted (`consentDecisionRequired=false`) | no change |
-| vwd realm and post-login handshake | removed; not needed |
-| silent refresh vs interactive login | same cookies, same outcome |
+```
+…/measurements?gdc=myvw-wcar-prod&resourceHost=myvw-vcf-prod&id=myvw-wcar-prod
+```
 
-The only remaining variable is the **HTTP/2/TLS client fingerprint of the
-bundled httpx (`2.14.0`)**. The authproxy apparently treats that client as a
-non-web-app client and withholds the consent-linked scope, which the BFF reports
-as `4004 missingUserConsent`. This is an environment limitation: the
-integration cannot replace Home Assistant's bundled HTTP client, and spoofing a
-browser TLS fingerprint is out of scope.
+The BFF answered `403 / BFF 4004 missingUserConsent` — a misleading error for an
+invalid measurement id. Two observations confirmed it:
 
-The integration therefore keeps the read **fail-soft with a 30-minute backoff**
-instead of a permanent latch: a future HA/httpx change or a VW-side change gets
-a fresh attempt, without polling a refused endpoint on every cycle.
+- direct requests with the correct `id=range,fuelLevel,odometer` returned `200`
+  with the **same persisted session and cookies**;
+- the same client with the malformed `id=myvw-wcar-prod` returned `4004`.
+
+The fix is one keyword:
+
+```python
+build_vcf_measurements_url(vin, gdc=self._gdc(vin))
+```
+
+A regression test in `tests/test_vwde_measurements_equipment.py` asserts that
+the query carries `id=range,fuelLevel,odometer` and `gdc=myvw-wcar-prod`.
+
+During the investigation, the same cookies/headers were compared across clients
+and containers (including the HA container's bundled httpx and TLS context); all
+of those were red herrings. The only variable that changed the answer was the
+`id` query value.
 
 ## 5. Authproxy login findings
 
@@ -132,7 +130,6 @@ The credential POST already used `_MAX_SSO_REDIRECTS` (30), but the **OTP POST
 used the transport default of 10**. The multi-realm sign-in continues past ten
 redirects; the 10-hop default raised `H2TooManyRedirects` and the flow was
 misreported as a redirect loop. The OTP POST now uses the same 30-hop budget.
-This is a real bug fix, independent of the measurements entitlement.
 
 ### 5.2 Cookie scope
 
@@ -189,7 +186,8 @@ GET  /app/authproxy/vwag-weconnect/proxy/api/v2/consents/required
 ```
 
 It was implemented and exercised during the investigation. It is **not
-shipped**: the request content is not what stands between the client and a 200.
+shipped**: the normal login already reaches measurements, so the extra requests
+buy nothing.
 
 ## 7. Consents
 
@@ -229,6 +227,9 @@ Hardcoding is not an option:
 - it is a personal credential and must never be committed,
 - session cookies expire and are not portable across users or cars.
 
+This was never needed for measurements: a normal headless login reaches the
+endpoint once the `id` is correct.
+
 ## 10. Reproduction / diagnostics
 
 - `scripts/vwde_masterdata_probe.py` checks the authproxy endpoints, including
@@ -237,22 +238,17 @@ Hardcoding is not an option:
   `probe_outcomes.vwde_measurements`, `probe_outcomes.parkingposition`.
 - The per-device diagnostics download carries the vehicle dict, including the
   full equipment list.
-- To compare clients: sign in once, save `export_cookies()`, then run the same
-  GET from another HTTP/2 client with the same cookie header. A 200/4004 split
-  with an identical Cookie header isolates the transport, not the session.
+- The measurements URL is built by `build_vcf_measurements_url(vin, ids, gdc)`;
+  pass `gdc` as a keyword, never as the second positional argument.
 
 ## 11. Future work
 
-1. **Re-test the endpoint when Home Assistant's bundled httpx changes.** The
-   same session works with a standards-compliant HTTP/2 client; the refusal is
-   client-specific today.
-2. **Alternative HTTP/2 transport.** A client whose fingerprint matches the
-   working one (or a plain browser) would likely get `200`. Shipping a browser
-   TLS stack inside the integration is not justified for one optional read.
-3. **Parking position**: re-check only if VW grants the website identity the
+1. **Parking position**: re-check only if VW grants the website identity the
    live-position service.
-4. **Equipment**: already complete; optionally split the large list into a
+2. **Equipment**: already complete; optionally split the large list into a
    separate diagnostics key if the attribute ever becomes unwieldy.
+3. **Backoff**: keep the 30-minute backoff as a safety for a genuinely refused
+   session; it should not trigger for the normal read.
 
 ## 12. References
 

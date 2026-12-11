@@ -68,6 +68,34 @@ def test_vcf_measurements_url_custom_ids_and_gdc() -> None:
     assert "fuelLevel" not in url
 
 
+async def test_get_measurements_passes_gdc_as_gdc_not_as_ids() -> None:
+    """Regression: the gdc is a keyword, not the second positional (``ids``).
+
+    ``build_vcf_measurements_url(vin, ids, gdc)`` takes ``ids`` second. Passing
+    ``self._gdc(vin)`` positionally sent ``?id=myvw-wcar-prod``, which the BFF
+    answered with ``403 / 4004 missingUserConsent``.
+    """
+    from urllib.parse import parse_qs, urlparse
+
+    conn = WebsiteAuthProxyConnector(None, "u@x.z", "pw")  # type: ignore[arg-type]
+    conn._ensure_backend = AsyncMock()  # type: ignore[method-assign]
+    conn._gdc = lambda vin: "myvw-wcar-prod"  # type: ignore[method-assign]
+    seen: dict[str, str] = {}
+
+    async def fake_get_json(url: str, **kwargs: object) -> dict[str, object]:
+        seen["url"] = url
+        conn.probe_outcomes["vwde_measurements"] = "200"
+        return {"data": []}
+
+    conn._get_json = fake_get_json  # type: ignore[method-assign]
+
+    await conn.get_measurements(VIN)
+
+    query = parse_qs(urlparse(seen["url"]).query)
+    assert query["id"] == ["range,fuelLevel,odometer"]
+    assert query["gdc"] == ["myvw-wcar-prod"]
+
+
 _MEASUREMENTS = {
     "data": [
         {

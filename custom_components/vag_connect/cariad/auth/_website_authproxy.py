@@ -1152,11 +1152,11 @@ class WebsiteAuthProxyConnector:
         self._measurements_probe_tries: int = 0
         self._measurements_available: bool = False
         self._measurements_subpath: str | None = None
-        # Dedicated VCF measurements read (range/fuelLevel/odometer). A 4004
-        # missingUserConsent / 403 / 404 is a client/session state, not a car
-        # property: the same persisted session answers 200 from a standard
-        # HTTP/2 client (2026-12-11). Back off for the interval below so a
-        # refused client is not polled every cycle.
+        # Dedicated VCF measurements read (range/fuelLevel/odometer). A 4004 /
+        # 403 / 404 is backed off for the interval below instead of latched
+        # forever, so a genuinely refused session is not polled every cycle.
+        # (The original 4004 was a malformed ``id``: the gdc passed as ids; see
+        # build_vcf_measurements_url.)
         self._measurements_refused_until: float = 0.0
 
         # #923/#1157 — last outcome of each experimental probe, surfaced in
@@ -1188,12 +1188,10 @@ class WebsiteAuthProxyConnector:
     _POSITION_PROBE_MAX_TRIES = 4
     _SOH_PROBE_MAX_TRIES = 4
     _MEASUREMENTS_PROBE_MAX_TRIES = 4
-    # A refused VCF measurements read backs off instead of latching forever.
-    # The refusal is a client/session state, not a permanent car property: the
-    # identical Cookie header answers 200 from a standard HTTP/2 client and
-    # 4004 from the client bundled with Home Assistant (2026-12-11). 30 min
-    # matches the website session lifetime, so a later attempt lands on a new
-    # session (or a changed client) rather than hammering a refused one.
+    # A refused VCF measurements read backs off instead of latching forever, so
+    # a genuinely refused session is not polled every cycle. 30 min matches the
+    # website session lifetime. (The original 4004 was a malformed ``id``, not a
+    # refusal; the read now sends the measurement ids.)
     _MEASUREMENTS_REFUSED_BACKOFF_S = 30 * 60
 
     def _should_probe_soh(self) -> bool:
@@ -2841,13 +2839,11 @@ class WebsiteAuthProxyConnector:
         ``vwde_measurements``; the mapper applies per-field freshness, so an
         older charging/maintenance stamp can never overwrite a newer measurement.
 
-        A 4004 missingUserConsent (or a 403/404) is a client/session state, not
-        a permanent car property: the identical Cookie header answers 200 from a
-        standard HTTP/2 client and 4004 from the client bundled with Home
-        Assistant (verified 2026-12-11). It is backed off for
-        ``_MEASUREMENTS_REFUSED_BACKOFF_S`` so a refused client is not polled
-        every cycle, while a later attempt (new session or changed client) gets
-        a fresh chance instead of a permanent latch.
+        A 4004 missingUserConsent (or a 403/404) is backed off for
+        ``_MEASUREMENTS_REFUSED_BACKOFF_S`` so a genuinely refused session is
+        not polled every cycle, while a later attempt gets a fresh chance
+        instead of a permanent latch. (The original 4004 came from a malformed
+        ``id`` — the gdc passed as ids.)
         """
         from .._authproxy import build_vcf_measurements_url  # noqa: PLC0415
 
@@ -2856,7 +2852,7 @@ class WebsiteAuthProxyConnector:
 
         await self._ensure_backend(vin)
         body = await self._get_json(
-            build_vcf_measurements_url(vin, self._gdc(vin)),
+            build_vcf_measurements_url(vin, gdc=self._gdc(vin)),
             accept="*/*",
             soft=True,
             optional=True,
