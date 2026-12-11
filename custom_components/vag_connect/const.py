@@ -507,6 +507,18 @@ CONF_ABRP_ENABLE              = "abrp_enable"
 CONF_ABRP_API_KEY            = "abrp_api_key"
 CONF_ABRP_USER_TOKEN         = "abrp_user_token"
 
+# Spritmonitor.de charging log — OPTIONAL, default off. Stored in entry.data as
+# {"token": <the user's Spritmonitor API token>, "cars": {vin: target}}, where
+# a target names the Spritmonitor vehicle + electricity tank and the moment
+# sending was switched on for that car (no backfill). A car without a target
+# sends nothing; with no token nothing is sent at all. Set in the options
+# ("Spritmonitor.de charging log"), never logged. See spritmonitor.py.
+CONF_SPRITMONITOR             = "spritmonitor"
+# The brands whose backend reports finished charging sessions with their
+# energy (recent_charging_sessions). Volkswagen EU and Audi only report live
+# values, so they stay out until a session record is confirmed for them.
+SPRITMONITOR_BRANDS: tuple[str, ...] = ("skoda", "seat", "cupra", "porsche")
+
 # Supported brands — must match CariadClientFactory.create() keys
 BRANDS = {
     "audi":           "Audi (myAudi)",

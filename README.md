@@ -201,6 +201,26 @@ You can also call the **`vag_connect.abrp_send`** service directly (target a dev
 
 ---
 
+## Spritmonitor.de charging log
+
+Files each finished charging session as an entry in your vehicle's logbook on [Spritmonitor.de](https://www.spritmonitor.de/), the fuel and charging logbook, so you no longer type charges in by hand. **Škoda, SEAT, CUPRA and Porsche** — the brands whose backend reports finished sessions with their energy. Volkswagen and Audi are not supported yet.
+
+**1. On Spritmonitor.de:** have a vehicle with an electricity tank (fuel type *Electricity*), and set its **battery capacity** (*Edit vehicle*) so the charge level can be stored. Then create an API token: *Change password → API Access Tokens → Create new token*.
+
+**2. In Home Assistant:** Integration → **Configure** → tick *Set up the Spritmonitor.de charging log*, paste the token, then pick a car, tick *Send this car's charges* and choose its Spritmonitor vehicle. For a second car, open the step again.
+
+What happens then:
+
+- **One entry per plug-in, about an hour after the cable comes out** (so the backend's session list holds the whole charge). The session's own kWh (marked as the car's figure), the odometer read while the car stood on the cable, the charge level at the end (100 % is a full charge, anything less a partial one with its level), the charging duration and AC/DC.
+- **Only complete sessions.** A session without its energy, or a plug-in the integration saw no odometer for (for example while Home Assistant was off), is skipped and logged, never estimated. If the charge level at the end isn't known reliably (a short stop the car drove off from before the next poll), the charge goes as a partial one without a level: Spritmonitor carries its energy on to the next charge, so your consumption stays right.
+- **No backfill.** Sending starts with the next charge after you switch it on.
+- **Never twice.** Each entry carries a key derived from the plug-in; Spritmonitor stores a resend as the same entry.
+- A refused token is reported once in the log and sending pauses until you enter a new one. Leave the token empty to stop sending for every car.
+
+> 🔒 **Privacy:** sent only for the cars you switch on, to `api.spritmonitor.de` under your own token: date, odometer, energy in kWh, charge level at the end, charging duration and AC/DC. No location, no VIN. See [PRIVACY.md](PRIVACY.md).
+
+---
+
 ## iOS Live Activity — charging countdown on the Lock Screen
 
 A native **Live Activity** (Lock Screen + Dynamic Island) that counts down to your car finishing its charge, with a state-of-charge progress bar. The integration already exposes an **absolute** charge-finish timestamp (`sensor.*_charge_complete_eta` on every EV), so iOS can tick the countdown on its own — no per-second push.

@@ -3735,6 +3735,11 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         self._oobd_pending_options: dict[str, Any] = {}
         # Options stashed while the "switch to volkswagen.de only" confirm step runs.
         self._ovo_pending_options: dict[str, Any] = {}
+        # Spritmonitor.de charging log: options stashed while its two steps
+        # run, plus the token and the logbook tanks the first step read.
+        self._osm_pending_options: dict[str, Any] = {}
+        self._osm_token: str = ""
+        self._osm_targets: list[Any] = []
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -3879,6 +3884,9 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
             # is applied right here for the same reason: a sub-flow further
             # down returns early, and the request must not be lost with it.
             _link_obd = bool(user_input.pop("link_obd_source", False))
+            # Spritmonitor.de setup switch: popped here, before any branch can
+            # return, so it is never stored as an option.
+            _setup_spritmonitor = bool(user_input.pop("spritmonitor_setup", False))
             if user_input.pop("remove_obd_source", False) and (
                 CONF_DRIVEPULSE_LINKS in self._config_entry.data
             ):
@@ -3926,6 +3934,11 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
             if user_input.pop(CONF_SUPPLEMENTARY_TIBBER, False):
                 self._otib_pending_options = dict(user_input)
                 return await self.async_step_add_tibber()
+            # Spritmonitor.de charging log: token, then which car files its
+            # charges in which Spritmonitor vehicle. Saved when the steps finish.
+            if _setup_spritmonitor and self._spritmonitor_possible():
+                self._osm_pending_options = dict(user_input)
+                return await self.async_step_spritmonitor()
             # b11 — OFF-switch for the supplementary channels. Without this a
             # channel could only ever be ADDED (the toggles above route on True),
             # so a stuck/dead/redundant supplementary kept failing every restart
@@ -4300,6 +4313,10 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         # shows only while a link map exists.
         if self._obd_link_possible():
             schema[vol.Optional("link_obd_source", default=False)] = _BOOL_SELECTOR
+        # Spritmonitor.de charging log: only for the brands whose backend
+        # reports finished charging sessions with their energy.
+        if self._spritmonitor_possible():
+            schema[vol.Optional("spritmonitor_setup", default=False)] = _BOOL_SELECTOR
         if current_data.get(CONF_DRIVEPULSE_LINKS):
             schema[vol.Optional(
                 "remove_obd_source", default=False,
@@ -4928,6 +4945,147 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
             if isinstance(other_links, dict) and dev_id in other_links.values():
                 return True
         return False
+
+    # ── Spritmonitor.de charging log ────────────────────────────────────────
+
+    def _spritmonitor_possible(self) -> bool:
+        """The entry's brand reports finished sessions, and it has a car."""
+        from .const import SPRITMONITOR_BRANDS  # noqa: PLC0415
+
+        if self._config_entry.data.get(CONF_BRAND) not in SPRITMONITOR_BRANDS:
+            return False
+        _coord = getattr(self._config_entry, "runtime_data", None)
+        _vehicles = getattr(_coord, "vehicles", None)
+        return isinstance(_vehicles, dict) and bool(_vehicles)
+
+    def _spritmonitor_save(self, stored: dict[str, Any] | None) -> None:
+        new_data = {**self._config_entry.data}
+        from .const import CONF_SPRITMONITOR  # noqa: PLC0415
+
+        if stored is None:
+            new_data.pop(CONF_SPRITMONITOR, None)
+        else:
+            new_data[CONF_SPRITMONITOR] = stored
+        self.hass.config_entries.async_update_entry(self._config_entry, data=new_data)
+        self.hass.async_create_task(
+            self.hass.config_entries.async_reload(self._config_entry.entry_id)
+        )
+
+    async def async_step_spritmonitor(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """The user's Spritmonitor API token. Empty switches the log off."""
+        from homeassistant.helpers.aiohttp_client import (  # noqa: PLC0415
+            async_get_clientsession,
+        )
+
+        from . import spritmonitor as sm  # noqa: PLC0415
+        from .const import CONF_SPRITMONITOR  # noqa: PLC0415
+
+        stored = self._config_entry.data.get(CONF_SPRITMONITOR)
+        stored = stored if isinstance(stored, dict) else {}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token = str(user_input.get("spritmonitor_token") or "").strip()
+            if not token:
+                # No token: nothing is sent for any car of this entry.
+                self._spritmonitor_save(None)
+                return self.async_create_entry(
+                    title="", data=self._osm_pending_options
+                )
+            result, targets = await sm.async_targets(
+                async_get_clientsession(self.hass), token=token
+            )
+            if result is sm.Result.REJECTED:
+                errors["base"] = "spritmonitor_token_refused"
+            elif result is sm.Result.APP_REFUSED:
+                errors["base"] = "spritmonitor_app_refused"
+            elif result is not sm.Result.OK:
+                errors["base"] = "spritmonitor_unreachable"
+            elif not targets:
+                errors["base"] = "spritmonitor_no_tank"
+            else:
+                self._osm_token = token
+                self._osm_targets = targets
+                return await self.async_step_spritmonitor_vehicle()
+        return self.async_show_form(
+            step_id="spritmonitor",
+            data_schema=vol.Schema({
+                vol.Optional(
+                    "spritmonitor_token",
+                    default=str(stored.get("token") or ""),
+                ): _SPIN_SELECTOR,
+            }),
+            errors=errors,
+        )
+
+    async def async_step_spritmonitor_vehicle(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """One car: whether it sends, and to which Spritmonitor vehicle.
+
+        Like the OBD link, one car per pass. Switching a car on, or moving it
+        to another Spritmonitor vehicle, starts from now: charges before that
+        are never sent.
+        """
+        from datetime import datetime, timezone  # noqa: PLC0415
+
+        from .const import CONF_SPRITMONITOR  # noqa: PLC0415
+
+        stored = self._config_entry.data.get(CONF_SPRITMONITOR)
+        stored = stored if isinstance(stored, dict) else {}
+        cars_raw = stored.get("cars")
+        cars: dict[str, Any] = dict(cars_raw) if isinstance(cars_raw, dict) else {}
+        targets = {target.key: target for target in self._osm_targets}
+        _coord = getattr(self._config_entry, "runtime_data", None)
+        _vehicles = getattr(_coord, "vehicles", None)
+        vins = [str(v) for v in _vehicles] if isinstance(_vehicles, dict) else []
+        if user_input is not None:
+            vin = str(user_input.get("vehicle", "")).strip().upper()
+            send = bool(user_input.get("spritmonitor_send", False))
+            target = targets.get(str(user_input.get("spritmonitor_vehicle", "")))
+            if vin in vins:
+                if send and target is not None:
+                    before = cars.get(vin)
+                    same = isinstance(before, dict) and (
+                        f"{before.get('vehicle')}:{before.get('tank')}" == target.key
+                    )
+                    since = (
+                        before.get("since")
+                        if same and isinstance(before, dict) and before.get("since")
+                        else datetime.now(tz=timezone.utc).isoformat()
+                    )
+                    cars[vin] = {**target.as_dict(), "since": since}
+                else:
+                    cars.pop(vin, None)
+            self._spritmonitor_save({"token": self._osm_token, "cars": cars})
+            return self.async_create_entry(title="", data=self._osm_pending_options)
+        first_vin = vins[0] if vins else ""
+        current = cars.get(first_vin) if isinstance(cars.get(first_vin), dict) else None
+        current_key = (
+            f"{current.get('vehicle')}:{current.get('tank')}" if current else ""
+        )
+        default_target = current_key if current_key in targets else next(iter(targets))
+        return self.async_show_form(
+            step_id="spritmonitor_vehicle",
+            data_schema=vol.Schema({
+                vol.Required("vehicle", default=first_vin): SelectSelector(
+                    SelectSelectorConfig(options=vins, mode=SelectSelectorMode.DROPDOWN)
+                ),
+                vol.Optional(
+                    "spritmonitor_send", default=current is not None or not cars
+                ): _BOOL_SELECTOR,
+                vol.Required(
+                    "spritmonitor_vehicle", default=default_target
+                ): SelectSelector(SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=key, label=target.label)
+                        for key, target in targets.items()
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
+                )),
+            }),
+        )
 
     async def async_step_link_obd_source(
         self, user_input: dict[str, Any] | None = None
