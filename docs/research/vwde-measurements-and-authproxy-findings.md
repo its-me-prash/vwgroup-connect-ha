@@ -202,17 +202,20 @@ variant.
 
 ## 8. Parking position
 
-`vehicles/{vin}/parkingposition` answers **401 / BFF 4003 unauthorizedCall** in
+`vehicles/{vin}/parkingposition` answers **401 / BFF 4003** with the body
+`{"error":{"code":4003,"message":"The performed call is unauthorized"}}` in
 every tested variant:
 
 - both realms (`vw-de`, `vwag-weconnect`),
 - all observed `resourceHost`/`gdc` combinations,
-- `Accept` versions 1/2/3, real `User-Id`, `X-MbbUserId`,
+- `Accept` versions 1/2/3, real `User-Id`, `X-MbbUserId`, `X-Client-Id`,
 - with/without `gdc`.
 
-`usercapabilities` lists `parkingPosition` as enabled, so this is not a missing
-capability and no client parameter fixes it. The browser web app never calls the
-endpoint either. It is not wired to an entity.
+The wrong BFF path (`vehicle/v1/vehicles/{vin}/parkingposition`) answers `404`,
+so the proxy path is correct and the refusal is a server-side authorization
+decision for the position service, not a malformed parameter. `usercapabilities`
+lists `parkingPosition` as enabled; the browser web app never calls the endpoint
+either. It is not wired to an entity.
 
 ## 9. Why the bearer cannot be hardcoded
 
