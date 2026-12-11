@@ -524,19 +524,37 @@ def _patch_exchange(monkeypatch: pytest.MonkeyPatch, tokens: TokenSet | None = N
 
 
 @pytest.mark.asyncio
-async def test_browser_login_routes_audi_to_the_auth0_step() -> None:
+async def test_browser_login_routes_audi_to_the_headless_step() -> None:
+    """#2373 — Audi's exchange and its headless credential login are both proven,
+    so the brand goes to the e-mail+password step first; the browser paste stays
+    the automatic fallback. The attempt is armed (PKCE/state/locale) up front so
+    the fallback and the exchange share one route."""
     flow, _reg = _flow()
     result = await flow.async_step_browser_login(
         {CONF_BRAND: "audi", CONF_SPIN: "", CONF_SCAN_INTERVAL: 15}
     )
     assert result["type"] == "form"
-    assert result["step_id"] == "auth0"
+    assert result["step_id"] == "audi_headless"
     assert flow._auth0_brand == "audi"
-    url = result["description_placeholders"]["authorization_url"]
-    q = parse_qs(urlparse(url).query)
+    # No URL to paste on this form, but the authorize attempt is armed for both
+    # the browser fallback and the token exchange.
+    q = parse_qs(urlparse(flow._auth0_url).query)
     assert q["state"] == [flow._auth0_state]
     assert q["ui_locales"] == ["da-DK"]
     assert result["errors"] == {}
+
+
+@pytest.mark.asyncio
+async def test_browser_login_keeps_an_unproven_brand_on_the_browser_paste() -> None:
+    """Only AUTH0_PROVEN brands get the headless step; SEAT (unproven) still goes
+    to the browser paste, since a headless login there has no evidenced exchange."""
+    flow, _reg = _flow()
+    result = await flow.async_step_browser_login(
+        {CONF_BRAND: "seat", CONF_SPIN: "", CONF_SCAN_INTERVAL: 15,
+         "use_browser_auth0": True}
+    )
+    assert result["type"] == "form"
+    assert result["step_id"] == "auth0"
 
 
 @pytest.mark.asyncio

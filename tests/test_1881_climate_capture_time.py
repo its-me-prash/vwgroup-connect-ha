@@ -72,3 +72,63 @@ def test_values_are_unchanged() -> None:
     ]})
     assert d.climatisation_state == "HEATING"
     assert d.climatisation_active is True
+
+
+def _portal_export(*points: dict) -> VehicleData:
+    import io
+    import json
+    import zipfile
+
+    from custom_components.vag_connect.cariad.auth._eu_data_act import parse_export_zip
+
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as export:
+        export.writestr("fixture.json", json.dumps({"data": points}))
+    return parse_export_zip(raw.getvalue(), "X")
+
+
+def _assert_ambiguous(d: VehicleData) -> None:
+    assert not d.no_data
+    assert d.climatisation_state is None
+    assert d.climatisation_active is None
+    assert "climatisation_state" not in d.field_captured_ts
+    assert d.contested_fields["climatisation_state"] == ["OFF", "VENTILATION"]
+    assert "climatisation_state" in d.ambiguous_fields
+
+
+def test_reordered_conflicting_archive_does_not_guess() -> None:
+    old = _point("car_captured_time", "2026-11-19T15:00:00Z")
+    other = _point("car_captured_utc_timestamp", "2026-11-20T15:00:00Z")
+    off = _point("climatisation_state", "CLIMATISATION_STATE_OFF")
+    vent = _point("climatisation_state", "CLIMATISATION_STATE_VENTILATION")
+    _assert_ambiguous(_portal_export(old, vent, other, off, off))
+    _assert_ambiguous(_portal_export(other, off, off, old, vent))
+    _assert_ambiguous(_portal_export(vent, off))
+
+
+def test_genuine_ventilation_is_not_dropped_based_on_adjacent_marker() -> None:
+    d = _portal_export(
+        _point("car_captured_time", "2026-11-19T15:00:00Z"),
+        _point("climatisation_state", "CLIMATISATION_STATE_VENTILATION"),
+    )
+    assert d.climatisation_state == "VENTILATION"
+    assert d.climatisation_active is True
+    assert "climatisation_state" not in d.contested_fields
+    assert d.field_captured_inherited.get("climatisation_state") is not False
+
+
+def test_only_a_unique_plausible_own_time_can_win() -> None:
+    old = "2026-11-19T15:00:00Z"
+    new = "2026-11-20T15:00:00Z"
+    off = _point("climatisation_state", "CLIMATISATION_STATE_OFF", old)
+    vent = _point("climatisation_state", "CLIMATISATION_STATE_VENTILATION", new)
+    for points in ((off, vent), (vent, off)):
+        d = _portal_export(*points)
+        assert d.climatisation_state == "VENTILATION"
+        assert d.field_captured_ts["climatisation_state"].startswith("2026-11-20T15:00:00")
+        assert d.field_captured_inherited.get("climatisation_state") is False
+        assert "climatisation_state" not in d.contested_fields
+    for stamp in (None, old, "2099-01-01T15:00:00Z"):
+        _assert_ambiguous(
+            _portal_export(off, _point("climatisation_state", "VENTILATION", stamp))
+        )

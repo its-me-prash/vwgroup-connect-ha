@@ -167,3 +167,39 @@ def test_submit_typed_key_overrides_existing_and_drops_stale_id():
         "key": "new_a",
         "source": "manual",
     }
+
+
+def test_singlecar_key_field_shows_and_replaces_the_key_actually_used():
+    entry = _skoda_entry(
+        data={
+            CONF_SKODA_OFFICIAL_API_KEY: "fallback",
+            CONF_SKODA_OFFICIAL_KEYS: {VIN_A: {"key": "old", "id": "old-id"}},
+        },
+        vehicles={VIN_A: {"vin": VIN_A}},
+    )
+    flow = VagConnectOptionsFlow(entry)
+    result = asyncio.run(flow.async_step_init(None))
+    field = next(
+        k for k in result["data_schema"].schema if str(k) == CONF_SKODA_OFFICIAL_API_KEY
+    )
+    assert field.default() == "old"
+    save = _submit(flow, {CONF_SCAN_INTERVAL: 15, CONF_SKODA_OFFICIAL_API_KEY: " new "})
+    data = save.call_args.kwargs["data"]
+    assert data[CONF_SKODA_OFFICIAL_API_KEY] == "fallback"
+    assert data[CONF_SKODA_OFFICIAL_KEYS] == {VIN_A: {"key": "new", "source": "manual"}}
+
+
+def test_singlecar_options_unchanged_or_blank_preserves_effective_key_metadata():
+    bound = {VIN_A: {"key": "old", "id": "old-id", "validUntil": "2027-01-01"}}
+    for submitted in ("", " old "):
+        entry = _skoda_entry(
+            data={CONF_SKODA_OFFICIAL_API_KEY: "fallback", CONF_SKODA_OFFICIAL_KEYS: bound},
+            vehicles={VIN_A: {"vin": VIN_A}},
+        )
+        save = _submit(
+            VagConnectOptionsFlow(entry),
+            {CONF_SCAN_INTERVAL: 15, CONF_SKODA_OFFICIAL_API_KEY: submitted},
+        )
+        data = save.call_args.kwargs["data"]
+        assert data[CONF_SKODA_OFFICIAL_API_KEY] == "fallback"
+        assert data.get(CONF_SKODA_OFFICIAL_KEYS, bound) == bound

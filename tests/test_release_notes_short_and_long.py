@@ -741,7 +741,10 @@ def test_a_prerelease_section_is_found_and_compared_against_the_last_stable() ->
     assert "could not be generated" not in notes, (
         f"the {beta} section was not found — the page is degraded"
     )
-    assert "incomplete" not in notes.lower(), "the page still reports itself degraded"
+    # A valid change title can describe incomplete upstream data.
+    assert "**This release page is incomplete.**" not in notes, (
+        "the page still reports itself degraded"
+    )
     assert gh_output.read_text(encoding="utf-8").strip() != "degraded=true", (
         "the gate flag is still set"
     )
