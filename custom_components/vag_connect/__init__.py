@@ -1312,6 +1312,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: VagConnectConfigEntry) 
         await async_remove_held_store(hass, entry.entry_id)
     except Exception:  # noqa: BLE001
         pass
+    # The Spritmonitor.de charging log's state (plug-ins, what was sent, the
+    # salt of its entry keys) is keyed by the entry id as well.
+    try:
+        from .spritmonitor_push import async_remove_store  # noqa: PLC0415
+
+        await async_remove_store(hass, entry.entry_id)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def async_remove_config_entry_device(

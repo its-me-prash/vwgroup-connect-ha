@@ -57,6 +57,7 @@ from .const import (
     CONF_SUPPLEMENTARY_AUTHPROXY_COOKIES,
     CONF_SUPPLEMENTARY_EU_PORTAL_PASSWORD,
     CONF_SUPPLEMENTARY_EU_PORTAL_USERNAME,
+    CONF_SPRITMONITOR,
     CONF_SUPPLEMENTARY_TIBBER_TOKENS,
     CONF_USERNAME,
     CONF_WEBSITE_COOKIES,
@@ -81,6 +82,10 @@ _REDACT_KEYS = frozenset({
     # options help text promising "Never logged".
     CONF_ABRP_API_KEY,
     CONF_ABRP_USER_TOKEN,
+    # Spritmonitor.de charging log: the user's API token, and per VIN the
+    # chosen Spritmonitor vehicle, whose label carries its number plate.
+    # Redacted as one unit.
+    CONF_SPRITMONITOR,
     CONF_USERNAME,
     "vin",
     # #923 (@Joassens, 5.8.0) — the vgql ``csid`` is the car's stable

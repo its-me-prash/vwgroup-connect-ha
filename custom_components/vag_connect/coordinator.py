@@ -2243,6 +2243,11 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # the first successful send for a VIN.
         self.abrp_last_sent_fingerprint: dict[str, tuple[Any, ...]] = {}
 
+        # Spritmonitor.de charging log (spritmonitor_push.py). Created on the
+        # first poll that finds a car switched on in the options; None until
+        # then, so an entry that never uses it keeps no state and makes no call.
+        self._spritmonitor: Any = None
+
         # Per-VIN capabilities cache. Hydrated best-effort during setup.
         # Read by Capability-Filter Phase 3 (v1.13.0) at PRE-entity-
         # creation gating in ``cariad/_capabilities.py:cap_id_for`` and
@@ -6870,6 +6875,13 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 except Exception:  # noqa: BLE001
                     pass
                 await self._async_push_update(fresh, success=any_success)
+                # Spritmonitor.de charging log: off unless the user chose a
+                # Spritmonitor vehicle for a car in the options. Never lets a
+                # failure reach the poll.
+                try:
+                    await self._async_spritmonitor_after_poll()
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Spritmonitor step failed: %s", type(err).__name__)
 
                 # v2.4.1 (#281+#282) — OLA defense-in-depth Layer 4 + #1301
                 # portal-mode auto-resolve. Cheap attr checks; no-op for non-OLA
@@ -11461,6 +11473,29 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             ):
                 return True
         return False
+
+    # ── Spritmonitor.de charging log ────────────────────────────────────────
+
+    async def _async_spritmonitor_after_poll(self) -> None:
+        """Hand this poll's snapshots to the Spritmonitor sender, if it is on."""
+        from .spritmonitor_push import (  # noqa: PLC0415
+            SpritmonitorPush,
+            settings_of,
+        )
+
+        data = dict(getattr(self.entry, "data", None) or {})
+        token, targets = settings_of(data)
+        if not token or not targets:
+            return
+        if self._spritmonitor is None:
+            self._spritmonitor = SpritmonitorPush(self.hass, self.entry.entry_id)
+        with self._vehicles_lock:
+            snapshots = {
+                vin: dict(self.vehicles[vin])
+                for vin in targets
+                if isinstance(self.vehicles.get(vin), dict)
+            }
+        await self._spritmonitor.async_after_poll(snapshots, data)
 
     # ── v2.15.5 — ABRP (A Better Routeplanner) telemetry push ───────────────
 
