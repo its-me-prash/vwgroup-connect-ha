@@ -212,6 +212,17 @@
           "reauth_auth0": "Accedi tramite il browser (consigliato)",
           "reauth_credentials": "Inserisci e-mail + password (solo portale EU Data Act)"
         }
+      },
+      "audi_headless": {
+        "title": "Accedi con {brand}",
+        "description": "Inserisci l'indirizzo email e la password del tuo account {brand}. L'accesso avviene direttamente — nessuna finestra del browser da aprire e nessun indirizzo da incollare. Se {brand} mostra un captcha o una schermata di sicurezza aggiuntiva, vieni indirizzato automaticamente all'accesso dal browser. La password viene usata solo per questo accesso e non viene memorizzata.",
+        "data": {
+          "username": "Indirizzo email",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "L'indirizzo email del tuo account {brand}."
+        }
       }
     },
     "error": {

@@ -212,6 +212,17 @@
           "reauth_auth0": "Kirjaudu selaimessa (suositus)",
           "reauth_credentials": "Syötä sähköposti + salasana (vain EU Data Act -portaali)"
         }
+      },
+      "audi_headless": {
+        "title": "Kirjaudu sisään tunnuksella {brand}",
+        "description": "Anna {brand}-tilisi sähköpostiosoite ja salasana. Kirjautuminen tapahtuu suoraan — selainikkunaa ei tarvitse avata eikä osoitetta liittää mihinkään. Jos {brand} näyttää captchan tai ylimääräisen suojausvaiheen, sinut ohjataan automaattisesti selaimessa tapahtuvaan kirjautumiseen. Salasanaa käytetään vain tähän kirjautumiseen, eikä sitä tallenneta.",
+        "data": {
+          "username": "Sähköpostiosoite",
+          "password": "Salasana"
+        },
+        "data_description": {
+          "username": "{brand}-tilisi sähköpostiosoite."
+        }
       }
     },
     "error": {

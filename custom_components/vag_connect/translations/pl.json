@@ -212,6 +212,17 @@
           "reauth_auth0": "Zaloguj się przez przeglądarkę (zalecane)",
           "reauth_credentials": "Wpisz e-mail + hasło (tylko portal EU Data Act)"
         }
+      },
+      "audi_headless": {
+        "title": "Zaloguj się za pomocą {brand}",
+        "description": "Wprowadź adres e-mail i hasło swojego konta {brand}. Logowanie odbywa się bezpośrednio — nie trzeba otwierać okna przeglądarki ani nigdzie wklejać adresu. Jeśli {brand} wyświetli captcha lub dodatkowy ekran zabezpieczeń, zostaniesz automatycznie przekierowany do logowania w przeglądarce. Hasło jest używane tylko do tego logowania i nie jest zapisywane.",
+        "data": {
+          "username": "Adres e-mail",
+          "password": "Hasło"
+        },
+        "data_description": {
+          "username": "Adres e-mail Twojego konta {brand}."
+        }
       }
     },
     "error": {

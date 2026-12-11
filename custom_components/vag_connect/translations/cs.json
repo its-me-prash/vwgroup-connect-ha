@@ -212,6 +212,17 @@
           "reauth_auth0": "Přihlásit se přes prohlížeč (doporučeno)",
           "reauth_credentials": "Zadat e-mail + heslo (pouze portál EU Data Act)"
         }
+      },
+      "audi_headless": {
+        "title": "Přihlášení pomocí účtu {brand}",
+        "description": "Zadejte e-mail a heslo svého účtu {brand}. Přihlášení proběhne přímo — není třeba otevírat okno prohlížeče ani nikam vkládat adresu. Pokud {brand} zobrazí captcha nebo další bezpečnostní krok, budete automaticky přesměrováni na přihlášení v prohlížeči. Heslo se použije jen pro toto přihlášení a neukládá se.",
+        "data": {
+          "username": "E-mailová adresa",
+          "password": "Heslo"
+        },
+        "data_description": {
+          "username": "E-mailová adresa vašeho účtu {brand}."
+        }
       }
     },
     "error": {

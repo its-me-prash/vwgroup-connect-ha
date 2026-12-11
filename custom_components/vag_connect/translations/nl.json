@@ -212,6 +212,17 @@
           "reauth_auth0": "Inloggen via de browser (aanbevolen)",
           "reauth_credentials": "E-mail + wachtwoord invoeren (alleen EU Data Act-portaal)"
         }
+      },
+      "audi_headless": {
+        "title": "Inloggen met {brand}",
+        "description": "Voer het e-mailadres en wachtwoord van je {brand}-account in. Het inloggen gebeurt rechtstreeks — er hoeft geen browservenster te worden geopend en geen adres te worden geplakt. Als {brand} een captcha of een extra beveiligingsscherm toont, word je automatisch doorgestuurd naar het inloggen in de browser. Je wachtwoord wordt alleen voor dit inloggen gebruikt en niet opgeslagen.",
+        "data": {
+          "username": "E-mailadres",
+          "password": "Wachtwoord"
+        },
+        "data_description": {
+          "username": "Het e-mailadres van je {brand}-account."
+        }
       }
     },
     "error": {
