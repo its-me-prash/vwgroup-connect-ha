@@ -212,6 +212,17 @@
           "reauth_auth0": "Se connecter via le navigateur (recommandé)",
           "reauth_credentials": "Saisir e-mail + mot de passe (portail EU Data Act uniquement)"
         }
+      },
+      "audi_headless": {
+        "title": "Se connecter avec {brand}",
+        "description": "Saisissez l'adresse e-mail et le mot de passe de votre compte {brand}. La connexion se fait directement — aucune fenêtre de navigateur à ouvrir ni adresse à coller. Si {brand} affiche un captcha ou un écran de sécurité supplémentaire, vous êtes automatiquement redirigé vers la connexion dans le navigateur. Votre mot de passe sert uniquement à cette connexion et n'est pas conservé.",
+        "data": {
+          "username": "Adresse e-mail",
+          "password": "Mot de passe"
+        },
+        "data_description": {
+          "username": "L'adresse e-mail de votre compte {brand}."
+        }
       }
     },
     "error": {

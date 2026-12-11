@@ -1404,6 +1404,7 @@ def _walk_fields(
     paired_ts = _collect_paired_ts(payload)  # #2096: key-paired capture times
     # #2096 — names whose current best candidate has a key-paired time.
     paired_best: set[str] = set()
+    climate_candidates: dict[str, list[tuple[float | None, str]]] = {}
 
     def add(
         name: Any,
@@ -1414,11 +1415,18 @@ def _walk_fields(
         ts_shown_inherited: bool | None = None,
         point_uuid: str = "",
         paired: bool = False,
+        point_has_own_time: bool = False,
     ) -> None:
         if not (isinstance(name, str) and name and value is not None):
             return
         if not isinstance(value, (str, int, float, bool)):
             return
+        if name == "climatisation_state" and isinstance(value, str):
+            state = value.strip().upper().replace("CLIMATISATION_STATE_", "")
+            if state and state != "INVALID" and not _is_sentinel(name, value):
+                climate_candidates.setdefault(state, []).append(
+                    (ts if point_has_own_time else None, value)
+                )
         vc = counts.setdefault(name, {})
         vc[str(value)] = vc.get(str(value), 0) + 1
         if point_uuid:
@@ -1628,6 +1636,7 @@ def _walk_fields(
                 add(
                     fname, node.get("value"), ts, ts_real, ts_inh,
                     point_uuid=_point_uuid, paired=_paired and not _generic,
+                    point_has_own_time=own_ts,
                 )
                 # v2.17.4/v2.17.5 — when the leaf name is a GENERIC token, also key
                 # by the per-point ``key`` UUID so points that collide on a bare
@@ -1758,6 +1767,35 @@ def _walk_fields(
                 if prev is not None:
                     best[name] = (winner, prev[1], prev[2], prev[3], prev[4])
                 del _contested_out[name]
+    # #1881: list order, count and a nearby archive marker cannot tell an
+    # old climate reading from a new one. Require a unique newest state,
+    # and a plausible directly attached time from every candidate.
+    if len(climate_candidates) > 1:
+        climate_name = "climatisation_state"
+        paired_best.discard(climate_name)
+        latest_plausible = time.time() + SOC_TS_FUTURE_MARGIN_S
+        own = [
+            (stamp, state, raw)
+            for state, points in climate_candidates.items()
+            for stamp, raw in points
+            if stamp is not None and 0 < stamp <= latest_plausible
+        ]
+        latest = max((stamp for stamp, _, _ in own), default=float("-inf"))
+        latest_states = {state for stamp, state, _ in own if stamp == latest}
+        if (
+            len(own) == sum(map(len, climate_candidates.values()))
+            and len(latest_states) == 1
+        ):
+            raw = min(raw for stamp, _, raw in own if stamp == latest)
+            best[climate_name] = (raw, latest, True, False, False)
+            if _contested_out is not None:
+                _contested_out.pop(climate_name, None)
+        else:
+            # A climate-only archive still arrived: retain an empty leaf,
+            # but expose neither a guessed state nor any borrowed time.
+            best[climate_name] = ("", float("-inf"), False, False, False)
+            if _contested_out is not None:
+                _contested_out[climate_name] = set(climate_candidates)
     if _uuid_out is not None:
         # #2204 — only the keys of the points that sent the value the row shows,
         # taken after the #1088 mode pass above, which can change that value.
@@ -2642,7 +2680,11 @@ def map_dataset_to_vehicle_data(
         val = first(*names, record_as=record_as)
         return val, _matched[0]
 
-    def first_freshest(*names: str, record_as: str | None = None) -> str | None:
+    def first_freshest(
+        *names: str,
+        record_as: str | None = None,
+        accept: Callable[[str, str], bool] | None = None,
+    ) -> str | None:
         """Like ``first()``, but when the SAME datum is reported under multiple
         DIFFERENT-source aliases that disagree, pick the FRESHEST by capture
         time instead of the first in list order (#465, Arno-MA-73: portal SoC
@@ -2654,9 +2696,12 @@ def map_dataset_to_vehicle_data(
         different-timestamped sources conflict does freshness decide. A candidate
         WITH a timestamp always beats one without. Same sentinel-skip + used /
         synonym bookkeeping as ``first()`` (every present alias is consumed).
+        ``accept`` excludes unusable candidates before ranking without re-exposing
+        their already-mapped fields to the Scout.
         """
         # (ts, -idx, name, value): newest ts wins; ties keep the FIRST-listed name.
         cands: list[tuple[float, int, str, str]] = []
+        excluded: set[str] = set()
         for idx, n in enumerate(names):
             if n not in fields:
                 continue
@@ -2671,6 +2716,9 @@ def map_dataset_to_vehicle_data(
             for other in syn.get(n, frozenset()):
                 if other in fields:
                     used.add(other)
+            if accept is not None and not accept(n, val):
+                excluded.add(n)
+                continue
             ts = (field_ts or {}).get(n)
             cands.append((ts if ts is not None else float("-inf"), -idx, n, val))
         if not cands:
@@ -2686,7 +2734,7 @@ def map_dataset_to_vehicle_data(
                 [(c[2], c[3], None if c[0] == float("-inf") else c[0]) for c in cands],
                 best[2], best[3],
             )
-        _record(record_as, best[2], names)
+        _record(record_as, best[2], tuple(n for n in names if n not in excluded))
         _matched[0] = best[2]
         return best[3]
 
@@ -2765,9 +2813,14 @@ def map_dataset_to_vehicle_data(
     # — value 36 VALID vs the contested leaf's stale 18). Prefer it. Inert for the
     # vast majority of cars that don't ship the HV pair or mark it non-VALID
     # (falls through to the existing freshness resolution unchanged).
-    _hv_state = first("battery_level_HV.state")
-    _hv_val = _to_int(first("battery_level_HV.value",
-                            "battery_level_HV.battery_level_HV.value"))
+    _hv_names = (
+        "battery_level_HV.value",
+        "battery_level_HV.battery_level_HV.value",
+        "ac1108b1-b8cc-3db9-a663-03d387e42223",
+    )
+    _hv_state = first("battery_level_HV.state", "battery_level_HV.battery_level_HV.state")
+    _hv_raw = first(*_hv_names)
+    _hv_val = _to_int(_hv_raw)
     _hv_val_src = _matched[0]  # #2096: the time and leaf go with this entry
     _hv_soc = (
         _hv_val
@@ -2833,45 +2886,33 @@ def map_dataset_to_vehicle_data(
                         "0a18a053-b4b0-3db1-be44-a6c5dba629b1",
                         "f89ed652-d104-3fa6-b7e2-ab7543309e7b",
                         "506cb83e-f99f-3af3-bbeb-0429b69a78d9")
-    _leaf_soc = _to_int(first_freshest(*_soc_names, record_as="battery_soc"))
-    # #1179-1183 — evaluate first_freshest() UNCONDITIONALLY so every SoC alias
-    # present in the dataset is consumed into ``used`` (and thus leaves
-    # raw_unmapped_fields / the Scout), even when the VALID-gated HV level below
-    # overrides the VALUE. The old ``_hv_soc if ... else first_freshest(...)``
-    # short-circuit meant a car shipping a VALID battery_level_HV pair never ran
-    # first_freshest, leaking its co-present battery_state_report.soc leaf to the
-    # Scout as a "new field" on every poll (six duplicate issues in a day). #1088
-    # value-preference (VALID HV wins) is unchanged.
-    # #1403 grounding — a percentage outside 0..100 is not a reading. The
-    # VALID-gated HV pair above already screens its own value exactly this way
-    # (``0 <= _hv_val <= 100``); the leaf chain never did, so a car shipping the
-    # classic CAN "signal not available" byte published it as a charge level:
-    # measured ``soc=255`` -> battery_soc 255 and ``soc=310`` -> 310, on a sensor
-    # declaring device_class BATTERY + state_class MEASUREMENT, so the nonsense
-    # also entered long-term statistics. 65535 was already caught globally
-    # (_GLOBAL_SENTINELS), 255 was not. Screened here rather than in
-    # _FIELD_SENTINELS because the invariant belongs to the QUANTITY, not to a
-    # field-name substring: the SoC aliases run from "soc" to
-    # "battery_level_HV.value" and no common needle covers them. Dropped, never
-    # clamped -- 255 means "unavailable", and clamping would publish a
-    # confident 100%. Screened before the HV/leaf choice so a garbage leaf can
-    # never mask a good HV reading (and vice versa).
-    if _leaf_soc is not None and not 0 <= _leaf_soc <= 100:
-        _LOGGER.debug(
-            "EU Data Act: implausible SoC %s dropped (outside 0-100)", _leaf_soc,
-        )
-        _leaf_soc = None
+    # Filter before ranking: a newer invalid value must not mask an older usable
+    # one. With an explicitly invalid state, exclude the same physical HV
+    # point through all of its aliases, but keep an independent legacy hv_soc
+    # point and preserve the existing fallback when no validity flag was sent.
+    _excluded_hv: set[str] = set()
+    if _hv_state is not None and str(_hv_state).strip().upper() != "VALID":
+        _excluded_hv.update(_hv_names)
+        for _hn in _hv_names:
+            _excluded_hv.update(syn.get(_hn, ()))
+
+    def _soc_candidate(name: str, value: str) -> bool:
+        pct = _to_int(value)
+        return name not in _excluded_hv and pct is not None and 0 <= pct <= 100
+
+    # Always consume every known alias so it cannot resurface in the Scout,
+    # even if the VALID-gated HV pair below supersedes the selected candidate.
+    _leaf_soc = _to_int(first_freshest(
+        *_soc_names, record_as="battery_soc", accept=_soc_candidate,
+    ))
     soc = _hv_soc if _hv_soc is not None else _leaf_soc
     _soc_from_hv = _hv_soc is not None
     if _hv_soc is not None:
         # #2096 — the VALID HV pair and the leaf are two samples of one series,
         # taken at different times. When both carry a time of their OWN (paired
         # by key, not borrowed from a neighbour), the newer sample wins, with its
-        # value and its time together. Otherwise the HV pair wins (#1088), and
-        # the recorded time must then be the HV pair's own, not the leaf's.
-        _hv_names = ("battery_level_HV.value", "battery_level_HV.battery_level_HV.value",
-                     "ac1108b1-b8cc-3db9-a663-03d387e42223")
-
+        # value and its time together. Otherwise prefer HV (#1088), unless its
+        # time is unknown and the canonical paired leaf corroborates its value.
         def _own_ts(name: str | None) -> float | None:
             if name is None or name in (field_ts_inherited or ()):
                 return None
@@ -2887,6 +2928,7 @@ def map_dataset_to_vehicle_data(
         _pair_src: str | None = None
         _pair_val: int | None = None
         _leaf_ts: float | None = None
+        _pair_tied = False
         for _pn in _soc_names:
             if _pn in _hv_names or _pn not in (field_ts_paired or ()) or _pn not in fields:
                 continue
@@ -2896,11 +2938,24 @@ def map_dataset_to_vehicle_data(
             if _pt is not None and _pt > time.time() + SOC_TS_FUTURE_MARGIN_S:
                 _pt = None
             if _pv is not None and 0 <= _pv <= 100 and _pt is not None:
-                _pair_src, _pair_val, _leaf_ts = _pn, _pv, _pt
-                break
+                if _leaf_ts is None or _pt > _leaf_ts:
+                    _pair_src, _pair_val, _leaf_ts = _pn, _pv, _pt
+                    _pair_tied = False
+                elif _pt == _leaf_ts and _pv != _pair_val:
+                    _pair_tied = True
+        # On exact agreement a timed leaf can stand on its own; do not assign
+        # its timestamp to HV or infer agreement from matching truncated ints.
+        _corroborates_untimed_hv = (
+            _own_ts(_hv_val_src) is None
+            and _pair_src is not None
+            and _pair_src in ("battery_state_report.soc", _LEAF_SOC_KEY)
+            and _pair_src not in (contested or {})
+            and _to_float(fields.get(_pair_src)) == _to_float(_hv_raw)
+        )
         if (
-            _pair_val is not None and _hv_ts is not None and _leaf_ts is not None
-            and _leaf_ts > _hv_ts
+            not _pair_tied and _pair_val is not None
+            and _leaf_ts is not None
+            and (_corroborates_untimed_hv or (_hv_ts is not None and _leaf_ts > _hv_ts))
         ):
             soc = _pair_val
             # the recorded time, leaf and ambiguity go with the paired value;
@@ -3968,6 +4023,14 @@ def map_dataset_to_vehicle_data(
     # OFF/HEATING format the other channels use, and derive climatisation_active
     # the way the brand parsers do. Fill-if-empty (a brand-native read wins).
     _cs = first("climatisation_state")
+    _climate_conflict = (contested or {}).get("climatisation_state")
+    if not _cs and _climate_conflict:
+        ordered = sorted(_climate_conflict)
+        d.contested_fields["climatisation_state"] = ordered
+        if d.climatisation_state is None:
+            d.ambiguous_fields["climatisation_state"] = (
+                f"{len(ordered)} candidates disagree: {' vs '.join(ordered)}"
+            )
     if isinstance(_cs, str) and _cs.strip() and d.climatisation_state is None:
         _csv = _cs.strip().upper().replace("CLIMATISATION_STATE_", "")
         if _csv and _csv != "INVALID":

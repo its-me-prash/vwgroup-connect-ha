@@ -1778,6 +1778,38 @@ def reconcile(
                 stamps[key] = at
         merged["companion_nav_read_at"] = stamps
 
+    # #2353: a positively identified Citigo-e is battery-only; plain Citigo
+    # is not. The official API can put a nickname in the model field, so
+    # that source alone is not a reliable identity. Never discard fresh
+    # conflicting evidence or infer anything from a default False flag.
+    citigo_model = fresh.get("model")
+    citigo_fields = (
+        "fuel_level", "combustion_range_km",
+        "primary_engine_fuel_level_pct", "secondary_engine_fuel_level_pct",
+    )
+    citigo_owners = fresh.get("field_sources") or {}
+    if (
+        fresh.get("is_electric") is True
+        and isinstance(citigo_model, str)
+        and " ".join(citigo_model.casefold().split())
+        in {"citigo-e", "citigo-e iv", "citigoe", "citigoe iv"}
+        and isinstance(citigo_owners, dict)
+        and citigo_owners.get("model") != "skoda_official"
+        and not fresh.get("has_combustion")
+        and not fresh.get("is_hybrid")
+        and all(fresh.get(field) is None for field in citigo_fields)
+    ):
+        stale_fuel = [field for field in citigo_fields if merged.get(field) is not None]
+        if stale_fuel:
+            merged = _drop_fields(merged, stale_fuel)
+            marked = merged.get("field_imported_from_export")
+            if isinstance(marked, list):
+                keep = [field for field in marked if field not in stale_fuel]
+                if keep:
+                    merged["field_imported_from_export"] = keep
+                else:
+                    merged.pop("field_imported_from_export", None)
+
     # #1403 — re-derive the drivetrain flags from the evidence that SURVIVED
     # this merge, because the flags themselves do not survive it.
     #

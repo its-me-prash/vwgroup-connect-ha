@@ -212,6 +212,17 @@
           "reauth_auth0": "Über den Browser anmelden (empfohlen)",
           "reauth_credentials": "E-Mail + Passwort eingeben (nur EU-Data-Act-Portal)"
         }
+      },
+      "audi_headless": {
+        "title": "Bei {brand} anmelden",
+        "description": "Gib die E-Mail-Adresse und das Passwort deines {brand}-Kontos ein. Die Anmeldung läuft direkt — es öffnet sich kein Browserfenster und du musst keine Adresse einfügen. Zeigt {brand} ein Captcha oder einen zusätzlichen Sicherheitsschritt, wirst du automatisch zur Anmeldung im Browser weitergeleitet. Dein Passwort wird nur für diese Anmeldung verwendet und nicht gespeichert.",
+        "data": {
+          "username": "E-Mail-Adresse",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "username": "Die E-Mail-Adresse deines {brand}-Kontos."
+        }
       }
     },
     "error": {

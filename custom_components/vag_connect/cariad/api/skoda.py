@@ -41,6 +41,7 @@ from .._util import (
 from ..exceptions import APIError, AuthenticationError
 from ..models import BRAND_SKODA, VehicleData
 from .base import CariadBaseClient
+from .skoda_official import SkodaOfficialVehicleRefused
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -815,6 +816,10 @@ class SkodaClient(CariadBaseClient):
             return None
         try:
             got = await off.get_status(vin)
+        except SkodaOfficialVehicleRefused as err:
+            # This is the allowlisted label, not the upstream body or URL.
+            self._note_official_read_outcome(vin, str(err))
+            return None
         except AuthenticationError:
             # #2284 — this car's key was rejected (expired, or bound to another
             # car). That says nothing about the other keys, so it does not start
@@ -827,9 +832,13 @@ class SkodaClient(CariadBaseClient):
             # streak as well would pause the other keys' reads with it.
             if off.over_rate_limit_for(vin) is not True:
                 self._note_official_failure()
-            self._note_official_read_outcome(vin, f"error:{type(err).__name__}")
+            label = (
+                f"HTTP {err.status}" if isinstance(err, APIError)
+                else f"error:{type(err).__name__}"
+            )
+            self._note_official_read_outcome(vin, label)
             return None
-        if got is None:
+        if got is None or getattr(got, "no_data", False) is True:
             # A None here is "no data", not an exception, and the channel still
             # cost a request to find that out. Counted the same way.
             self._note_official_failure()
@@ -837,7 +846,9 @@ class SkodaClient(CariadBaseClient):
             return None
         self._official_5xx_streak = 0
         self._official_skip_until = 0.0
-        self._note_official_read_outcome(vin, "ok")
+        self._note_official_read_outcome(
+            vin, "ok (no battery level)" if getattr(got, "battery_soc", None) is None else "ok"
+        )
         return got  # type: ignore[no-any-return]
 
     def _note_official_read_outcome(self, vin: str, outcome: str) -> None:
@@ -853,7 +864,7 @@ class SkodaClient(CariadBaseClient):
         outcomes = getattr(self, "probe_outcomes", None)
         if isinstance(outcomes, dict):
             outcomes["skoda_official_read"] = outcome
-        if outcome != "ok":
+        if not outcome.startswith("ok"):
             _LOGGER.debug(
                 "Škoda official read for %s not served: %s", vin[-6:], outcome
             )

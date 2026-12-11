@@ -1582,7 +1582,10 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
 
         if user_input is not None:
             brand = user_input[CONF_BRAND]
-            from .cariad.auth._auth0 import is_offered  # noqa: PLC0415
+            from .cariad.auth._auth0 import (  # noqa: PLC0415
+                is_headless_offered,
+                is_offered,
+            )
 
             # #1712 — the browser (Auth0/PKCE) sign-in. Audi's device-code grant
             # is retired (#1364), so Audi takes the browser sign-in straight
@@ -1600,6 +1603,12 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
                 self._auth0_reauth_entry_id = ""
                 self._auth0_url = ""
                 self._auth0_route = None
+                # #2373 — Audi's exchange is proven AND its headless credential
+                # login is proven (AUTH0_PROVEN), so offer e-mail + password
+                # without a browser first; the browser paste stays the automatic
+                # fallback on a captcha or any wall the headless flow can't clear.
+                if is_headless_offered(brand):
+                    return await self.async_step_audi_headless()
                 return await self.async_step_auth0()
             if brand == "skoda":
                 # v3.0.1 — VW revoked Škoda's device_code grant (403
@@ -2378,6 +2387,79 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
         """Initial setup: show the brand's sign-in URL, take the pasted callback."""
         return await self._auth0_form("auth0", user_input)
 
+    async def async_step_audi_headless(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """#2373 — Audi sign-in with e-mail + password, no browser.
+
+        Drives the Auth0 Universal Login headless and exchanges the code on the
+        same route the browser step uses, so the resulting entry is identical to
+        a browser sign-in: a refresh token, no stored password. A captcha or any
+        wall the headless flow cannot clear hands over to the browser paste step
+        (:meth:`async_step_auth0`), which has neither; a wrong e-mail/password
+        stays on this form.
+        """
+        import aiohttp  # noqa: PLC0415
+
+        from .cariad.auth import _auth0  # noqa: PLC0415
+        from .cariad.exceptions import (  # noqa: PLC0415
+            AuthenticationError,
+            TokenRefreshRetryError,
+        )
+
+        errors: dict[str, str] = {}
+        if not self._auth0_url or self._auth0_route is None:
+            self._auth0_new_attempt()
+
+        if user_input is not None:
+            email = str(user_input.get(CONF_USERNAME, "") or "").strip()
+            password = str(user_input.get(CONF_PASSWORD, "") or "")
+            try:
+                async with aiohttp.ClientSession() as session:
+                    code = await _auth0.Auth0HeadlessLogin(
+                        session, brand=self._auth0_brand
+                    ).login(
+                        self._auth0_url, self._auth0_route,
+                        email=email, password=password,
+                    )
+                    self._auth0_tokens = await _auth0.Auth0Grant(
+                        session, brand=self._auth0_brand
+                    ).exchange_code(
+                        self._auth0_route, code, self._auth0_verifier
+                    )
+            except _auth0.Auth0HeadlessUnavailable:
+                # A captcha or a screen the headless flow can't clear. The browser
+                # paste step has neither — hand over rather than fail.
+                # (Auth0CaptchaRequired is a subtype and is caught here too.)
+                _LOGGER.info(
+                    "Audi headless sign-in hit a wall; falling back to the "
+                    "browser sign-in"
+                )
+                return await self.async_step_auth0()
+            except AuthenticationError:
+                # Wrong e-mail/password. The code/state is spent, so arm a fresh
+                # attempt before the user retries.
+                errors["base"] = "invalid_credentials"
+                self._auth0_new_attempt()
+            except TokenRefreshRetryError:
+                errors["base"] = "cannot_connect"
+            except Exception:  # noqa: BLE001 — flow-level backstop
+                _LOGGER.exception("Audi headless sign-in failed")
+                errors["base"] = "unknown"
+            else:
+                self._auth0_user_input = dict(user_input)
+                return await self._finish_auth0()
+
+        return self.async_show_form(
+            step_id="audi_headless",
+            data_schema=vol.Schema({
+                vol.Required(CONF_USERNAME): _USERNAME_SELECTOR,
+                vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
+            }),
+            description_placeholders={"brand": _brand_label(self._auth0_brand)},
+            errors=errors,
+        )
+
     async def async_step_reauth_auth0(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -2409,6 +2491,37 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
         self._reauth_skip_auth0_menu = True
         return await self.async_step_reauth_confirm(user_input)
 
+    def _auth0_new_attempt(self) -> None:
+        """Arm a fresh Auth0 attempt: new PKCE pair, state, route and URL.
+
+        Shared by the browser paste step (:meth:`_auth0_form`) and the headless
+        credential step (:meth:`async_step_audi_headless`), so both drive the same
+        route and exchange. The verifier stays on the flow for the exchange; only
+        the challenge travels in the authorize URL.
+        """
+        from .cariad.auth import _auth0  # noqa: PLC0415
+
+        verifier, challenge = _auth0.new_pkce_pair()
+        self._auth0_verifier = verifier
+        self._auth0_state = _auth0.new_state()
+        # Audi has a catchable localhost callback (copy the address bar); the
+        # others only an app-scheme one (a tester reads the code from the
+        # browser's dev tools). Pick the catchable route when there is one, so
+        # the UX is the friendliest the brand allows.
+        routes = _auth0.routes_for(self._auth0_brand)
+        self._auth0_route = next((r for r in routes if r.catchable), routes[0])
+        hass_cfg = getattr(self.hass, "config", None)
+        lang = str(getattr(hass_cfg, "language", "") or "en")
+        country = str(getattr(hass_cfg, "country", "") or "")
+        ui_locales = f"{lang}-{country.upper()}" if country else lang
+        self._auth0_url = _auth0.authorization_url_for(
+            self._auth0_route,
+            code_challenge=challenge,
+            state=self._auth0_state,
+            nonce=_auth0.new_state(),
+            ui_locales=ui_locales,
+        )
+
     async def _auth0_form(
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> config_entries.ConfigFlowResult:
@@ -2422,32 +2535,8 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
 
         errors: dict[str, str] = {}
 
-        def _new_attempt() -> None:
-            verifier, challenge = _auth0.new_pkce_pair()
-            self._auth0_verifier = verifier
-            self._auth0_state = _auth0.new_state()
-            # Audi has a catchable localhost callback (copy the address bar);
-            # the others only an app-scheme one (a tester reads the code from
-            # the browser's dev tools). Pick the catchable route when there is
-            # one, so the UX is the friendliest the brand allows.
-            routes = _auth0.routes_for(self._auth0_brand)
-            self._auth0_route = next(
-                (r for r in routes if r.catchable), routes[0]
-            )
-            hass_cfg = getattr(self.hass, "config", None)
-            lang = str(getattr(hass_cfg, "language", "") or "en")
-            country = str(getattr(hass_cfg, "country", "") or "")
-            ui_locales = f"{lang}-{country.upper()}" if country else lang
-            self._auth0_url = _auth0.authorization_url_for(
-                self._auth0_route,
-                code_challenge=challenge,
-                state=self._auth0_state,
-                nonce=_auth0.new_state(),
-                ui_locales=ui_locales,
-            )
-
         if not self._auth0_url or self._auth0_route is None:
-            _new_attempt()
+            self._auth0_new_attempt()
 
         if user_input is not None:
             pasted = str(user_input.get("callback_url", "") or "")
@@ -2474,7 +2563,7 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
                     # the provider refused it, the attempt is spent — start a
                     # fresh one.
                     errors["base"] = "auth0_auth_failed"
-                    _new_attempt()
+                    self._auth0_new_attempt()
                 except TokenRefreshRetryError:
                     errors["base"] = "cannot_connect"
                 except Exception:  # noqa: BLE001 — flow-level catch
@@ -3625,6 +3714,23 @@ def _tibber_pkce_challenge(verifier: str) -> str:
 class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
     """Scan interval + S-PIN without full reconfigure."""
 
+    def _single_skoda_bound_key(self, key_map: Any) -> tuple[str, str] | None:
+        """Return the known single vehicle's effective key, if VIN-bound."""
+        if self._config_entry.data.get(CONF_BRAND) != "skoda":
+            return None
+        coord = getattr(self._config_entry, "runtime_data", None)
+        vehicles = getattr(coord, "vehicles", None)
+        if not isinstance(vehicles, dict) or len(vehicles) != 1:
+            return None
+        if not isinstance(key_map, dict):
+            return None
+        vin = str(next(iter(vehicles))).strip().upper()
+        record = key_map.get(vin)
+        key = record.get("key") if isinstance(record, dict) else None
+        if isinstance(key, str) and key.strip():
+            return vin, key.strip()
+        return None
+
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._config_entry = config_entry
         # b1/C1 — state for the optional "add vw.de read channel" sub-flow.
@@ -3753,6 +3859,25 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                         continue  # unchanged
                     _off_map[_vin] = {"key": _val, "source": "manual"}
                 user_input[CONF_SKODA_OFFICIAL_KEYS] = _off_map
+            elif not _clear_official and CONF_SKODA_OFFICIAL_API_KEY in user_input:
+                # On a single-car entry the displayed field edits the key
+                # the transport uses, rather than saving a shadowed fallback.
+                data = self._config_entry.data
+                options = self._config_entry.options
+                stored = options.get(CONF_SKODA_OFFICIAL_KEYS, data.get(CONF_SKODA_OFFICIAL_KEYS))
+                bound = self._single_skoda_bound_key(stored)
+                if bound is not None:
+                    vin, old_key = bound
+                    new_key = str(user_input.pop(CONF_SKODA_OFFICIAL_API_KEY) or "").strip()
+                    fallback = options.get(
+                        CONF_SKODA_OFFICIAL_API_KEY, data.get(CONF_SKODA_OFFICIAL_API_KEY)
+                    )
+                    if fallback is not None:
+                        user_input[CONF_SKODA_OFFICIAL_API_KEY] = fallback
+                    if new_key and new_key != old_key:
+                        user_input[CONF_SKODA_OFFICIAL_KEYS] = {
+                            **stored, vin: {"key": new_key, "source": "manual"}
+                        }
             # #1357 — fold the transient read_priority_<VIN> fields into the
             # CONF_READ_PRIORITY map {VIN: mode}. The value is a plain enum that
             # always renders, so a field set (back) to "auto" DROPS that VIN's entry
@@ -4243,6 +4368,7 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         if current_data.get(CONF_BRAND) == "skoda":
             from .const import (  # noqa: PLC0415
                 CONF_SKODA_OFFICIAL_API_KEY,
+                CONF_SKODA_OFFICIAL_KEYS,
                 CONF_SKODA_OFFICIAL_MODE,
                 SKODA_OFFICIAL_MODE_DEFAULT,
                 SKODA_OFFICIAL_MODES,
@@ -4264,19 +4390,20 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                 mode=SelectSelectorMode.DROPDOWN,
                 translation_key=CONF_SKODA_OFFICIAL_MODE,
             ))
+            _bound_key = self._single_skoda_bound_key(current_options.get(
+                CONF_SKODA_OFFICIAL_KEYS, current_data.get(CONF_SKODA_OFFICIAL_KEYS)
+            ))
+            _displayed_key = _bound_key[1] if _bound_key else current_options.get(
+                CONF_SKODA_OFFICIAL_API_KEY, current_data.get(CONF_SKODA_OFFICIAL_API_KEY, "")
+            )
             schema[vol.Optional(
-                CONF_SKODA_OFFICIAL_API_KEY,
-                default=str(current_options.get(
-                    CONF_SKODA_OFFICIAL_API_KEY,
-                    current_data.get(CONF_SKODA_OFFICIAL_API_KEY, ""),
-                )),
+                CONF_SKODA_OFFICIAL_API_KEY, default=str(_displayed_key),
             )] = _PASSWORD_SELECTOR
             # #1286 (n3roGit) — a switch to clear the stored official API key(s): the
             # manual key AND the auto-enrolled per-VIN map. Until now an auto-enrolled
             # key could not be removed from the UI. Shown only when a key is actually
             # stored. Ticking it + submitting wipes them here (a native login then
             # auto-mints a fresh one on the next update). Default off.
-            from .const import CONF_SKODA_OFFICIAL_KEYS  # noqa: PLC0415
             _has_official = bool(
                 current_options.get(
                     CONF_SKODA_OFFICIAL_API_KEY,

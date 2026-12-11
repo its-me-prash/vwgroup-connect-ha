@@ -327,3 +327,29 @@ async def test_retry_after_on_429_sets_block():
     # Retry-After was still captured (from the response, before the raise)
     assert c.retry_after_s == 600
     assert c.over_rate_limit is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "body", "label", "streak"),
+    [
+        (403, {"type": "https://public.api.connect.skoda-auto.cz/problems/api-key-not-authorized",
+               "detail": "PRIVATE DETAIL"}, "403 key not authorized", 0),
+        (403, {"type": "about:blank", "detail": "PRIVATE DETAIL"}, "HTTP 403", 1),
+        (200, {"vehicle": None, "errors": [{"type": "PRIVATE DETAIL"}]}, "no data", 1),
+        (200, {"vehicle": {"name": "Example"}, "errors": []}, "ok (no battery level)", 0),
+    ],
+)
+async def test_public_read_reports_only_safe_vehicle_specific_outcomes(status, body, label, streak):
+    from custom_components.vag_connect.cariad.api.skoda import SkodaClient
+
+    c = SkodaClient.__new__(SkodaClient)
+    c._supplementary_official = _client(_FakeSession(status=status, body=body))
+    c._official_5xx_streak = 0
+    c._official_skip_until = 0.0
+    c.probe_outcomes = {}
+    got = await c.official_live_read("VIN1")
+    assert c.probe_outcomes["skoda_official_read"] == label
+    assert c._official_5xx_streak == streak
+    assert (got is not None) == (label == "ok (no battery level)")
+    assert "PRIVATE DETAIL" not in str(c.probe_outcomes)
