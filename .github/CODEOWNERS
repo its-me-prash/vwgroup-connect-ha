@@ -14,6 +14,10 @@ custom_components/vag_connect/cariad/api/skoda.py                   @its-me-pras
 custom_components/vag_connect/cariad/api/seat_cupra.py              @its-me-prash
 custom_components/vag_connect/cariad/api/porsche.py                 @its-me-prash
 
+# Spritmonitor charging-log module — first module captain under #64 (see PR #2380)
+custom_components/vag_connect/spritmonitor.py                       @FundF
+custom_components/vag_connect/spritmonitor_push.py                  @FundF
+
 # Auth flows
 custom_components/vag_connect/cariad/auth/                          @its-me-prash
 
