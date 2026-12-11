@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **vw.de: the full factory equipment list and a fresher live readings source.** The `details` response already carried the complete specification list, but only its count survived; it is now exposed on the existing `equipment_count` diagnostic sensor as `attributes.equipment` (name + origin), without creating one entity per option. A dedicated `vehicles/{vin}/measurements` read — the one the myVolkswagen WeConnect feature app uses — now supplies range, state of charge and odometer; every value is applied only when its car-captured timestamp beats the value already on the object, so an older charging/maintenance answer can never overwrite a newer measurement. The read is fail-soft: a refused endpoint leaves the poll untouched. Historical exports that report `LOCKED_SAFE` now count as locked. Thanks @TheWildBear.
+
 ### Behoben / Fixed
 
 - **Terms repair now points to both the app and the data portal in ten more languages (#465).** The terms-and-conditions repair in cs, da, es, fi, fr, it, nb, nl, pl and sv now explains that the app and the EU Data Act portal ask for acceptance separately — sign in to both with the same account, then reload the integration — matching the English and German wording. The brand and username placeholders are unchanged, and there is no change to sign-in or consent handling. Thanks @felix-windsor.

@@ -438,6 +438,111 @@ def _stamp_captured(d: VehicleData, raw: Any, attr: str) -> None:
         d.field_captured_ts[attr] = ts.astimezone(timezone.utc).isoformat()
 
 
+def _newer_than_recorded(d: VehicleData, attr: str, raw_ts: Any) -> bool:
+    """True when *raw_ts* is newer than the per-field stamp already recorded.
+
+    The vw.de live mappers overwrite each other only by freshness, never by call
+    order: ``charging/status`` and ``maintenance/status`` may answer with older
+    car-captured stamps than the dedicated ``measurements`` read in the same poll.
+    A missing incoming stamp is treated as "no evidence", so it can only fill an
+    unstamped field, never replace a stamped one.
+    """
+    new = _parse_captured_ts(raw_ts)
+    if new is None:
+        return d.field_captured_ts.get(attr) is None
+    old = _parse_captured_ts(d.field_captured_ts.get(attr))
+    return old is None or new > old
+
+
+def map_measurements_to_vehicle_data(payload: Any, d: VehicleData) -> VehicleData:
+    """Map the dedicated VCF ``measurements`` body onto ``VehicleData``.
+
+    Endpoint/form verified live on an ID.3 (WCAR, 2026-12-11)::
+
+        vehicles/{vin}/measurements?gdc=myvw-wcar-prod
+            &resourceHost=myvw-vcf-prod&id=range,fuelLevel,odometer
+
+    This is the attestation-free read the myVolkswagen WeConnect feature app uses;
+    it is fresher than both ``charging/status`` and the EU-DA batch, so every
+    value is written only when its ``carCapturedTimestamp`` beats the per-field
+    stamp already on the object. Range/fuel/odometer ids are optional — a car that
+    serves only some of them simply fills those.
+    """
+    from .._authproxy import parse_vcf_measurements  # noqa: PLC0415
+
+    entries = parse_vcf_measurements(payload)
+    if not entries:
+        return d
+
+    _COMBUSTION = {"gasoline", "petrol", "diesel", "gas", "cng", "lpg"}
+
+    def _set_int(attr: str, value: Any, ts: Any, *, lo: int = 0, hi: int | None = None) -> None:
+        val = _to_int_str(value)
+        if val is None or val < lo or (hi is not None and val > hi):
+            return
+        if not _newer_than_recorded(d, attr, ts):
+            return
+        setattr(d, attr, val)
+        _stamp_captured(d, ts, attr)
+
+    rng = entries.get("range") or {}
+    rts = rng.get("ts")
+    rprops = rng.get("props") or {}
+    electric = _to_int_str(rprops.get("electricRange_km"))
+    if electric is not None and electric >= 0:
+        if _newer_than_recorded(d, "electric_range_km", rts):
+            d.electric_range_km = electric
+            _stamp_captured(d, rts, "electric_range_km")
+        if _newer_than_recorded(d, "range_km", rts):
+            d.range_km = electric
+            _stamp_captured(d, rts, "range_km")
+    for _name in (
+        "dieselRange_km",
+        "gasolineRange_km",
+        "petrolRange_km",
+        "gasRange_km",
+        "cngRange_km",
+        "lpgRange_km",
+    ):
+        if rprops.get(_name) is not None:
+            _set_int("combustion_range_km", rprops.get(_name), rts)
+            break
+    _set_int("adblue_range_km", rprops.get("adBlueRange_km"), rts)
+
+    fuel = entries.get("fuelLevel") or {}
+    fts = fuel.get("ts")
+    fprops = fuel.get("props") or {}
+    soc = _to_int_str(fprops.get("currentSOC_pct"))
+    if soc is not None and 0 <= soc <= 100 and _newer_than_recorded(d, "battery_soc", fts):
+        d.battery_soc = soc
+        d.has_battery = True
+        d.is_electric = True
+        _stamp_captured(d, fts, "battery_soc")
+    level = _to_int_str(fprops.get("currentFuelLevel_pct"))
+    if level is not None and 0 <= level <= 100 and _newer_than_recorded(d, "fuel_level", fts):
+        d.fuel_level = level
+        d.has_combustion = True
+        _stamp_captured(d, fts, "fuel_level")
+    _engine = str(fprops.get("primaryEngineType") or "").strip().lower()
+    if _engine in ("electric", "ev"):
+        d.is_electric = True
+        d.has_battery = True
+    elif _engine in _COMBUSTION:
+        d.has_combustion = True
+
+    odo_entry = entries.get("odometer") or {}
+    ots = odo_entry.get("ts")
+    oprops = odo_entry.get("props") or {}
+    odo = drop_odometer_sentinel(_to_int_str(oprops.get("odometer_km")))
+    if odo is not None and _newer_than_recorded(d, "odometer_km", ots):
+        d.odometer_km = odo
+        _stamp_captured(d, ots, "odometer_km")
+
+    for _entry in entries.values():
+        _bump_last_seen(d, _entry.get("ts"))
+    return d
+
+
 def map_charging_to_vehicle_data(payload: Any, d: VehicleData) -> VehicleData:
     """Map a ``charging/status`` response onto ``VehicleData``.
 
@@ -2195,6 +2300,7 @@ class WebsiteAuthProxyConnector:
         soft: bool = False,
         optional: bool = False,
         record_as: str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> Any:
         """GET a reverse-proxy endpoint and parse JSON.
 
@@ -2218,6 +2324,8 @@ class WebsiteAuthProxyConnector:
             "user-id": "__userId__",
             "Referer": _REDIRECT_URL,
         })
+        if extra_headers:
+            headers.update(extra_headers)
         for attempt in range(len(_RETRY_DELAYS) + 1):
             async with self._session.get(
                 url,
@@ -2683,6 +2791,46 @@ class WebsiteAuthProxyConnector:
         )
         return None
 
+    async def get_measurements(self, vin: str) -> dict[str, Any] | None:
+        """Live ``range``/``fuelLevel``/``odometer`` via the dedicated VCF read.
+
+        Verified live on an ID.3 (WCAR, 2026-12-11): the myVolkswagen WeConnect
+        feature app reads ``vehicles/{vin}/measurements?gdc=…&id=…`` directly —
+        NOT the BFF ``selectivestatus?jobs=measurements`` path the proxy 404s.
+        One extra GET per poll; fail-soft + optional like the other live reads
+        (a car that doesn't serve it just leaves the fields to charging/
+        maintenance). The raw body is captured for diagnostics under
+        ``vwde_measurements``; the mapper applies per-field freshness, so an
+        older charging/maintenance stamp can never overwrite a newer measurement.
+        """
+        from .._authproxy import build_vcf_measurements_url  # noqa: PLC0415
+
+        await self._ensure_backend(vin)
+        body = await self._get_json(
+            build_vcf_measurements_url(vin, self._gdc(vin)),
+            accept="*/*",
+            soft=True,
+            optional=True,
+            record_as="vwde_measurements",
+            # The myVolkswagen WeConnect client sends the versioned content type
+            # on this read; mirror it so the proxy/BFF sees the same request.
+            extra_headers={"Content-Type": "application/json;version=1"},
+        )
+        if not isinstance(body, dict):
+            return None
+        data = body.get("data")
+        if not isinstance(data, list):
+            return None
+        ids = ",".join(
+            str(entry.get("id"))
+            for entry in data
+            if isinstance(entry, dict) and entry.get("id")
+        )
+        if ids:
+            self.probe_outcomes["vwde_measurements"] = f"200 ids={ids}"
+        _LOGGER.debug("Website authproxy measurements %s → %s", vin[-6:], ids or "none")
+        return body
+
     async def get_last_lock_action(self, vin: str) -> tuple[str, str | None] | None:
         """Last confirmed remote lock/unlock command for *vin*.
 
@@ -3000,6 +3148,26 @@ class WebsiteAuthProxyConnector:
                     _core_read, vin[-6:], exc,
                 )
 
+            # Dedicated VCF measurements — the live read the myVolkswagen WeConnect
+            # feature app uses (verified 2026-12-11). One GET returns range,
+            # fuelLevel and odometer, usually fresher than charging/status and the
+            # EU-DA batch; the mapper resolves per-field freshness by capture time.
+            _core_read = "measurements"
+            try:
+                measurements = await self.get_measurements(vin)
+                if isinstance(measurements, dict):
+                    map_measurements_to_vehicle_data(measurements, d)
+                    got_data = True
+            except (AuthenticationError, APIError) as exc:
+                _core_exc = _core_exc or exc
+                self.probe_outcomes[f"vwde_core_read:{_core_read}"] = (
+                    _http_status_from_exc(exc)
+                )
+                _LOGGER.info(
+                    "vw.de core read '%s' walled for %s (%s); continuing (#1)",
+                    _core_read, vin[-6:], exc,
+                )
+
             # #1313 — tripdata: the consumption and trip figures the portal feed
             # withholds on MBB cars. @realynot captured all three memories in one
             # session; they answer 200 on the same realm / gdc / resource host as
@@ -3270,6 +3438,13 @@ class WebsiteAuthProxyConnector:
             # discarded. Reuse the existing engine_power sensor for it.
             if _info.engine and not d.engine_power:
                 d.engine_power = _info.engine
+            # The ``details`` endpoint carries the full equipment list (~148
+            # name/origin pairs on the ID.3). It was parsed into spec_count and
+            # then discarded. Expose it on the existing ``equipment_count``
+            # diagnostic sensor as an attribute — no per-item entities.
+            if _info.equipment and not d.equipment:
+                d.equipment = list(_info.equipment)
+                d.equipment_count = len(d.equipment)
         except Exception:  # noqa: BLE001
             _LOGGER.debug("vw.de master-data skipped for %s", vin[-6:])
 
