@@ -2654,7 +2654,7 @@
     },
     "terms_and_conditions": {
       "title": "Accepter les conditions — {brand}",
-      "description": "Nouvelles conditions d'utilisation pour {brand} ({username}).\n\n1. Ouvrez l'application\n2. Acceptez les conditions\n3. Redémarrez Home Assistant"
+      "description": "Des conditions sont à accepter pour {brand} ({username}). L’application et le portail de données demandent chacun votre accord.\n\n1. Ouvrez l’application {brand}, connectez-vous et acceptez les conditions qui s’affichent.\n2. Ouvrez le portail de données dans un navigateur, connectez-vous avec le même compte et acceptez aussi les conditions sur le portail. Il peut encore demander votre accord même si l’application n’affiche plus rien.\n3. Rechargez l’intégration."
     },
     "marketing_consent": {
       "title": "Consentement requis — {brand}",

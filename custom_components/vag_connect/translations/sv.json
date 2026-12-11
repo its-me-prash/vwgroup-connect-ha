@@ -2654,7 +2654,7 @@
     },
     "terms_and_conditions": {
       "title": "Acceptera villkor — {brand}",
-      "description": "Det finns nya användarvillkor för {brand} ({username}).\n\n1. Öppna {brand}-appen\n2. Logga in och acceptera villkoren\n3. Starta om Home Assistant"
+      "description": "Du behöver godkänna villkor för {brand} ({username}). Appen och dataportalen kräver var sitt godkännande.\n\n1. Öppna {brand}-appen, logga in och godkänn villkoren som visas.\n2. Öppna dataportalen i en webbläsare, logga in med samma konto och godkänn villkoren även där. Portalen kan fortfarande be om godkännande även om appen inte längre visar något meddelande.\n3. Läs in integrationen på nytt."
     },
     "marketing_consent": {
       "title": "Samtycke krävs — {brand}",

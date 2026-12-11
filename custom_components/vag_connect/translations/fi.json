@@ -2654,7 +2654,7 @@
     },
     "terms_and_conditions": {
       "title": "Hyväksy käyttöehdot — {brand}",
-      "description": "{brand}:lle ({username}) on uudet käyttöehdot.\n\n1. Avaa {brand}-sovellus\n2. Kirjaudu sisään ja hyväksy ehdot\n3. Käynnistä Home Assistant uudelleen"
+      "description": "Tilillä {username} ({brand}) on hyväksyttäviä käyttöehtoja. Ehdot hyväksytään erikseen sovelluksessa ja tietoportaalissa.\n\n1. Avaa {brand}-sovellus, kirjaudu sisään ja hyväksy siinä näkyvät ehdot.\n2. Avaa tietoportaali selaimessa, kirjaudu sisään samalla tilillä ja hyväksy ehdot myös siellä. Portaali voi pyytää hyväksyntää, vaikka sovelluksessa ei enää näkyisi ilmoitusta.\n3. Lataa integraatio uudelleen."
     },
     "marketing_consent": {
       "title": "Suostumus vaaditaan — {brand}",

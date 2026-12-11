@@ -2654,7 +2654,7 @@
     },
     "terms_and_conditions": {
       "title": "Přijmout podmínky — {brand}",
-      "description": "Pro účet {brand} ({username}) jsou nové obchodní podmínky.\n\n1. Otevřete aplikaci {brand}\n2. Přihlaste se a přijměte podmínky\n3. Restartujte Home Assistant"
+      "description": "Pro účet {username} značky {brand} je třeba přijmout podmínky. V aplikaci a na datovém portálu se potvrzují zvlášť.\n\n1. Otevřete aplikaci {brand}, přihlaste se a přijměte podmínky, pokud se zobrazí.\n2. V prohlížeči se přihlaste ke stejnému účtu na datovém portálu a přijměte podmínky i tam. Portál je může vyžadovat, i když už aplikace nic nezobrazuje.\n3. Znovu načtěte integraci."
     },
     "marketing_consent": {
       "title": "Vyžadován souhlas — {brand}",
