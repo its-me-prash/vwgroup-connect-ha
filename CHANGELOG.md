@@ -50,7 +50,6 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Terms repair now points to both the app and the data portal in ten more languages (#465).** The terms-and-conditions repair in cs, da, es, fi, fr, it, nb, nl, pl and sv now explains that the app and the EU Data Act portal ask for acceptance separately — sign in to both with the same account, then reload the integration — matching the English and German wording. The brand and username placeholders are unchanged, and there is no change to sign-in or consent handling. Thanks @felix-windsor.
 
-## [5.10.0b4] - 2026-12-09 — "Clearer vehicle readings / Klarere Fahrzeugdaten"
 ## [5.10.0] - 2026-12-11 — "Full release / Voll-Release"
 
 The stable release that gathers the whole 5.10.0 beta line (b1–b6), for everyone who stayed on stable. Two changes stand out. **Audi can sign in with just an e-mail and password — no browser, nothing to open or paste (#1712)**; if Audi shows a captcha or an extra security screen, the setup hands back to the browser sign-in on its own. And for **Škoda, a refused MyŠkoda token exchange no longer strands the car on the read-only portal**: a valid official-API key is now used and kept, the options field edits the key the single-car entry actually uses, and a documented per-vehicle refusal no longer pauses the official channel for other cars (#2284).
