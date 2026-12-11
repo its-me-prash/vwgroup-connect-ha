@@ -5635,6 +5635,8 @@ async def async_setup_entry(
                 entities.append(ReporterSensor(coordinator, vin, desc))
             elif desc.key == "raw_api_fields":
                 entities.append(VagRawApiFieldsSensor(coordinator, vin, desc))
+            elif desc.key == "equipment_count":
+                entities.append(VagEquipmentCountSensor(coordinator, vin, desc))
             else:
                 entities.append(VagConnectSensor(coordinator, vin, desc))
 
@@ -6037,6 +6039,22 @@ class VagRawApiFieldsSensor(VagConnectSensor):
     """
 
     _unrecorded_attributes = frozenset({"fields"})
+
+
+class VagEquipmentCountSensor(VagConnectSensor):
+    """Equipment count + the full factory list, without that list in the recorder.
+
+    A modern car answers the vw.de ``details`` read with ~148 name/origin pairs
+    (~10.5 KB as JSON on the ID.3 reference car). The list is useful to see on
+    the state, but it is static and does not belong in the recorder: it rides
+    every state write and approaches Home Assistant's per-state attribute cap
+    (``MAX_STATE_ATTRS_BYTES`` = 16 384). Marking only ``equipment`` unrecorded
+    keeps the live attribute intact while the recorder stores the count and the
+    sensor's other attributes; the same full list is already in the on-demand
+    device diagnostics download (``async_get_device_diagnostics``).
+    """
+
+    _unrecorded_attributes = frozenset({"equipment"})
 
 
 class ReporterSensor(VagConnectSensor):

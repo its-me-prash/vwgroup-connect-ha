@@ -198,6 +198,15 @@ _CRED_RELOGIN_COOLDOWN_S = 900.0
 # be captured and broadcast across both hosts explicitly — otherwise the silent
 # session-resume can't re-establish and every restart loops / re-prompts OTP.
 _COOKIE_HOSTS = (f"{_SITE_BASE}/", f"{_IDENTITY_BASE}/")
+# The authproxy login sets the website session cookies (``SESSION`` / ``salt``)
+# with ``Path=/app/authproxy/``. ``filter_cookies()`` matches the path, so the
+# root URL above returns NONE of them and the persisted cookie list silently
+# dropped the pair. Without it a restart/resume reaches the BFF without the
+# website session and measurements answers 4004 missingUserConsent. Export with
+# the authproxy path as an extra filter target. aiohttp's filtered morsel has no
+# path attribute, so these persist as root cookies — broader than the browser's
+# scope, but still sent to every authproxy request and sufficient to resume.
+_COOKIE_EXPORT_HOSTS = (*_COOKIE_HOSTS, f"{_SITE_BASE}/app/authproxy/")
 
 # #1355 — redact a URL before it reaches a log OR a copy-pasteable exception
 # message. The auth landing URLs on this flow carry the OAuth ``state`` / ``code``
@@ -1142,6 +1151,11 @@ class WebsiteAuthProxyConnector:
         self._measurements_probe_tries: int = 0
         self._measurements_available: bool = False
         self._measurements_subpath: str | None = None
+        # Dedicated VCF measurements read (range/fuelLevel/odometer). A 4004
+        # missingUserConsent / 403 / 404 is a permanent refusal for this session:
+        # stop re-requesting it until the connector is recreated (reload/reauth),
+        # so a headless install does not issue a failing GET on every poll.
+        self._measurements_refused: bool = False
 
         # #923/#1157 — last outcome of each experimental probe, surfaced in
         # diagnostics so the test cohort can see WHY a probe yielded nothing (a
@@ -1533,6 +1547,11 @@ class WebsiteAuthProxyConnector:
             data=fields,
             headers=self._headers({"Referer": self._otp_url}),
             allow_redirects=True,
+            # The vw-de-vwd login continues past ten redirects (oath/sso sets
+            # vcap_journey, then the vwd callback and the site). The OTP POST
+            # used the transport default of 10 and reported a loop; match the
+            # credential POST's longer SSO budget.
+            max_redirects=_MAX_SSO_REDIRECTS,
             timeout=ClientTimeout(total=_TIMEOUT_S),
         ) as resp:
             landed = str(resp.url)
@@ -2068,7 +2087,7 @@ class WebsiteAuthProxyConnector:
             jar = self._session.cookie_jar
         except Exception:  # noqa: BLE001
             return out
-        for host in _COOKIE_HOSTS:
+        for host in _COOKIE_EXPORT_HOSTS:
             try:
                 filtered = jar.filter_cookies(URL(host))
             except Exception:  # noqa: BLE001
@@ -2802,8 +2821,16 @@ class WebsiteAuthProxyConnector:
         maintenance). The raw body is captured for diagnostics under
         ``vwde_measurements``; the mapper applies per-field freshness, so an
         older charging/maintenance stamp can never overwrite a newer measurement.
+
+        A 4004 missingUserConsent (or a 403/404) is a permanent refusal for this
+        session: ``_measurements_refused`` latches it and later polls skip the
+        request entirely. Reload/re-auth creates a new connector, so a user who
+        later grants the consent gets a fresh attempt instead of a poll loop.
         """
         from .._authproxy import build_vcf_measurements_url  # noqa: PLC0415
+
+        if getattr(self, "_measurements_refused", False):
+            return None
 
         await self._ensure_backend(vin)
         body = await self._get_json(
@@ -2817,7 +2844,17 @@ class WebsiteAuthProxyConnector:
             extra_headers={"Content-Type": "application/json;version=1"},
         )
         if not isinstance(body, dict):
+            _outcome = str(self.probe_outcomes.get("vwde_measurements") or "")
+            if any(_code in _outcome for _code in ("4004", "403", "404")):
+                self._measurements_refused = True
+                _LOGGER.info(
+                    "vw.de measurements refused for %s (%s); not retrying until "
+                    "reload/re-auth",
+                    vin[-6:],
+                    _outcome,
+                )
             return None
+        self._measurements_refused = False
         data = body.get("data")
         if not isinstance(data, list):
             return None

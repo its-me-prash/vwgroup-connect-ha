@@ -13,8 +13,13 @@ Verified against the live vw.de response shape (ID.3, WCAR):
 """
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
+import pytest
+
 from custom_components.vag_connect.cariad import _authproxy as ap
 from custom_components.vag_connect.cariad.auth._website_authproxy import (
+    WebsiteAuthProxyConnector,
     _stamp_captured,
     map_measurements_to_vehicle_data,
 )
@@ -151,6 +156,32 @@ def test_measurements_fill_empty_fields() -> None:
     assert d.odometer_km == 12345
     assert d.is_electric is True
     assert d.has_battery is True
+
+
+@pytest.mark.asyncio
+async def test_measurements_stops_after_a_permanent_refusal() -> None:
+    """A 4004/403/404 must not become one failing GET on every poll."""
+    conn = WebsiteAuthProxyConnector(None, "u@x.z", "pw")  # type: ignore[arg-type]
+    conn._ensure_backend = AsyncMock()  # type: ignore[method-assign]
+    calls = 0
+
+    async def fake_get_json(*args: object, **kwargs: object) -> None:
+        nonlocal calls
+        calls += 1
+        conn.probe_outcomes["vwde_measurements"] = (
+            "403 (BFF 4004 missingUserConsent)"
+        )
+        return None
+
+    conn._get_json = fake_get_json  # type: ignore[method-assign]
+
+    assert await conn.get_measurements(VIN) is None
+    assert calls == 1
+    assert conn._measurements_refused is True
+
+    # The latch is per connector; a reload/re-auth creates a new one.
+    assert await conn.get_measurements(VIN) is None
+    assert calls == 1
 
 
 # ── historical export dialect ────────────────────────────────────────────────
