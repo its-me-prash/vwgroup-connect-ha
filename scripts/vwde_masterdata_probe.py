@@ -188,7 +188,27 @@ async def main(email: str) -> int:
             ("climater/status", wc(f"vehicles/{vin}/climater/status")),
             ("departuretimers", wc(f"vehicles/{vin}/departuretimers")),
             ("fuel/status", wc(f"vehicles/{vin}/fuel/status")),
-            ("measurements/status", wc(f"vehicles/{vin}/measurements/status")),
+            # 2026-12-11 live (ID.3, WCAR): the dedicated measurements read is
+            # the one working range/SoC/odometer source — the old
+            # ``selectivestatus?jobs=measurements`` form 404s.
+            (
+                "measurements(range,fuel,odo)",
+                wc(f"vehicles/{vin}/measurements") + "&id=range,fuelLevel,odometer",
+            ),
+            (
+                "device-platform",
+                ap.build_authproxy_url(
+                    f"v1/vehicles/{vin}/device-platform",
+                    realm="vw-de",
+                    resource_host="myvw-vdbs-prod",
+                ),
+            ),
+            ("engine/type", wc(f"vehicles/{vin}/engine/type")),
+            # Confirmed dead on the same live test (404/401/403): measurements/
+            # status, access, access/status, tyrepressure, climatisation/status,
+            # departuretimers, lvBattery, trips/*, transactionhistory,
+            # product-codes, software-info, selectivestatus. Kept out on purpose
+            # so this probe stays a short list of real candidates.
         ]
         for name, url in probes:
             st, body = await _raw_get(conn, session, url, accept="*/*")

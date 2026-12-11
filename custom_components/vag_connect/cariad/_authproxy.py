@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Literal
+from urllib.parse import quote
 
 _AUTHPROXY_BASE = "https://www.volkswagen.de/app/authproxy"
 _REALM_VWDE = "vw-de"
@@ -204,6 +205,15 @@ def build_parkingposition_url(vin: str, gdc: str | None = None) -> str:
     ``/vehicle/v1/vehicles/{vin}/parkingposition`` (attestation-walled, 403 for VW
     EU post-lockdown), so this proxy path is the only remaining attestation-free
     lever.
+
+    Live re-test 2026-12-11 (ID.3, WCAR): the proxy passes the call and the BFF
+    answers **401 / 4003 unauthorizedCall** — with both realms, every resource
+    host, ``Accept`` versions 1/2/3, the real ``User-Id`` and ``X-MbbUserId``,
+    and with/without ``gdc``. ``usercapabilities`` lists ``parkingPosition`` as
+    enabled, so this is not a missing capability and no parameter fixes it: the
+    website identity is not authorized for the live-position service. The
+    myVolkswagen web app never calls this endpoint either. Do not keep probing
+    it speculatively; the self-limiting gate below already handles the repeats.
     """
     return build_authproxy_url(
         f"vehicles/{vin}/parkingposition",
@@ -409,6 +419,74 @@ def build_measurements_url(vin: str, subpath: str, gdc: str | None = None) -> st
     if query:
         url += ("&" if "?" in url else "?") + query
     return url
+
+
+# ── VCF measurements (attestation-free, verified live 2026-12-11) ────────────
+# The myVolkswagen WeConnect feature app reads this dedicated endpoint (not the
+# BFF ``selectivestatus`` job, which the proxy 404s):
+#
+#   GET …/vwag-weconnect/proxy/vehicles/{vin}/measurements
+#       ?gdc=myvw-wcar-prod&resourceHost=myvw-vcf-prod
+#       &id=range,fuelLevel,odometer
+#
+# Live test on an ID.3 (WCAR) returned fresher SoC/range/odometer than both
+# ``charging/status`` and the EU-DA batch. ``id`` is a comma-separated list of
+# measurement ids; the body is ``{"data": [{"id", "carCapturedTimestamp",
+# "properties": [{"name", "value"}]}]}``.
+_VCF_MEASUREMENT_IDS = "range,fuelLevel,odometer"
+
+
+def build_vcf_measurements_url(
+    vin: str, ids: str = _VCF_MEASUREMENT_IDS, gdc: str | None = None
+) -> str:
+    """Dedicated VCF measurements read URL (range/fuelLevel/odometer).
+
+    Same authproxy recipe as the live charging/maintenance reads (WeConnect realm,
+    live VCF host, per-platform ``gdc``); ``id`` is merged after the proxy params so
+    the URL keeps a single ``?``.
+    """
+    base = build_authproxy_url(
+        f"vehicles/{vin}/measurements",
+        realm=_REALM_WECONNECT,
+        resource_host=_HOST_VCF_LIVE,
+        gdc=gdc or _GDC_WCAR,
+    )
+    return f"{base}&id={quote(ids, safe=',')}"
+
+
+def parse_vcf_measurements(body: object) -> dict[str, dict[str, Any]]:
+    """Parse the VCF ``measurements`` body into ``{id: {"ts", "props"}}``.
+
+    Defensive: a non-dict body, a missing ``data`` list or malformed entries yield
+    an empty/partial map rather than raising. Values stay strings; the mapper
+    coerces them. Ids are the server's own (``range``, ``fuelLevel``, ``odometer``).
+    """
+    if not isinstance(body, dict):
+        return {}
+    data = body.get("data")
+    if not isinstance(data, list):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for entry in data:
+        if not isinstance(entry, dict):
+            continue
+        entry_id = _s(entry.get("id"))
+        if not entry_id:
+            continue
+        props: dict[str, Any] = {}
+        raw_props = entry.get("properties")
+        if isinstance(raw_props, list):
+            for prop in raw_props:
+                if not isinstance(prop, dict):
+                    continue
+                name = _s(prop.get("name"))
+                if name:
+                    props[name] = prop.get("value")
+        out[entry_id] = {
+            "ts": entry.get("carCapturedTimestamp"),
+            "props": props,
+        }
+    return out
 
 
 def _range_km(value: object) -> int | None:
@@ -825,10 +903,14 @@ class AuthproxyVehicleInfo:
     exterior_color_text: str | None = None  # "Oryxweiß Perlmutteffekt"
     exterior_color_code: str | None = None  # "0R"
     spec_count: int = 0
+    # The full ``specifications`` equipment list from ``details/{locale}``.
+    # Kept as name/origin pairs so the coordinator can expose it as attributes on
+    # the existing ``equipment_count`` sensor (no 148 single entities).
+    equipment: list[dict[str, str | None]] = field(default_factory=list)
 
 
 def parse_vehicle_details(raw: Any, into: AuthproxyVehicleInfo | None = None) -> AuthproxyVehicleInfo:
-    """Fill model/engine/year/colour-text + spec count from ``details/{locale}``."""
+    """Fill model/engine/year/colour-text + the equipment list from ``details/{locale}``."""
     info = into or AuthproxyVehicleInfo()
     if not isinstance(raw, dict):
         return info
@@ -839,6 +921,11 @@ def parse_vehicle_details(raw: Any, into: AuthproxyVehicleInfo | None = None) ->
     specs = raw.get("specifications")
     if isinstance(specs, list):
         info.spec_count = len(specs)
+        info.equipment = [
+            {"name": _s(item.get("codeText")), "origin": _s(item.get("origin"))}
+            for item in specs
+            if isinstance(item, dict) and _s(item.get("codeText"))
+        ]
     return info
 
 

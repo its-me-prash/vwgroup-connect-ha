@@ -4432,7 +4432,11 @@ def map_dataset_to_vehicle_data(
         if raw is None:
             return None
         tok = str(raw).strip().upper()
-        if tok == true_token:
+        # The historical export reports a locked door as LOCKED_SAFE (the
+        # dead-locked state), not the plain LOCKED the live dialect uses. Both
+        # mean "locked"; treating the safe variant as unknown left doors_locked
+        # unset on a historical-only import (live EUDA supplies it separately).
+        if tok == true_token or (true_token == "LOCKED" and tok == "LOCKED_SAFE"):
             return True
         if tok == false_token:
             return False

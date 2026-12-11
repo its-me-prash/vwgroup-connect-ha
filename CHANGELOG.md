@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **vw.de: the full factory equipment list and a fresher live readings source.** The `details` response already carried the complete specification list, but only its count survived; it is now exposed on the existing `equipment_count` diagnostic sensor as `attributes.equipment` (name + origin) without creating one entity per option, and the attribute is marked unrecorded so the recorder never stores the static list (the same full list is in the on-demand device diagnostics download). A dedicated `vehicles/{vin}/measurements` read — the one the myVolkswagen WeConnect feature app uses — now supplies range, state of charge and odometer; every value is applied only when its car-captured timestamp beats the value already on the object, so an older charging/maintenance answer can never overwrite a newer measurement. The first version of this read passed the platform id as the `id` query, which the BFF refused as `4004 missingUserConsent`; it now sends `id=range,fuelLevel,odometer`. The read is fail-soft, and a 4004/403/404 refusal backs off for 30 minutes so a refused session does not issue a failing GET on every poll; a later sign-in or the next session lifetime retries. The vw.de OTP step now uses the same 30-hop SSO redirect budget as the credential step — the old 10-hop transport default misreported a legitimate multi-realm sign-in as a redirect loop — and an unexpected auth exception logs its type instead of crashing on `str(err)`. Historical exports that report `LOCKED_SAFE` now count as locked. Thanks @TheWildBear.
+
 ### Behoben / Fixed
 
 - **Terms repair now points to both the app and the data portal in ten more languages (#465).** The terms-and-conditions repair in cs, da, es, fi, fr, it, nb, nl, pl and sv now explains that the app and the EU Data Act portal ask for acceptance separately — sign in to both with the same account, then reload the integration — matching the English and German wording. The brand and username placeholders are unchanged, and there is no change to sign-in or consent handling. Thanks @felix-windsor.

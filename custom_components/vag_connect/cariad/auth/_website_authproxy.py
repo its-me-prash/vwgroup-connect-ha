@@ -198,6 +198,16 @@ _CRED_RELOGIN_COOLDOWN_S = 900.0
 # be captured and broadcast across both hosts explicitly — otherwise the silent
 # session-resume can't re-establish and every restart loops / re-prompts OTP.
 _COOKIE_HOSTS = (f"{_SITE_BASE}/", f"{_IDENTITY_BASE}/")
+# The authproxy login sets the website session cookies (``SESSION`` / ``salt``)
+# with ``Path=/app/authproxy/``. ``filter_cookies()`` matches the path, so the
+# root URL above returns NONE of them and the persisted cookie list silently
+# dropped the pair. Without it a restart/resume reaches the BFF without the
+# website session and reads can be refused (the measurements read answered
+# 4004 missingUserConsent in that state). Export with
+# the authproxy path as an extra filter target. aiohttp's filtered morsel has no
+# path attribute, so these persist as root cookies — broader than the browser's
+# scope, but still sent to every authproxy request and sufficient to resume.
+_COOKIE_EXPORT_HOSTS = (*_COOKIE_HOSTS, f"{_SITE_BASE}/app/authproxy/")
 
 # #1355 — redact a URL before it reaches a log OR a copy-pasteable exception
 # message. The auth landing URLs on this flow carry the OAuth ``state`` / ``code``
@@ -436,6 +446,111 @@ def _stamp_captured(d: VehicleData, raw: Any, attr: str) -> None:
     ts = _parse_captured_ts(raw)
     if ts is not None:
         d.field_captured_ts[attr] = ts.astimezone(timezone.utc).isoformat()
+
+
+def _newer_than_recorded(d: VehicleData, attr: str, raw_ts: Any) -> bool:
+    """True when *raw_ts* is newer than the per-field stamp already recorded.
+
+    The vw.de live mappers overwrite each other only by freshness, never by call
+    order: ``charging/status`` and ``maintenance/status`` may answer with older
+    car-captured stamps than the dedicated ``measurements`` read in the same poll.
+    A missing incoming stamp is treated as "no evidence", so it can only fill an
+    unstamped field, never replace a stamped one.
+    """
+    new = _parse_captured_ts(raw_ts)
+    if new is None:
+        return d.field_captured_ts.get(attr) is None
+    old = _parse_captured_ts(d.field_captured_ts.get(attr))
+    return old is None or new > old
+
+
+def map_measurements_to_vehicle_data(payload: Any, d: VehicleData) -> VehicleData:
+    """Map the dedicated VCF ``measurements`` body onto ``VehicleData``.
+
+    Endpoint/form verified live on an ID.3 (WCAR, 2026-12-11)::
+
+        vehicles/{vin}/measurements?gdc=myvw-wcar-prod
+            &resourceHost=myvw-vcf-prod&id=range,fuelLevel,odometer
+
+    This is the attestation-free read the myVolkswagen WeConnect feature app uses;
+    it is fresher than both ``charging/status`` and the EU-DA batch, so every
+    value is written only when its ``carCapturedTimestamp`` beats the per-field
+    stamp already on the object. Range/fuel/odometer ids are optional — a car that
+    serves only some of them simply fills those.
+    """
+    from .._authproxy import parse_vcf_measurements  # noqa: PLC0415
+
+    entries = parse_vcf_measurements(payload)
+    if not entries:
+        return d
+
+    _COMBUSTION = {"gasoline", "petrol", "diesel", "gas", "cng", "lpg"}
+
+    def _set_int(attr: str, value: Any, ts: Any, *, lo: int = 0, hi: int | None = None) -> None:
+        val = _to_int_str(value)
+        if val is None or val < lo or (hi is not None and val > hi):
+            return
+        if not _newer_than_recorded(d, attr, ts):
+            return
+        setattr(d, attr, val)
+        _stamp_captured(d, ts, attr)
+
+    rng = entries.get("range") or {}
+    rts = rng.get("ts")
+    rprops = rng.get("props") or {}
+    electric = _to_int_str(rprops.get("electricRange_km"))
+    if electric is not None and electric >= 0:
+        if _newer_than_recorded(d, "electric_range_km", rts):
+            d.electric_range_km = electric
+            _stamp_captured(d, rts, "electric_range_km")
+        if _newer_than_recorded(d, "range_km", rts):
+            d.range_km = electric
+            _stamp_captured(d, rts, "range_km")
+    for _name in (
+        "dieselRange_km",
+        "gasolineRange_km",
+        "petrolRange_km",
+        "gasRange_km",
+        "cngRange_km",
+        "lpgRange_km",
+    ):
+        if rprops.get(_name) is not None:
+            _set_int("combustion_range_km", rprops.get(_name), rts)
+            break
+    _set_int("adblue_range_km", rprops.get("adBlueRange_km"), rts)
+
+    fuel = entries.get("fuelLevel") or {}
+    fts = fuel.get("ts")
+    fprops = fuel.get("props") or {}
+    soc = _to_int_str(fprops.get("currentSOC_pct"))
+    if soc is not None and 0 <= soc <= 100 and _newer_than_recorded(d, "battery_soc", fts):
+        d.battery_soc = soc
+        d.has_battery = True
+        d.is_electric = True
+        _stamp_captured(d, fts, "battery_soc")
+    level = _to_int_str(fprops.get("currentFuelLevel_pct"))
+    if level is not None and 0 <= level <= 100 and _newer_than_recorded(d, "fuel_level", fts):
+        d.fuel_level = level
+        d.has_combustion = True
+        _stamp_captured(d, fts, "fuel_level")
+    _engine = str(fprops.get("primaryEngineType") or "").strip().lower()
+    if _engine in ("electric", "ev"):
+        d.is_electric = True
+        d.has_battery = True
+    elif _engine in _COMBUSTION:
+        d.has_combustion = True
+
+    odo_entry = entries.get("odometer") or {}
+    ots = odo_entry.get("ts")
+    oprops = odo_entry.get("props") or {}
+    odo = drop_odometer_sentinel(_to_int_str(oprops.get("odometer_km")))
+    if odo is not None and _newer_than_recorded(d, "odometer_km", ots):
+        d.odometer_km = odo
+        _stamp_captured(d, ots, "odometer_km")
+
+    for _entry in entries.values():
+        _bump_last_seen(d, _entry.get("ts"))
+    return d
 
 
 def map_charging_to_vehicle_data(payload: Any, d: VehicleData) -> VehicleData:
@@ -1037,6 +1152,12 @@ class WebsiteAuthProxyConnector:
         self._measurements_probe_tries: int = 0
         self._measurements_available: bool = False
         self._measurements_subpath: str | None = None
+        # Dedicated VCF measurements read (range/fuelLevel/odometer). A 4004 /
+        # 403 / 404 is backed off for the interval below instead of latched
+        # forever, so a genuinely refused session is not polled every cycle.
+        # (The original 4004 was a malformed ``id``: the gdc passed as ids; see
+        # build_vcf_measurements_url.)
+        self._measurements_refused_until: float = 0.0
 
         # #923/#1157 — last outcome of each experimental probe, surfaced in
         # diagnostics so the test cohort can see WHY a probe yielded nothing (a
@@ -1067,6 +1188,11 @@ class WebsiteAuthProxyConnector:
     _POSITION_PROBE_MAX_TRIES = 4
     _SOH_PROBE_MAX_TRIES = 4
     _MEASUREMENTS_PROBE_MAX_TRIES = 4
+    # A refused VCF measurements read backs off instead of latching forever, so
+    # a genuinely refused session is not polled every cycle. 30 min matches the
+    # website session lifetime. (The original 4004 was a malformed ``id``, not a
+    # refusal; the read now sends the measurement ids.)
+    _MEASUREMENTS_REFUSED_BACKOFF_S = 30 * 60
 
     def _should_probe_soh(self) -> bool:
         """Whether to attempt the experimental vw.de battery-SoH read this poll.
@@ -1428,6 +1554,11 @@ class WebsiteAuthProxyConnector:
             data=fields,
             headers=self._headers({"Referer": self._otp_url}),
             allow_redirects=True,
+            # The vw-de-vwd login continues past ten redirects (oath/sso sets
+            # vcap_journey, then the vwd callback and the site). The OTP POST
+            # used the transport default of 10 and reported a loop; match the
+            # credential POST's longer SSO budget.
+            max_redirects=_MAX_SSO_REDIRECTS,
             timeout=ClientTimeout(total=_TIMEOUT_S),
         ) as resp:
             landed = str(resp.url)
@@ -1739,6 +1870,10 @@ class WebsiteAuthProxyConnector:
             )
         if status < 400 and on_portal and "/u/login" not in landed_path:
             self.logged_in = True
+            # A successful refresh is itself the session roll for this window.
+            # Without this the first poll right after arming runs maybe_roll
+            # and refreshes a second time within seconds.
+            self._last_roll = time.monotonic()
             # v4.7.10 (#465) — a live resume clears the per-cycle "SSO dead" latch
             # so the reactive path works again the moment the session recovers.
             self._resume_dead_this_cycle = False
@@ -1878,6 +2013,8 @@ class WebsiteAuthProxyConnector:
             )
         if urlparse(landed_url).netloc == host:
             self.logged_in = True
+            # A completed interactive login is the session roll for this window.
+            self._last_roll = time.monotonic()
             # v4.7.10 (#465) — a full re-login clears the per-cycle "SSO dead"
             # latch so the reactive silent resume works again next cycle.
             self._resume_dead_this_cycle = False
@@ -1963,7 +2100,7 @@ class WebsiteAuthProxyConnector:
             jar = self._session.cookie_jar
         except Exception:  # noqa: BLE001
             return out
-        for host in _COOKIE_HOSTS:
+        for host in _COOKIE_EXPORT_HOSTS:
             try:
                 filtered = jar.filter_cookies(URL(host))
             except Exception:  # noqa: BLE001
@@ -2179,6 +2316,10 @@ class WebsiteAuthProxyConnector:
             return False
         if alive:
             self.logged_in = True
+            # A resume is a session validation: do not let the next poll's
+            # proactive roll re-mint the session immediately (a double login
+            # right after arming can leave the new session refused).
+            self._last_roll = time.monotonic()
             _LOGGER.info(
                 "Website authproxy: resumed session still valid "
                 "(read-only, beta) — skipped re-login"
@@ -2195,6 +2336,7 @@ class WebsiteAuthProxyConnector:
         soft: bool = False,
         optional: bool = False,
         record_as: str | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> Any:
         """GET a reverse-proxy endpoint and parse JSON.
 
@@ -2218,6 +2360,8 @@ class WebsiteAuthProxyConnector:
             "user-id": "__userId__",
             "Referer": _REDIRECT_URL,
         })
+        if extra_headers:
+            headers.update(extra_headers)
         for attempt in range(len(_RETRY_DELAYS) + 1):
             async with self._session.get(
                 url,
@@ -2683,6 +2827,67 @@ class WebsiteAuthProxyConnector:
         )
         return None
 
+    async def get_measurements(self, vin: str) -> dict[str, Any] | None:
+        """Live ``range``/``fuelLevel``/``odometer`` via the dedicated VCF read.
+
+        Verified live on an ID.3 (WCAR, 2026-12-11): the myVolkswagen WeConnect
+        feature app reads ``vehicles/{vin}/measurements?gdc=…&id=…`` directly —
+        NOT the BFF ``selectivestatus?jobs=measurements`` path the proxy 404s.
+        One extra GET per poll; fail-soft + optional like the other live reads
+        (a car that doesn't serve it just leaves the fields to charging/
+        maintenance). The raw body is captured for diagnostics under
+        ``vwde_measurements``; the mapper applies per-field freshness, so an
+        older charging/maintenance stamp can never overwrite a newer measurement.
+
+        A 4004 missingUserConsent (or a 403/404) is backed off for
+        ``_MEASUREMENTS_REFUSED_BACKOFF_S`` so a genuinely refused session is
+        not polled every cycle, while a later attempt gets a fresh chance
+        instead of a permanent latch. (The original 4004 came from a malformed
+        ``id`` — the gdc passed as ids.)
+        """
+        from .._authproxy import build_vcf_measurements_url  # noqa: PLC0415
+
+        if time.monotonic() < getattr(self, "_measurements_refused_until", 0.0):
+            return None
+
+        await self._ensure_backend(vin)
+        body = await self._get_json(
+            build_vcf_measurements_url(vin, gdc=self._gdc(vin)),
+            accept="*/*",
+            soft=True,
+            optional=True,
+            record_as="vwde_measurements",
+            # The myVolkswagen WeConnect client sends the versioned content type
+            # on this read; mirror it so the proxy/BFF sees the same request.
+            extra_headers={"Content-Type": "application/json;version=1"},
+        )
+        if not isinstance(body, dict):
+            _outcome = str(self.probe_outcomes.get("vwde_measurements") or "")
+            if any(_code in _outcome for _code in ("4004", "403", "404")):
+                self._measurements_refused_until = (
+                    time.monotonic() + self._MEASUREMENTS_REFUSED_BACKOFF_S
+                )
+                _LOGGER.info(
+                    "vw.de measurements refused for %s (%s); backing off %d min",
+                    vin[-6:],
+                    _outcome,
+                    self._MEASUREMENTS_REFUSED_BACKOFF_S // 60,
+                )
+            return None
+        self._measurements_refused_until = 0.0
+        data = body.get("data")
+        if not isinstance(data, list):
+            return None
+        ids = ",".join(
+            str(entry.get("id"))
+            for entry in data
+            if isinstance(entry, dict) and entry.get("id")
+        )
+        if ids:
+            self.probe_outcomes["vwde_measurements"] = f"200 ids={ids}"
+        _LOGGER.debug("Website authproxy measurements %s → %s", vin[-6:], ids or "none")
+        return body
+
     async def get_last_lock_action(self, vin: str) -> tuple[str, str | None] | None:
         """Last confirmed remote lock/unlock command for *vin*.
 
@@ -3000,6 +3205,26 @@ class WebsiteAuthProxyConnector:
                     _core_read, vin[-6:], exc,
                 )
 
+            # Dedicated VCF measurements — the live read the myVolkswagen WeConnect
+            # feature app uses (verified 2026-12-11). One GET returns range,
+            # fuelLevel and odometer, usually fresher than charging/status and the
+            # EU-DA batch; the mapper resolves per-field freshness by capture time.
+            _core_read = "measurements"
+            try:
+                measurements = await self.get_measurements(vin)
+                if isinstance(measurements, dict):
+                    map_measurements_to_vehicle_data(measurements, d)
+                    got_data = True
+            except (AuthenticationError, APIError) as exc:
+                _core_exc = _core_exc or exc
+                self.probe_outcomes[f"vwde_core_read:{_core_read}"] = (
+                    _http_status_from_exc(exc)
+                )
+                _LOGGER.info(
+                    "vw.de core read '%s' walled for %s (%s); continuing (#1)",
+                    _core_read, vin[-6:], exc,
+                )
+
             # #1313 — tripdata: the consumption and trip figures the portal feed
             # withholds on MBB cars. @realynot captured all three memories in one
             # session; they answer 200 on the same realm / gdc / resource host as
@@ -3270,6 +3495,13 @@ class WebsiteAuthProxyConnector:
             # discarded. Reuse the existing engine_power sensor for it.
             if _info.engine and not d.engine_power:
                 d.engine_power = _info.engine
+            # The ``details`` endpoint carries the full equipment list (~148
+            # name/origin pairs on the ID.3). It was parsed into spec_count and
+            # then discarded. Expose it on the existing ``equipment_count``
+            # diagnostic sensor as an attribute — no per-item entities.
+            if _info.equipment and not d.equipment:
+                d.equipment = list(_info.equipment)
+                d.equipment_count = len(d.equipment)
         except Exception:  # noqa: BLE001
             _LOGGER.debug("vw.de master-data skipped for %s", vin[-6:])
 
