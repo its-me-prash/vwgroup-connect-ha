@@ -159,7 +159,7 @@ def test_measurements_fill_empty_fields() -> None:
 
 
 @pytest.mark.asyncio
-async def test_measurements_stops_after_a_permanent_refusal() -> None:
+async def test_measurements_backs_off_after_a_refusal() -> None:
     """A 4004/403/404 must not become one failing GET on every poll."""
     conn = WebsiteAuthProxyConnector(None, "u@x.z", "pw")  # type: ignore[arg-type]
     conn._ensure_backend = AsyncMock()  # type: ignore[method-assign]
@@ -177,11 +177,17 @@ async def test_measurements_stops_after_a_permanent_refusal() -> None:
 
     assert await conn.get_measurements(VIN) is None
     assert calls == 1
-    assert conn._measurements_refused is True
+    assert conn._measurements_refused_until > 0
 
-    # The latch is per connector; a reload/re-auth creates a new one.
+    # Inside the backoff window the refused session is not polled again.
     assert await conn.get_measurements(VIN) is None
     assert calls == 1
+
+    # Once the window has passed the read is retried — a later re-login gets a
+    # fresh attempt instead of a permanent latch.
+    conn._measurements_refused_until = 0.0
+    assert await conn.get_measurements(VIN) is None
+    assert calls == 2
 
 
 # ── historical export dialect ────────────────────────────────────────────────

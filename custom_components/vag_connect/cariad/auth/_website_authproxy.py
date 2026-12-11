@@ -202,7 +202,8 @@ _COOKIE_HOSTS = (f"{_SITE_BASE}/", f"{_IDENTITY_BASE}/")
 # with ``Path=/app/authproxy/``. ``filter_cookies()`` matches the path, so the
 # root URL above returns NONE of them and the persisted cookie list silently
 # dropped the pair. Without it a restart/resume reaches the BFF without the
-# website session and measurements answers 4004 missingUserConsent. Export with
+# website session and reads can be refused (the measurements read answered
+# 4004 missingUserConsent in that state). Export with
 # the authproxy path as an extra filter target. aiohttp's filtered morsel has no
 # path attribute, so these persist as root cookies — broader than the browser's
 # scope, but still sent to every authproxy request and sufficient to resume.
@@ -1152,10 +1153,11 @@ class WebsiteAuthProxyConnector:
         self._measurements_available: bool = False
         self._measurements_subpath: str | None = None
         # Dedicated VCF measurements read (range/fuelLevel/odometer). A 4004
-        # missingUserConsent / 403 / 404 is a permanent refusal for this session:
-        # stop re-requesting it until the connector is recreated (reload/reauth),
-        # so a headless install does not issue a failing GET on every poll.
-        self._measurements_refused: bool = False
+        # missingUserConsent / 403 / 404 is a client/session state, not a car
+        # property: the same persisted session answers 200 from a standard
+        # HTTP/2 client (2026-12-11). Back off for the interval below so a
+        # refused client is not polled every cycle.
+        self._measurements_refused_until: float = 0.0
 
         # #923/#1157 — last outcome of each experimental probe, surfaced in
         # diagnostics so the test cohort can see WHY a probe yielded nothing (a
@@ -1186,6 +1188,13 @@ class WebsiteAuthProxyConnector:
     _POSITION_PROBE_MAX_TRIES = 4
     _SOH_PROBE_MAX_TRIES = 4
     _MEASUREMENTS_PROBE_MAX_TRIES = 4
+    # A refused VCF measurements read backs off instead of latching forever.
+    # The refusal is a client/session state, not a permanent car property: the
+    # identical Cookie header answers 200 from a standard HTTP/2 client and
+    # 4004 from the client bundled with Home Assistant (2026-12-11). 30 min
+    # matches the website session lifetime, so a later attempt lands on a new
+    # session (or a changed client) rather than hammering a refused one.
+    _MEASUREMENTS_REFUSED_BACKOFF_S = 30 * 60
 
     def _should_probe_soh(self) -> bool:
         """Whether to attempt the experimental vw.de battery-SoH read this poll.
@@ -1863,6 +1872,10 @@ class WebsiteAuthProxyConnector:
             )
         if status < 400 and on_portal and "/u/login" not in landed_path:
             self.logged_in = True
+            # A successful refresh is itself the session roll for this window.
+            # Without this the first poll right after arming runs maybe_roll
+            # and refreshes a second time within seconds.
+            self._last_roll = time.monotonic()
             # v4.7.10 (#465) — a live resume clears the per-cycle "SSO dead" latch
             # so the reactive path works again the moment the session recovers.
             self._resume_dead_this_cycle = False
@@ -2002,6 +2015,8 @@ class WebsiteAuthProxyConnector:
             )
         if urlparse(landed_url).netloc == host:
             self.logged_in = True
+            # A completed interactive login is the session roll for this window.
+            self._last_roll = time.monotonic()
             # v4.7.10 (#465) — a full re-login clears the per-cycle "SSO dead"
             # latch so the reactive silent resume works again next cycle.
             self._resume_dead_this_cycle = False
@@ -2303,6 +2318,10 @@ class WebsiteAuthProxyConnector:
             return False
         if alive:
             self.logged_in = True
+            # A resume is a session validation: do not let the next poll's
+            # proactive roll re-mint the session immediately (a double login
+            # right after arming can leave the new session refused).
+            self._last_roll = time.monotonic()
             _LOGGER.info(
                 "Website authproxy: resumed session still valid "
                 "(read-only, beta) — skipped re-login"
@@ -2822,14 +2841,17 @@ class WebsiteAuthProxyConnector:
         ``vwde_measurements``; the mapper applies per-field freshness, so an
         older charging/maintenance stamp can never overwrite a newer measurement.
 
-        A 4004 missingUserConsent (or a 403/404) is a permanent refusal for this
-        session: ``_measurements_refused`` latches it and later polls skip the
-        request entirely. Reload/re-auth creates a new connector, so a user who
-        later grants the consent gets a fresh attempt instead of a poll loop.
+        A 4004 missingUserConsent (or a 403/404) is a client/session state, not
+        a permanent car property: the identical Cookie header answers 200 from a
+        standard HTTP/2 client and 4004 from the client bundled with Home
+        Assistant (verified 2026-12-11). It is backed off for
+        ``_MEASUREMENTS_REFUSED_BACKOFF_S`` so a refused client is not polled
+        every cycle, while a later attempt (new session or changed client) gets
+        a fresh chance instead of a permanent latch.
         """
         from .._authproxy import build_vcf_measurements_url  # noqa: PLC0415
 
-        if getattr(self, "_measurements_refused", False):
+        if time.monotonic() < getattr(self, "_measurements_refused_until", 0.0):
             return None
 
         await self._ensure_backend(vin)
@@ -2846,15 +2868,17 @@ class WebsiteAuthProxyConnector:
         if not isinstance(body, dict):
             _outcome = str(self.probe_outcomes.get("vwde_measurements") or "")
             if any(_code in _outcome for _code in ("4004", "403", "404")):
-                self._measurements_refused = True
+                self._measurements_refused_until = (
+                    time.monotonic() + self._MEASUREMENTS_REFUSED_BACKOFF_S
+                )
                 _LOGGER.info(
-                    "vw.de measurements refused for %s (%s); not retrying until "
-                    "reload/re-auth",
+                    "vw.de measurements refused for %s (%s); backing off %d min",
                     vin[-6:],
                     _outcome,
+                    self._MEASUREMENTS_REFUSED_BACKOFF_S // 60,
                 )
             return None
-        self._measurements_refused = False
+        self._measurements_refused_until = 0.0
         data = body.get("data")
         if not isinstance(data, list):
             return None
