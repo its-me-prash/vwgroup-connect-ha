@@ -324,7 +324,8 @@
           "skoda_official_api_key": "Clave API oficial de Škoda — añade la API oficial del fabricante como fuente de datos en vivo (y conmutación por error)",
           "clear_skoda_official_key": "Borrar la clave API oficial de Škoda guardada (se crea una nueva automáticamente si tu inicio de sesión lo permite)",
           "skoda_official_mode": "Modo de fuente de la API oficial de Škoda",
-          "switch_vwde_only": "Cambiar esta entrada solo a Volkswagen.de (irreversible, solo lectura)"
+          "switch_vwde_only": "Cambiar esta entrada solo a Volkswagen.de (irreversible, solo lectura)",
+          "spritmonitor_setup": "Configurar el registro de cargas de Spritmonitor.de"
         },
         "data_description": {
           "stale_threshold_hours": "Antigüedad máxima de la hora de captura del propio vehículo antes de que se active \"Datos obsoletos\" y el estado del portal \"Obsoleto\". Por defecto 24 horas, de 1 a 168. Nunca menos de 8 intervalos de actualización. La reparación de datos obsoletos mantiene su propio mínimo de 72 horas, así que un valor menor no la adelanta.",
@@ -349,7 +350,8 @@
           "auto_utility_meters": "Desactivado de forma predeterminada. Cuando está activado, la integración crea ayudantes utility_meter de Home Assistant que suman tu energía cargada y tu kilometraje por mes natural, uno por vehículo. El interruptor solo aparece cuando ya existe un sensor de origen compatible. Son ayudantes permanentes: volver a desactivarlo evita que se creen nuevos, pero no elimina los ya creados; elimínalos en Ajustes → Dispositivos y servicios → Ayudantes.",
           "test_cohort": "Desactivado de forma predeterminada. Actívalo para permitir que la integración pruebe lecturas experimentales en tu coche —como el intento en curso de recuperar la ubicación GPS de los Volkswagen de la UE— y para que, de vez en cuando, te muestre una notificación que puedes descartar pidiéndote que compartas un archivo de diagnóstico con el que confirmar una nueva función para tu modelo. 5.2.1+: nunca se incluye el VIN, el GPS, tokens ni tu correo electrónico. Así es como se desbloquean nuevas funciones para tu coche y para todos los que conducen el mismo modelo, y puedes volver a desactivarlo cuando quieras.",
           "vwde_cred_relogin": "Desactivado de forma predeterminada. Solo afecta al canal de lectura de Volkswagen.de. Cuando la reanudación silenciosa de la sesión falla, la integración vuelve a iniciar sesión con la contraseña que ya guardaste en lugar de pedirte que vuelvas a añadir el canal. Esto puede hacer que Volkswagen envíe como máximo un código por correo electrónico cada 15 minutos; si se requiere un código, no se puede introducir automáticamente, por lo que se te pedirá que vuelvas a añadir el canal.",
-          "vweu_device_grant": "Solo Volkswagen, BETA. Añade control bidireccional (bloqueo/desbloqueo, climatización, carga) y lecturas CARIAD en vivo iniciando sesión con tu Volkswagen ID. Aquí Volkswagen solo emite un token de 1 hora, así que tu contraseña se almacena para renovarlo automáticamente — solo se envía al propio servidor de inicio de sesión de Volkswagen y nunca se escribe en los registros ni en los diagnósticos. Si prefieres no almacenar una contraseña, usa los canales de solo lectura en su lugar. Al marcar esta casilla se abre el paso de inicio de sesión."
+          "vweu_device_grant": "Solo Volkswagen, BETA. Añade control bidireccional (bloqueo/desbloqueo, climatización, carga) y lecturas CARIAD en vivo iniciando sesión con tu Volkswagen ID. Aquí Volkswagen solo emite un token de 1 hora, así que tu contraseña se almacena para renovarlo automáticamente — solo se envía al propio servidor de inicio de sesión de Volkswagen y nunca se escribe en los registros ni en los diagnósticos. Si prefieres no almacenar una contraseña, usa los canales de solo lectura en su lugar. Al marcar esta casilla se abre el paso de inicio de sesión.",
+          "spritmonitor_setup": "Anota cada sesión de carga terminada como una entrada en el registro de tu vehículo en Spritmonitor.de. No se envía nada hasta que elijas un vehículo de Spritmonitor para un coche en los pasos siguientes."
         }
       },
       "add_vwde": {
@@ -422,6 +424,25 @@
       "switch_vwde_only": {
         "title": "Cambiar solo a Volkswagen.de",
         "description": "Esta entrada leerá solo desde volkswagen.de, con el inicio de sesión de volkswagen.de guardado. Los demás canales, como el portal EU Data Act, se desactivan. La entrada pasa a solo lectura: los comandos remotos dejan de estar disponibles. Tus vehículos y entidades siguen igual.\n\nAquí no se puede deshacer. Para volver atrás, añade de nuevo el canal del portal o configura la entrada otra vez. Esto no se puede deshacer aquí: para volver al portal EU Data Act como canal principal, hay que añadir la entrada de nuevo."
+      },
+      "spritmonitor": {
+        "title": "Registro de cargas de Spritmonitor.de",
+        "description": "Introduce un token de API de Spritmonitor.de (Cambiar contraseña → Fichas de acceso a la API → Crear nueva ficha). Déjalo vacío para dejar de enviar para todos los coches.\n\nSe envía por cada sesión de carga terminada: fecha, cuentakilómetros, energía en kWh, nivel de carga al final, duración de la carga y AC/DC. Ni ubicación ni VIN.",
+        "data": {
+          "spritmonitor_token": "Token de API"
+        }
+      },
+      "spritmonitor_vehicle": {
+        "title": "Registro de cargas de Spritmonitor.de: vehículo",
+        "description": "Elige un coche y el vehículo de Spritmonitor en el que se anotan sus cargas. El envío empieza con la próxima carga; las cargas anteriores no se envían. Para otro coche, vuelve a abrir este paso.",
+        "data": {
+          "vehicle": "Coche",
+          "spritmonitor_send": "Enviar las cargas de este coche",
+          "spritmonitor_vehicle": "Vehículo de Spritmonitor"
+        },
+        "data_description": {
+          "spritmonitor_vehicle": "Solo se muestran vehículos con un depósito eléctrico. Indica la capacidad de la batería del vehículo en Spritmonitor.de (Editar vehículo → capacidad de la batería); si no, las cargas se guardan sin nivel de carga."
+        }
       }
     },
     "error": {
@@ -446,7 +467,11 @@
       "portal_interaction_required": "El portal de la EU Data Act necesita una acción única en tu navegador o en la app de la marca (p. ej. aceptar los términos, confirmar el consentimiento, completar el onboarding/selección de región) antes de que funcione el acceso sin interfaz. Esto NO es un problema de contraseña: abre el portal una vez en un navegador, completa el aviso y vuelve a intentarlo.",
       "too_many_requests": "Cuenta suspendida temporalmente. Espera 15 minutos.",
       "two_factor_required": "Se requiere autenticación de dos factores. Inicia sesión manualmente.",
-      "upstream_unavailable": "Backend de VW temporalmente no disponible. Es un problema del servidor de VW, NO un problema de credenciales. Espera 5–15 minutos e inténtalo de nuevo. NO reconfigures la integración."
+      "upstream_unavailable": "Backend de VW temporalmente no disponible. Es un problema del servidor de VW, NO un problema de credenciales. Espera 5–15 minutos e inténtalo de nuevo. NO reconfigures la integración.",
+      "spritmonitor_token_refused": "Spritmonitor.de no ha aceptado este token de API.",
+      "spritmonitor_app_refused": "Spritmonitor.de ha rechazado esta versión de VW Group Connect. Actualiza la integración.",
+      "spritmonitor_no_tank": "Tu cuenta de Spritmonitor.de no tiene ningún vehículo con depósito eléctrico. Añade primero el vehículo, con el combustible Electricidad.",
+      "spritmonitor_unreachable": "No se ha podido conectar con Spritmonitor.de. Inténtalo de nuevo."
     },
     "abort": {
       "not_volkswagen": "Este canal solo está disponible para Volkswagen.",
