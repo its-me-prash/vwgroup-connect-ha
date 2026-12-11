@@ -2679,7 +2679,7 @@
     },
     "terms_and_conditions": {
       "title": "Accepter vilkår og betingelser — {brand}",
-      "description": "Der er nye vilkår og betingelser for {brand} ({username}).\n\n1. Åbn {brand}-appen\n2. Log ind, og accepter vilkårene\n3. Genstart Home Assistant"
+      "description": "Du skal acceptere vilkår for {brand} ({username}). Appen og dataportalen beder om accept hver for sig.\n\n1. Åbn {brand}-appen, log ind, og acceptér de vilkår, der vises.\n2. Åbn dataportalen i en browser, log ind med samme konto, og acceptér vilkårene dér. Portalen kan stadig kræve din accept, selv om appen ikke længere viser noget.\n3. Genindlæs integrationen."
     },
     "marketing_consent": {
       "title": "Samtykke påkrævet — {brand}",

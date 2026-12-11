@@ -8,6 +8,8 @@ from custom_components.vag_connect.cariad.auth._eu_data_act import (
     map_dataset_to_vehicle_data,
 )
 from custom_components.vag_connect.cariad.models import VehicleData
+from tests.test_2096_pair_capture_times import SOC_STATE, SOC_UUID, _p
+from tests.test_2096_pair_capture_times import _map as _map_export
 
 
 def _map(fields, **kwargs):
@@ -91,3 +93,68 @@ def test_disagreeing_equally_new_paired_aliases_do_not_override_valid_hv():
     )
     assert d.battery_soc == 30
     assert d.field_source_leaf["battery_soc"] == hv
+
+
+def test_untimed_hv_corroborated_by_the_independently_paired_leaf():
+    hv, leaf = "battery_level_HV.value", "battery_state_report.soc"
+    d = _map_export([
+        _p(SOC_UUID, hv, "36.0"),
+        SOC_STATE,
+        _p("506cb83e-f99f-3af3-bbeb-0429b69a78d9", leaf, "36"),
+        _p("72e1ae0b-580f-371a-b3b7-730a66df681e", "car_captured_time",
+           "2026-11-13T12:00:00Z"),
+    ])
+    assert d.battery_soc == 36
+    assert d.field_source_leaf["battery_soc"] == leaf
+    assert d.field_captured_ts["battery_soc"] == "2026-11-13T12:00:00+00:00"
+    assert d.field_captured_inherited["battery_soc"] is False
+    assert d.battery_soc_from_hv is True  # the report contains a VALID HV sample
+    assert d.battery_soc_ts_paired is True
+
+
+@pytest.mark.parametrize("leaf_value, paired, inherited, alias", [
+    ("35", True, False, "battery_state_report.soc"),
+    ("36.5", True, False, "battery_state_report.soc"),
+    ("36", True, True, "battery_state_report.soc"),
+    ("36", False, False, "battery_state_report.soc"),
+    ("36", True, False, "soc"),
+])
+def test_untimed_hv_keeps_priority_without_exact_corroboration(
+    leaf_value, paired, inherited, alias,
+):
+    hv = "battery_level_HV.value"
+    d = _map(
+        {hv: "36", "battery_level_HV.state": "VALID", alias: leaf_value},
+        field_ts={alias: 1_750_000_000},
+        field_ts_paired={alias} if paired else set(),
+        field_ts_inherited={alias} if inherited else set(),
+    )
+    assert d.battery_soc == 36
+    assert d.field_source_leaf["battery_soc"] == hv
+    assert "battery_soc" not in d.field_captured_ts
+    assert d.battery_soc_ts_paired is None
+
+
+def test_untimed_hv_keeps_priority_if_newest_paired_leaves_disagree():
+    hv, leaf, alternative = "battery_level_HV.value", "battery_state_report.soc", "soc"
+    d = _map(
+        {hv: "36", "battery_level_HV.state": "VALID", leaf: "36", alternative: "37"},
+        field_ts={leaf: 1_750_000_000, alternative: 1_750_000_000},
+        field_ts_paired={leaf, alternative},
+    )
+    assert d.battery_soc == 36
+    assert d.field_source_leaf["battery_soc"] == hv
+    assert "battery_soc" not in d.field_captured_ts
+
+
+def test_own_unpaired_hv_timestamp_is_not_replaced_on_agreement():
+    hv, leaf = "battery_level_HV.value", "battery_state_report.soc"
+    d = _map(
+        {hv: "36", "battery_level_HV.state": "VALID", leaf: "36"},
+        field_ts={hv: 1_750_000_000, leaf: 1_750_000_100},
+        field_ts_paired={leaf},
+    )
+    assert d.field_source_leaf["battery_soc"] == hv
+    assert d.field_captured_ts["battery_soc"] == datetime.fromtimestamp(
+        1_750_000_000, timezone.utc
+    ).isoformat()

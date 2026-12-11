@@ -2679,7 +2679,7 @@
     },
     "terms_and_conditions": {
       "title": "Aceptar términos — {brand}",
-      "description": "Hay nuevos términos y condiciones para {brand} ({username}).\n\n1. Abre la app de {brand}\n2. Inicia sesión y acepta los términos\n3. Reinicia Home Assistant"
+      "description": "Hay condiciones pendientes de aceptar para {brand} ({username}). La aplicación y el portal de datos solicitan la aceptación por separado.\n\n1. Abre la aplicación de {brand}, inicia sesión y acepta las condiciones que aparezcan.\n2. Abre el portal de datos en un navegador, inicia sesión con la misma cuenta y acepta allí las condiciones. El portal puede seguir pidiendo tu aceptación aunque la aplicación ya no muestre ningún aviso.\n3. Vuelve a cargar la integración."
     },
     "marketing_consent": {
       "title": "Consentimiento requerido — {brand}",
