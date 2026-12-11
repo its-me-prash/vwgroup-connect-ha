@@ -2819,7 +2819,8 @@ def map_dataset_to_vehicle_data(
         "ac1108b1-b8cc-3db9-a663-03d387e42223",
     )
     _hv_state = first("battery_level_HV.state", "battery_level_HV.battery_level_HV.state")
-    _hv_val = _to_int(first(*_hv_names))
+    _hv_raw = first(*_hv_names)
+    _hv_val = _to_int(_hv_raw)
     _hv_val_src = _matched[0]  # #2096: the time and leaf go with this entry
     _hv_soc = (
         _hv_val
@@ -2910,8 +2911,8 @@ def map_dataset_to_vehicle_data(
         # #2096 — the VALID HV pair and the leaf are two samples of one series,
         # taken at different times. When both carry a time of their OWN (paired
         # by key, not borrowed from a neighbour), the newer sample wins, with its
-        # value and its time together. Otherwise the HV pair wins (#1088), and
-        # the recorded time must then be the HV pair's own, not the leaf's.
+        # value and its time together. Otherwise prefer HV (#1088), unless its
+        # time is unknown and the canonical paired leaf corroborates its value.
         def _own_ts(name: str | None) -> float | None:
             if name is None or name in (field_ts_inherited or ()):
                 return None
@@ -2942,9 +2943,19 @@ def map_dataset_to_vehicle_data(
                     _pair_tied = False
                 elif _pt == _leaf_ts and _pv != _pair_val:
                     _pair_tied = True
+        # On exact agreement a timed leaf can stand on its own; do not assign
+        # its timestamp to HV or infer agreement from matching truncated ints.
+        _corroborates_untimed_hv = (
+            _own_ts(_hv_val_src) is None
+            and _pair_src is not None
+            and _pair_src in ("battery_state_report.soc", _LEAF_SOC_KEY)
+            and _pair_src not in (contested or {})
+            and _to_float(fields.get(_pair_src)) == _to_float(_hv_raw)
+        )
         if (
             not _pair_tied and _pair_val is not None
-            and _hv_ts is not None and _leaf_ts is not None and _leaf_ts > _hv_ts
+            and _leaf_ts is not None
+            and (_corroborates_untimed_hv or (_hv_ts is not None and _leaf_ts > _hv_ts))
         ):
             soc = _pair_val
             # the recorded time, leaf and ambiguity go with the paired value;
