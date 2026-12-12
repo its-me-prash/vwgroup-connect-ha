@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Audi engine start and climate only where the car reports them (#2394).** The remote engine-start and engine-stop services now gate on brand and the `engineControl` capability, so a car that does not advertise it gets a clear "feature not supported" error instead of a CARIAD `400 missing pairing mechanism` / `502 code:2105` that reads like an integration bug. Climate start/stop on a car that reports an auxiliary heater but no climatisation now drives the pre-heater instead of 404ing on `climatisation/start`. Tri-state, like every other command gate: only an explicit capability `false` acts, so a car that reports no capability list behaves exactly as before.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt

@@ -10196,7 +10196,28 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             ppe_mode = bool(data.get(CONF_FORCE_PPE_CLIMATE, False))
         return {"ppe_mode": True} if ppe_mode else {}
 
+    def _is_aux_only(self, vin: str) -> bool:
+        """#2394 — the car has an engine pre-heater but no climatisation.
+
+        A petrol car that reports ``auxiliaryHeating`` and no ``climatisation``
+        capability 404s on ``climatisation/start`` (seen on petrol A6/S6 cars).
+        myAudi drives the pre-heater for it instead. Conservative and tri-state:
+        only an *explicit* climatisation ``False`` together with an *explicit*
+        aux ``True`` qualifies — unknown (``None``) capabilities never reroute,
+        so the common case is untouched.
+        """
+        return (
+            self.command_capability_supported(vin, "command_start_climate") is False
+            and self.command_capability_supported(vin, "command_start_aux_heating")
+            is True
+        )
+
     async def async_start_climatisation(self, vin: str) -> None:
+        # #2394 — aux-only car: route to the pre-heater instead of 404ing on
+        # climatisation/start.
+        if self._is_aux_only(vin):
+            await self.async_start_aux_heating(vin)
+            return
         # v1.11.1 (3B-Part-3) — optimistic UI: climate flips to active
         # immediately. Backend value will overwrite on next poll if it
         # disagrees (which is rare — start succeeds for entitled VINs).
@@ -10211,6 +10232,10 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         )
 
     async def async_stop_climatisation(self, vin: str) -> None:
+        # #2394 — aux-only car: stop the pre-heater, not climatisation.
+        if self._is_aux_only(vin):
+            await self.async_stop_aux_heating(vin)
+            return
         # v1.11.1 (3B-Part-3) — optimistic UI.
         await self._cariad_cmd_optimistic(
             vin, "command_stop_climate",
@@ -10515,23 +10540,50 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             one_off_day=one_off_day,
         )
 
+    def _require_engine_capability(
+        self, vin: str, feature: str, command_id: str
+    ) -> None:
+        """#2394 — brand + tri-state capability gate for remote engine commands.
+
+        Only ``AudiClient`` implements the engine commands, and a car that does
+        not advertise ``engineControl``/``engineRemoteStart`` answers the CARIAD
+        BFF ``/engine/{VIN}/start`` with a 400/502 that reads like an integration
+        bug (a petrol A6/S6 with no remote-start capability).
+        Decide it up front instead: an honest ``feature_not_supported`` for the
+        wrong brand or an explicit capability ``False``. Tri-state, same as every
+        other command gate (cf. ``async_unlock_trunk``) — only an explicit
+        ``False`` blocks; ``None`` (empty capability cache) passes.
+        """
+        if str(self.entry.data.get(CONF_BRAND, "")).lower() != "audi":
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="feature_not_supported",
+                translation_placeholders={"feature": feature},
+            )
+        if self.command_capability_supported(vin, command_id) is False:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="feature_not_supported",
+                translation_placeholders={"feature": feature},
+            )
+
     async def async_engine_start(self, vin: str) -> None:
         """v1.14.0 (#28) — Audi ICE Remote Engine Start.
 
         Audi-only — the underlying client method is implemented on
-        ``AudiClient`` (CARIAD-BFF ``/vehicle/v1/engine/{VIN}/...``).
-        Other brands' clients don't expose ``command_engine_start`` so
-        the dispatch will raise ``AttributeError``, which Phase 2's
-        ``record_command_failure`` then classifies as
-        ``MISSING_CAPABILITY``.
-
-        Capability gating (Phase 3, v1.13.0) is recommended on the
-        platform side — see ``cariad/_capabilities.py``.
+        ``AudiClient`` (CARIAD-BFF ``/vehicle/v1/engine/{VIN}/...``). The brand
+        and capability gate (#2394) runs first so an unsupported car gets an
+        honest ``feature_not_supported`` instead of a BFF 400/502 that reads
+        like an integration bug.
         """
+        self._require_engine_capability(vin, "engine_start", "command_engine_start")
         await self._cariad_cmd(vin, "command_engine_start")
 
     async def async_engine_stop(self, vin: str) -> None:
-        """v1.14.0 (#28) — Audi ICE Remote Engine Stop. No S-PIN required."""
+        """v1.14.0 (#28) — Audi ICE Remote Engine Stop. No S-PIN required.
+
+        Same brand + capability gate as ``async_engine_start`` (#2394)."""
+        self._require_engine_capability(vin, "engine_stop", "command_engine_stop")
         await self._cariad_cmd(vin, "command_engine_stop")
 
     # ── v1.17.1 (Bruno-Collection) — SEAT/CUPRA new commands ───────────
