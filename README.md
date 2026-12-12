@@ -201,7 +201,9 @@ You can also call the **`vag_connect.abrp_send`** service directly (target a dev
 
 ---
 
-## Spritmonitor.de charging log
+## Spritmonitor.de charging log (beta)
+
+> 🧪 **Beta — still being proven on the road.** Tested with synthetic sessions and against a local Spritmonitor API, not yet on a real car. If you run it, please report how it went in [#2389](https://github.com/its-me-prash/vwgroup-connect-ha/issues/2389).
 
 Files each finished charging session as an entry in your vehicle's logbook on [Spritmonitor.de](https://www.spritmonitor.de/), the fuel and charging logbook, so you no longer type charges in by hand. **Škoda, SEAT, CUPRA and Porsche** — the brands whose backend reports finished sessions with their energy. Volkswagen and Audi are not supported yet.
 
