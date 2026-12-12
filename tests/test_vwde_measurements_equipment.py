@@ -13,6 +13,7 @@ Verified against the live vw.de response shape (ID.3, WCAR):
 """
 from __future__ import annotations
 
+import time
 from unittest.mock import AsyncMock
 
 import pytest
@@ -94,6 +95,53 @@ async def test_get_measurements_passes_gdc_as_gdc_not_as_ids() -> None:
     query = parse_qs(urlparse(seen["url"]).query)
     assert query["id"] == ["range,fuelLevel,odometer"]
     assert query["gdc"] == ["myvw-wcar-prod"]
+
+
+def test_measurements_due_first_poll_then_20_minutes() -> None:
+    """First poll always; then at most once per _MEASUREMENTS_MIN_INTERVAL_S."""
+    conn = WebsiteAuthProxyConnector(None, "u@x.z", "pw")  # type: ignore[arg-type]
+    assert conn._measurements_due() is True
+
+    conn._measurements_last_attempt = time.monotonic()
+    assert conn._measurements_due() is False
+
+    conn._measurements_last_attempt = (
+        time.monotonic() - conn._MEASUREMENTS_MIN_INTERVAL_S - 1
+    )
+    assert conn._measurements_due() is True
+
+
+async def test_get_measurements_backoff_skip_does_not_count_as_attempt() -> None:
+    """A skip due to the refusal backoff must not reset the cadence clock."""
+    conn = WebsiteAuthProxyConnector(None, "u@x.z", "pw")  # type: ignore[arg-type]
+    conn._ensure_backend = AsyncMock()  # type: ignore[method-assign]
+    calls = 0
+
+    async def fake_get_json(*args: object, **kwargs: object) -> None:
+        nonlocal calls
+        calls += 1
+
+    conn._get_json = fake_get_json  # type: ignore[method-assign]
+    conn._measurements_refused_until = time.monotonic() + 60
+    conn._measurements_last_attempt = 123.0
+
+    assert await conn.get_measurements(VIN) is None
+    assert calls == 0
+    assert conn._measurements_last_attempt == 123.0
+
+
+async def test_get_measurements_records_the_attempt() -> None:
+    conn = WebsiteAuthProxyConnector(None, "u@x.z", "pw")  # type: ignore[arg-type]
+    conn._ensure_backend = AsyncMock()  # type: ignore[method-assign]
+
+    async def fake_get_json(*args: object, **kwargs: object) -> dict[str, object]:
+        conn.probe_outcomes["vwde_measurements"] = "200 ids=range"
+        return {"data": [{"id": "range", "properties": []}]}
+
+    conn._get_json = fake_get_json  # type: ignore[method-assign]
+
+    assert await conn.get_measurements(VIN) is not None
+    assert conn._measurements_last_attempt > 0.0
 
 
 _MEASUREMENTS = {

@@ -77,6 +77,19 @@ the per-field stamp already on `VehicleData`; an older `charging/status` or
 `maintenance/status` answer can never overwrite a newer measurement. The read
 creates no new entities.
 
+### 3.1 Cadence
+
+The read is issued at most once per 20 minutes (`_MEASUREMENTS_MIN_INTERVAL_S`);
+with the default 10-minute poll that is every second poll. The first poll after
+a connect/reload always fetches. The gate is time-based on purpose:
+
+- a "field missing" bypass would fire every poll on a car that never serves one
+  of the three ids, and on a pure combustion car (no SoC/electric range);
+- a "stamp older than X" check would not reduce requests while the car is
+  parked, because the captured stamps are old then anyway.
+
+The 30-minute `4004/403/404` backoff still applies on top of the cadence.
+
 The old `selectivestatus?jobs=measurements` probe is **404** through the proxy;
 the dedicated endpoint above is the one the web app uses.
 

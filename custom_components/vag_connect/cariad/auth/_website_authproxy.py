@@ -1158,6 +1158,9 @@ class WebsiteAuthProxyConnector:
         # (The original 4004 was a malformed ``id``: the gdc passed as ids; see
         # build_vcf_measurements_url.)
         self._measurements_refused_until: float = 0.0
+        # Monotonic time of the last measurements GET (0.0 = never → the first
+        # poll after a connect always fetches). See _measurements_due().
+        self._measurements_last_attempt: float = 0.0
 
         # #923/#1157 — last outcome of each experimental probe, surfaced in
         # diagnostics so the test cohort can see WHY a probe yielded nothing (a
@@ -1193,6 +1196,28 @@ class WebsiteAuthProxyConnector:
     # website session lifetime. (The original 4004 was a malformed ``id``, not a
     # refusal; the read now sends the measurement ids.)
     _MEASUREMENTS_REFUSED_BACKOFF_S = 30 * 60
+    # At most one measurements GET per 20 minutes. With the default 10-minute
+    # poll that is every second poll; the first poll after a connect/reload
+    # always fetches. The read only adds a potentially fresher stamp — the
+    # primary charging/status already carries SoC/range every poll — so running
+    # it on every cycle is not worth the extra request.
+    _MEASUREMENTS_MIN_INTERVAL_S = 20 * 60
+
+    def _measurements_due(self) -> bool:
+        """Whether this poll should issue the dedicated measurements GET.
+
+        Time-based, not field-based: a car that never serves one of the three
+        ids would otherwise bypass a "field missing" check on every poll. The
+        first poll after a connect/reload fetches (``last_attempt == 0``); a
+        refusal is handled separately by ``_measurements_refused_until``.
+        """
+        last = getattr(self, "_measurements_last_attempt", 0.0)
+        if last == 0.0:
+            return True
+        return (
+            time.monotonic() - last
+            >= self._MEASUREMENTS_MIN_INTERVAL_S
+        )
 
     def _should_probe_soh(self) -> bool:
         """Whether to attempt the experimental vw.de battery-SoH read this poll.
@@ -2833,9 +2858,10 @@ class WebsiteAuthProxyConnector:
         Verified live on an ID.3 (WCAR, 2026-12-11): the myVolkswagen WeConnect
         feature app reads ``vehicles/{vin}/measurements?gdc=…&id=…`` directly —
         NOT the BFF ``selectivestatus?jobs=measurements`` path the proxy 404s.
-        One extra GET per poll; fail-soft + optional like the other live reads
-        (a car that doesn't serve it just leaves the fields to charging/
-        maintenance). The raw body is captured for diagnostics under
+        At most one GET per ``_MEASUREMENTS_MIN_INTERVAL_S`` (20 min; the first
+        poll after a connect always fetches); fail-soft + optional like the other
+        live reads (a car that doesn't serve it just leaves the fields to
+        charging/maintenance). The raw body is captured for diagnostics under
         ``vwde_measurements``; the mapper applies per-field freshness, so an
         older charging/maintenance stamp can never overwrite a newer measurement.
 
@@ -2851,6 +2877,9 @@ class WebsiteAuthProxyConnector:
             return None
 
         await self._ensure_backend(vin)
+        # Record the attempt only when the GET is actually issued: a skip due to
+        # the refusal backoff must not count as a fresh attempt.
+        self._measurements_last_attempt = time.monotonic()
         body = await self._get_json(
             build_vcf_measurements_url(vin, gdc=self._gdc(vin)),
             accept="*/*",
@@ -3210,19 +3239,26 @@ class WebsiteAuthProxyConnector:
             # fuelLevel and odometer, usually fresher than charging/status and the
             # EU-DA batch; the mapper resolves per-field freshness by capture time.
             _core_read = "measurements"
-            try:
-                measurements = await self.get_measurements(vin)
-                if isinstance(measurements, dict):
-                    map_measurements_to_vehicle_data(measurements, d)
-                    got_data = True
-            except (AuthenticationError, APIError) as exc:
-                _core_exc = _core_exc or exc
-                self.probe_outcomes[f"vwde_core_read:{_core_read}"] = (
-                    _http_status_from_exc(exc)
-                )
-                _LOGGER.info(
-                    "vw.de core read '%s' walled for %s (%s); continuing (#1)",
-                    _core_read, vin[-6:], exc,
+            if self._measurements_due():
+                try:
+                    measurements = await self.get_measurements(vin)
+                    if isinstance(measurements, dict):
+                        map_measurements_to_vehicle_data(measurements, d)
+                        got_data = True
+                except (AuthenticationError, APIError) as exc:
+                    _core_exc = _core_exc or exc
+                    self.probe_outcomes[f"vwde_core_read:{_core_read}"] = (
+                        _http_status_from_exc(exc)
+                    )
+                    _LOGGER.info(
+                        "vw.de core read '%s' walled for %s (%s); continuing (#1)",
+                        _core_read, vin[-6:], exc,
+                    )
+            else:
+                _LOGGER.debug(
+                    "Website authproxy measurements skipped for %s "
+                    "(20-minute cadence)",
+                    vin[-6:],
                 )
 
             # #1313 — tripdata: the consumption and trip figures the portal feed
