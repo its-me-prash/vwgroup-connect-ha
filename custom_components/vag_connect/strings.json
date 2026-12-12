@@ -2412,6 +2412,18 @@
       "climatisation_switch": {
         "name": "Climate Control"
       },
+      "climate_seat_fl": {
+        "name": "Climate Seat Front Left"
+      },
+      "climate_seat_fr": {
+        "name": "Climate Seat Front Right"
+      },
+      "climate_seat_rl": {
+        "name": "Climate Seat Rear Left"
+      },
+      "climate_seat_rr": {
+        "name": "Climate Seat Rear Right"
+      },
       "charging_switch": {
         "name": "Charging"
       },

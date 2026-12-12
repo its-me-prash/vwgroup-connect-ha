@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Per-seat climate selection for Audi and VW EU (#2395).** Four config switches per car — Climate Seat Front Left/Right and Rear Left/Right — store which seats the next climate start heats. The choice is kept per car and survives a restart, so turning climate on from the entity or the `start_climatisation` service (or an automation) pre-heats exactly the chosen seats via the rich climate payload. No seat selected keeps the previous behaviour, a brand guard leaves other backends untouched, and the `start_climate_control` service already carried the per-seat fields.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt

@@ -10196,7 +10196,55 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             ppe_mode = bool(data.get(CONF_FORCE_PPE_CLIMATE, False))
         return {"ppe_mode": True} if ppe_mode else {}
 
+    # #922 — per-seat climate pre-conditioning. The choice is a stored setting
+    # (four CONFIG switches), not a command: it lives in the entry options,
+    # keyed per VIN, and the climate start reads it so turning climate on from
+    # the UI or an automation heats exactly the chosen seats. Audi + VW EU only
+    # — the rich climate payload carries the zone flags there; other backends
+    # drop them (see async_start_climate_control).
+    _CLIMATE_SEATS: tuple[str, ...] = ("fl", "fr", "rl", "rr")
+
+    def _climate_seat_option(self, vin: str, pos: str) -> str:
+        return f"climate_seat_{pos}_{vin}"
+
+    def _climate_seat_selection(self, vin: str) -> dict[str, bool]:
+        # Options THEN data: the options update-listener folds options into data
+        # (mirrors _spin_from_entry and the companion read switches).
+        options = dict(getattr(self.entry, "options", None) or {})
+        data = dict(getattr(self.entry, "data", None) or {})
+        return {
+            pos: bool(
+                options.get(
+                    self._climate_seat_option(vin, pos),
+                    data.get(self._climate_seat_option(vin, pos), False),
+                )
+            )
+            for pos in self._CLIMATE_SEATS
+        }
+
+    def is_climate_seat_on(self, vin: str, pos: str) -> bool:
+        return self._climate_seat_selection(vin).get(pos, False)
+
+    def set_climate_seat(self, vin: str, pos: str, enabled: bool) -> None:
+        current = dict(self.entry.options or {})
+        current[self._climate_seat_option(vin, pos)] = enabled
+        self.hass.config_entries.async_update_entry(self.entry, options=current)
+
     async def async_start_climatisation(self, vin: str) -> None:
+        # #922 — honour the per-seat selection. Only on Audi/VW EU (the rich
+        # payload carries zone flags; the brand guard also keeps a stale option
+        # on another backend from recursing through the climate-control
+        # fallback). No seat chosen → the plain start, unchanged.
+        seats = self._climate_seat_selection(vin)
+        if any(seats.values()) and str(
+            self.entry.data.get(CONF_BRAND, "")
+        ).lower() in ("audi", "volkswagen"):
+            await self.async_start_climate_control(
+                vin,
+                seat_fl=seats["fl"], seat_fr=seats["fr"],
+                seat_rl=seats["rl"], seat_rr=seats["rr"],
+            )
+            return
         # v1.11.1 (3B-Part-3) — optimistic UI: climate flips to active
         # immediately. Backend value will overwrite on next poll if it
         # disagrees (which is rare — start succeeds for entitled VINs).
