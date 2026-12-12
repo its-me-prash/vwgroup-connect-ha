@@ -157,25 +157,42 @@ class AudiClient(VWEUClient):
     async def fetch_images(self) -> None:
         """Override: exchange IDK→AZS token, call app-api.live-my.audi.com.
 
-        #1712 — a browser (Auth0/PKCE) session cannot fetch render images, so
-        the call is skipped for it rather than failing on every poll. Measured
-        live (2026-11-08, EU account): the AZS proxy refuses the Auth0 token
-        with ``client does not have access to the IDP for token exchange``, and
-        the vgql endpoint accepts it for ``userVehicles { vin }`` but answers
-        the same message, as a 401, for every ``vehicle { … }`` sub-field —
-        ``brand``, ``core``, ``media``, ``renderPictures`` all come back null.
-        The picture needs a token exchange the myAudi public client is not
-        allowed to make; nothing on this side changes that.
+        #1712 — a browser (Auth0/PKCE) session cannot do the AZS token exchange
+        (the proxy refuses it with ``client does not have access to the IDP for
+        token exchange``), so the render *pictures* stay unavailable on it.
+
+        The model *name* is different. It lives in ``media.shortName`` /
+        ``media.longName`` on the same ``userVehicles`` query and does NOT need
+        the image scope. The earlier skip was measured (2026-11-08) against the
+        bundled query that also asks for ``renderPictures``; requesting that
+        scope-gated field makes the backend fail the whole ``vehicle { … }``
+        block (every sub-field null). A query that omits ``renderPictures`` can
+        carry the Auth0 token and return the model.
+        So on Auth0 we fetch names-only: the car shows its model instead of a
+        bare "Audi". If the backend still returns no media, we fall back to the
+        previous empty-map behaviour — no regression.
         """
         if self._tokens and self._tokens.strategy == "auth0":
             if not getattr(self, "_auth0_images_noted", False):
                 self._auth0_images_noted = True
                 _LOGGER.info(
-                    "Audi images: not available on a browser (Auth0) sign-in — "
-                    "the vgql vehicle media needs a token exchange that client "
-                    "may not make. Vehicle data is unaffected."
+                    "Audi render pictures: not available on a browser (Auth0) "
+                    "sign-in; fetching the model name only (no images). Vehicle "
+                    "data is unaffected."
                 )
-            self._image_data = {}
+            try:
+                fetcher = VehicleImageFetcher(self._session)
+                names_data = await fetcher.fetch_image_data(
+                    self._tokens.access_token, "audi", graphql_url=_GRAPHQL_URL,
+                    app_api=True, country=self._mbb_country_from_id_token(),
+                    names_only=True,
+                )
+                self._image_data = names_data or {}
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug(
+                    "Audi model-name fetch (Auth0) failed: %s", type(err).__name__
+                )
+                self._image_data = {}
             return
         if not self._azs_token:
             self._azs_token = await self._exchange_azs_token()
