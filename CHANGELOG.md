@@ -46,13 +46,17 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
-### Added / Hinzugefügt
-
-- **Spritmonitor.de charging log (#2369).** Opt-in, per car: each finished charging session is filed as an entry in the owner's logbook on Spritmonitor.de, once, about an hour after the cable came out (Škoda's session list is re-read hourly, so an interrupted charge is not sent half). Škoda, SEAT, CUPRA and Porsche, read from the normalised `recent_charging_sessions` / `last_charging_session_*` fields; Volkswagen EU and Audi stay out until a session record is confirmed for them. The entry carries the session's kWh (flagged `source_vehicle`), the odometer read while the car stood on the cable, the end charge level, duration and AC/DC; no location, no VIN. Sessions without their energy, and plug-ins seen without an odometer, are skipped and logged, never estimated; no backfill. A charge without a reliable end level goes as a partial one without a level, so its energy still counts towards the next consumption. Each entry carries a salted `clientid`, so a resend after a lost reply updates the same entry instead of adding a second one. Tested with synthetic sessions and against a local Spritmonitor API, not yet on a car. The token and the chosen Spritmonitor vehicles are redacted from diagnostics. Set up under Configure; see README and PRIVACY.md. <!-- no-credit: contributed by Spritmonitor.de, scoped in #2369 -->
-
 ### Behoben / Fixed
 
 - **Audi model name now resolves on an e-mail (browser) sign-in, and the device name no longer doubles the brand (#1712).** On an Audi signed in with e-mail and password (the browser/Auth0 path), the device showed a bare "Audi" with no model and a doubled name ("Audi Audi A4 Avant …"). The model lookup had been bundled into the same query as the vehicle render pictures; that sign-in's token is not entitled to the images, so the whole vehicle block failed and the model came back empty. The model name is now fetched on its own on that sign-in, with no images requested — render pictures stay available on the app sign-in, unchanged. Separately, the device name now strips a leading brand that the model already carries, so a resolved model never reads "Audi Audi …". No change for cars signed in through the app. Verified on a real A4 and S6. <!-- no-credit: maintainer-found while testing the e-mail sign-in on a real A4 and S6 -->
+
+## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
+
+### Added / Hinzugefügt
+
+- **Spritmonitor.de charging log (beta) (#2369).** Opt-in, per car: each finished charging session is filed as an entry in the owner's logbook on Spritmonitor.de, once, about an hour after the cable came out (Škoda's session list is re-read hourly, so an interrupted charge is not sent half). Škoda, SEAT, CUPRA and Porsche, read from the normalised `recent_charging_sessions` / `last_charging_session_*` fields; Volkswagen EU and Audi stay out until a session record is confirmed for them. The entry carries the session's kWh (flagged `source_vehicle`), the odometer read while the car stood on the cable, the end charge level, duration and AC/DC; no location, no VIN. Sessions without their energy, and plug-ins seen without an odometer, are skipped and logged, never estimated; no backfill. A charge without a reliable end level goes as a partial one without a level, so its energy still counts towards the next consumption. Each entry carries a salted `clientid`, so a resend after a lost reply updates the same entry instead of adding a second one. Tested with synthetic sessions and against a local Spritmonitor API, not yet on a car. The token and the chosen Spritmonitor vehicles are redacted from diagnostics. Set up under Configure; see README and PRIVACY.md. <!-- no-credit: contributed by Spritmonitor.de, scoped in #2369 -->
+
+### Behoben / Fixed
 
 - **Terms repair now points to both the app and the data portal in ten more languages (#465).** The terms-and-conditions repair in cs, da, es, fi, fr, it, nb, nl, pl and sv now explains that the app and the EU Data Act portal ask for acceptance separately — sign in to both with the same account, then reload the integration — matching the English and German wording. The brand and username placeholders are unchanged, and there is no change to sign-in or consent handling. Thanks @felix-windsor.
 
