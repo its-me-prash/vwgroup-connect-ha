@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .companion.entity_twins import drop_retired_climate
+from .const import CONF_BRAND
 from .coordinator import VagConnectCoordinator
 from .entity_base import (
     VagConnectEntity,
@@ -62,6 +63,17 @@ async def async_setup_entry(
         else:
             if _supported(vin, "command_start_climate"):
                 entities.append(VagClimatisationSwitch(coordinator, vin))
+                # #922 — per-seat climate selection (stored setting). Only
+                # Audi + VW EU carry the zone flags in the rich climate payload.
+                if str(coordinator.entry.data.get(CONF_BRAND, "")).lower() in (
+                    "audi", "volkswagen",
+                ):
+                    for pos, key, icon in CLIMATE_SEAT_SWITCHES:
+                        entities.append(
+                            VagClimateSeatSelectSwitch(
+                                coordinator, vin, pos, key, icon,
+                            )
+                        )
             # #2268 — where only climatisation stands for window heating, the
             # switch also needs a reported window heating state (an A6 e-tron
             # with neither refused the command). The spawner re-checks on every
@@ -190,6 +202,50 @@ class VagClimatisationSwitch(VagConnectEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: object) -> None:
         await self.coordinator.async_stop_climatisation(self._vin)
+
+
+# #922 — per-seat climate pre-conditioning selection. (position, entity key,
+# icon). Audi + VW EU only; the rich climate payload carries the zone flags.
+CLIMATE_SEAT_SWITCHES: tuple[tuple[str, str, str], ...] = (
+    ("fl", "climate_seat_fl", "mdi:car-seat"),
+    ("fr", "climate_seat_fr", "mdi:car-seat"),
+    ("rl", "climate_seat_rl", "mdi:car-seat"),
+    ("rr", "climate_seat_rr", "mdi:car-seat"),
+)
+
+
+class VagClimateSeatSelectSwitch(VagConnectEntity, SwitchEntity):
+    """Which seat the next climate start heats (stored choice, not a command).
+
+    #922 — the choice lives in the entry options (per VIN), so it survives a
+    restart and an automation can set it. When the climate entity or the
+    ``start_climatisation`` service turns climate on, the coordinator reads
+    these and pre-heats exactly the chosen seats via the rich climate payload.
+    A CONFIG entity: it sends nothing by itself.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self, coordinator: VagConnectCoordinator, vin: str, pos: str,
+        key: str, icon: str,
+    ) -> None:
+        super().__init__(coordinator, vin, key)
+        self._attr_translation_key = key
+        self._attr_icon = icon
+        self._pos = pos
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.is_climate_seat_on(self._vin, self._pos)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self.coordinator.set_climate_seat(self._vin, self._pos, True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self.coordinator.set_climate_seat(self._vin, self._pos, False)
+        self.async_write_ha_state()
 
 
 class VagChargingSwitch(VagConnectEntity, SwitchEntity):
