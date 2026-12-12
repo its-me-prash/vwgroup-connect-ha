@@ -2379,6 +2379,18 @@
       "climatisation_switch": {
         "name": "Klimaanlegg"
       },
+      "climate_seat_fl": {
+        "name": "Foran venstre sete"
+      },
+      "climate_seat_fr": {
+        "name": "Foran høyre sete"
+      },
+      "climate_seat_rl": {
+        "name": "Bak venstre sete"
+      },
+      "climate_seat_rr": {
+        "name": "Bak høyre sete"
+      },
       "charging_switch": {
         "name": "Lading"
       },

@@ -2379,6 +2379,18 @@
       "climatisation_switch": {
         "name": "Klimatyzacja"
       },
+      "climate_seat_fl": {
+        "name": "Fotel przedni lewy"
+      },
+      "climate_seat_fr": {
+        "name": "Fotel przedni prawy"
+      },
+      "climate_seat_rl": {
+        "name": "Fotel tylny lewy"
+      },
+      "climate_seat_rr": {
+        "name": "Fotel tylny prawy"
+      },
       "charging_switch": {
         "name": "Ładowanie"
       },

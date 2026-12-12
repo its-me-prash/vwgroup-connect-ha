@@ -2379,6 +2379,18 @@
       "climatisation_switch": {
         "name": "Climatizzazione"
       },
+      "climate_seat_fl": {
+        "name": "Sedile anteriore sinistro"
+      },
+      "climate_seat_fr": {
+        "name": "Sedile anteriore destro"
+      },
+      "climate_seat_rl": {
+        "name": "Sedile posteriore sinistro"
+      },
+      "climate_seat_rr": {
+        "name": "Sedile posteriore destro"
+      },
       "charging_switch": {
         "name": "Ricarica"
       },
