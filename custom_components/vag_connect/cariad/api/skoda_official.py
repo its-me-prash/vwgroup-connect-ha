@@ -55,6 +55,29 @@ class SkodaOfficialVehicleRefused(AuthenticationError):
     status = 403
 
 
+# #2284 — documented 401 ``problem+json`` ``type``s for a rejected key, so the
+# opaque "key rejected (401)" becomes a reason the user can act on. The slug is a
+# Škoda-defined constant (never the key or VIN), so it is safe for diagnostics.
+_KEY_REJECTIONS = {
+    "https://public.api.connect.skoda-auto.cz/problems/api-key-expired":
+        "key expired — create a new one in the MyŠkoda app",
+    "https://public.api.connect.skoda-auto.cz/problems/api-key-not-authorized":
+        "key not authorized for this vehicle",
+}
+
+
+class SkodaOfficialKeyRejected(AuthenticationError):
+    """A 401 on a read: the X-API-Key was rejected. ``label`` is a PII-free
+    reason (never the key or VIN) for diagnostics; still an ``AuthenticationError``
+    so setup and the failover caller keep treating it as an auth failure."""
+
+    status = 401
+
+    def __init__(self, label: str) -> None:
+        super().__init__(f"Škoda official API: {label}")
+        self.label = label
+
+
 def _to_bool_open(value: Any) -> bool | None:
     """Map an overall-status string to open=True / closed=False."""
     if not isinstance(value, str):
@@ -128,6 +151,12 @@ class SkodaOfficialClient:
         self._blocked_until_by_key: dict[str, float] = {}
         self._remaining_by_key: dict[str, int] = {}
         self._reset_by_key: dict[str, int] = {}
+        # #2284 — the key's ``X-API-Key-Expires-At`` as the server last reported it
+        # (raw string, never parsed into a hard decision here). With the mysmob
+        # key-listing (``validUntil``) gone, this response header is the only
+        # expiry signal left for a manual key. last-seen + per key for diagnostics.
+        self.key_expires_at: str | None = None
+        self._expires_at_by_key: dict[str, str] = {}
 
     def _key_for(self, vin: str) -> str:
         """The X-API-Key to use for one VIN: its own minted key, else the single
@@ -172,6 +201,11 @@ class SkodaOfficialClient:
             reset_by_key[key] = int(rst)
         if ra is not None and str(ra).isdigit():
             self.retry_after_s = int(ra)
+        # #2284 — capture the key's expiry if the server sent it (any status).
+        exp = resp.headers.get("X-API-Key-Expires-At")
+        if exp:
+            self.key_expires_at = str(exp)
+            self._expires_at_by_key[key] = str(exp)
         # Self-block when the server says we're out of budget. Prefer the explicit
         # Retry-After (429/503); else block for the reset window once remaining==0.
         wait = 0
@@ -221,6 +255,11 @@ class SkodaOfficialClient:
         or None while it has reported nothing for that key (#2165)."""
         return self._remaining_by_key.get(self._key_for(vin))
 
+    def key_expires_at_for(self, vin: str) -> str | None:
+        """The ``X-API-Key-Expires-At`` the server last reported for this VIN's
+        key (raw string), or None while it has reported none (#2284)."""
+        return self._expires_at_by_key.get(self._key_for(vin))
+
     async def _request(
         self, method: str, path: str, json_body: Any = None, api_key: str | None = None,
     ) -> tuple[int, Any]:
@@ -253,9 +292,16 @@ class SkodaOfficialClient:
     async def get_status(self, vin: str) -> VehicleData:
         status, body = await self._get(f"vehicles/{vin}", api_key=self._key_for(vin))
         if status == 401:
-            raise AuthenticationError(
-                "Škoda official API: key rejected (401) — expired or wrong vehicle"
-            )
+            # #2284 — say WHY: the documented problem type, and the key's expiry
+            # when the server has reported one. Both are PII-free (slug + timestamp).
+            label = "key rejected (401) — expired or wrong vehicle"
+            ptype = body.get("type") if isinstance(body, dict) else None
+            if isinstance(ptype, str) and ptype in _KEY_REJECTIONS:
+                label = _KEY_REJECTIONS[ptype]
+            exp = self.key_expires_at_for(vin)
+            if exp and "expired" in label:
+                label = f"{label} (expires-at {exp})"
+            raise SkodaOfficialKeyRejected(label)
         if status == 403 and isinstance(body, dict):
             problem_type = body.get("type")
             if isinstance(problem_type, str) and problem_type in _READ_REFUSALS:

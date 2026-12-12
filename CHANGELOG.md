@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Geändert / Changed
+
+- **Škoda public API: a rejected key now says why — expired, not authorised, or the wrong vehicle (#2284).** The official read reported every 401 as the opaque "401 key rejected", so a key that had simply expired looked the same as one created for another car. The read now takes the reason from the API's documented problem type (`api-key-expired`, `api-key-not-authorized`) and, when the server sends the key's `X-API-Key-Expires-At`, names the expiry too — surfaced in the diagnostics download under `skoda_official_read`, for example "key expired — create a new one in the MyŠkoda app (expires-at …)". With the MyŠkoda key-listing unreachable since the 24 November 403, that response header is the only place left to learn a manual key's expiry. No VIN or key is ever put in the label, and nothing about which request is sent or which key is used changes. Not tried on a car. Covered by `tests/test_2284_official_key_expiry_and_401_reason.py`. Thanks to @kochnorbii, @adaenzer and @roadrunner875-hub.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
