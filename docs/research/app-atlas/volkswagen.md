@@ -1,7 +1,7 @@
 # App Atlas — Volkswagen EU (We Connect ID)
 
 > **Auto-generated** by `.github/workflows/app-atlas-builder.yml` ·
-> Last refreshed: 2026-12-07
+> Last refreshed: 2026-12-11
 
 ## Identity
 
@@ -21,9 +21,9 @@
 
 | | |
 |---|---|
-| Latest version-name | `4.12.2` |
+| Latest version-name | `4.12.3` |
 | Source that responded | `google_play` |
-| Previously cached version | `4.10.1` |
+| Previously cached version | `4.12.2` |
 | Changed since last run? | **YES** |
 
 
