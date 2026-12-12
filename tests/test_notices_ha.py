@@ -553,18 +553,55 @@ async def test_the_welcome_notification_is_shown_once(hass, session, key, monkey
     )
     session.queue.append(_ok(_signed(key, [])))
     coordinator = await _setup(hass)
-    assert len(created) == 1
-    nid, _title, message = created[0]
-    assert nid == notices.WELCOME_NOTIFICATION_ID
+    welcome = [c for c in created if c[0] == notices.WELCOME_NOTIFICATION_ID]
+    assert len(welcome) == 1
+    _nid, _title, message = welcome[0]
     # The message tells the user where to turn the feature off.
     assert "Show notices from the project" in message
     # Shown once ever: a second start finds the store flag and shows nothing.
     await notices.async_show_welcome(hass)
-    assert len(created) == 1
+    assert len([c for c in created if c[0] == notices.WELCOME_NOTIFICATION_ID]) == 1
     await coordinator.async_shutdown()
 
 
 async def test_no_welcome_notification_when_the_gate_is_closed(
+    hass, session, key, entries, monkeypatch
+) -> None:
+    created: list[Any] = []
+    monkeypatch.setattr(
+        "homeassistant.components.persistent_notification.async_create",
+        lambda *a, **k: created.append((a, k)),
+    )
+    entries.entries[0].options[CONF_SHOW_MAINTAINER_NOTICES] = False
+    session.queue.append(_ok(_signed(key, [])))
+    coordinator = await _setup(hass)
+    assert created == []
+    await coordinator.async_shutdown()
+
+
+async def test_the_euda_v2_heads_up_is_shown_once(hass, session, key, monkeypatch) -> None:
+    created: list[tuple[Any, Any, Any]] = []
+    monkeypatch.setattr(
+        "homeassistant.components.persistent_notification.async_create",
+        lambda hass_, message, title=None, notification_id=None: created.append(
+            (notification_id, title, message)
+        ),
+    )
+    session.queue.append(_ok(_signed(key, [])))
+    coordinator = await _setup(hass)
+    heads_up = [c for c in created if c[0] == notices.EUDA_V2_NOTIFICATION_ID]
+    assert len(heads_up) == 1
+    _nid, _title, message = heads_up[0]
+    # The message names the release and the date, not the user's password.
+    assert "2.0.0" in message
+    assert "14" in message
+    # Shown once ever: a second start finds the store flag and shows nothing.
+    await notices.async_show_euda_v2_heads_up(hass)
+    assert len([c for c in created if c[0] == notices.EUDA_V2_NOTIFICATION_ID]) == 1
+    await coordinator.async_shutdown()
+
+
+async def test_no_euda_v2_heads_up_when_the_gate_is_closed(
     hass, session, key, entries, monkeypatch
 ) -> None:
     created: list[Any] = []
