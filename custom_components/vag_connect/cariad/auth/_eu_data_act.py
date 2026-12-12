@@ -7439,12 +7439,17 @@ class EUDataActConnector:
                 headers={**headers, "Referer": signin_url},
             )
         elif "hmac" not in fields:
-            # Neither shape. Keep failing loudly and keep printing the field
-            # names: that list is what let the reporters on #1947 identify the
-            # new page from the outside before anyone had read the code.
-            raise AuthenticationError(
-                "EU Data Act portal: could not parse the sign-in form "
-                f"(fields: {sorted(fields)})"
+            # Neither shape: the FIRST sign-in page is neither the two-step nor
+            # the single-page form. The portal/IDP sign-in form changed (EU Data
+            # Act 2.0.0, planned 2026-12-14, is a known trigger). No credential
+            # has been sent yet, so this is NEVER a wrong password: raise the
+            # non-credential PortalInteractionRequiredError so the UI says the
+            # portal sign-in changed, not "check your password". Keep printing
+            # the field names: that list is what let the reporters on #1947
+            # identify the new page from the outside before anyone read the code.
+            raise PortalInteractionRequiredError(
+                "EU Data Act portal: the sign-in form was not recognised — the "
+                f"portal sign-in flow may have changed (fields: {sorted(fields)})"
             )
         else:
             # 2a. POST email (identifier step).
@@ -7467,9 +7472,19 @@ class EUDataActConnector:
             fields2, action2 = _login_fields(authenticate_html)
             if "hmac" not in fields2:
                 err = _login_error(authenticate_html)
-                raise AuthenticationError(
-                    err or "EU Data Act portal: no password form returned "
-                    "(check email address or the login flow changed)"
+                if err:
+                    # The IDP reported something machine-readable (typically a
+                    # credential problem): keep the credential catch-all.
+                    raise AuthenticationError(err)
+                # No password form and no reported error: the identifier step
+                # came back as a page we do not recognise. A wrong e-mail does
+                # not land here (it re-renders the identifier step WITH its
+                # token, or lands with password_invalid after the password POST);
+                # this is a changed/stuck sign-in flow (EU Data Act 2.0.0, planned
+                # 2026-12-14). Raise the non-credential error, not "check password".
+                raise PortalInteractionRequiredError(
+                    "EU Data Act portal: the identifier step did not return a "
+                    "password form (the portal sign-in flow may have changed)"
                 )
             fields2["email"] = email
             fields2["password"] = password
