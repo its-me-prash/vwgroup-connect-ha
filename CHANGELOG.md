@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Audi model name now resolves on an e-mail (browser) sign-in, and the device name no longer doubles the brand (#1712).** On an Audi signed in with e-mail and password (the browser/Auth0 path), the device showed a bare "Audi" with no model and a doubled name ("Audi Audi A4 Avant …"). The model lookup had been bundled into the same query as the vehicle render pictures; that sign-in's token is not entitled to the images, so the whole vehicle block failed and the model came back empty. The model name is now fetched on its own on that sign-in, with no images requested — render pictures stay available on the app sign-in, unchanged. Separately, the device name now strips a leading brand that the model already carries, so a resolved model never reads "Audi Audi …". No change for cars signed in through the app. Verified on a real A4 and S6. <!-- no-credit: maintainer-found while testing the e-mail sign-in on a real A4 and S6 -->
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
