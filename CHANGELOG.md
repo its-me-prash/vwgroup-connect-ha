@@ -48,7 +48,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Added / Hinzugefügt
 
-- **Pair the companion phone from Home Assistant, with a new add-on status sensor (#968).** An ADB Bridge add-on companion entry gains a "Pair companion phone" action in its options that forwards the six-digit wireless-debugging code (and the pairing IP:port when the add-on sees more than one phone) straight to the running add-on, so pairing no longer needs an add-on restart; the code and address are validated locally, sent once, and never stored or logged. A new diagnostic "Companion add-on status" sensor shows the add-on's pairing/connection phase and stays visible while the car is still unpaired — exactly when you need to watch it. <!-- no-credit: built from the #968 companion add-on work; reporter credit finalised at PR -->
+- **Pair the companion phone from Home Assistant, with a new add-on status sensor (#968).** An ADB Bridge add-on companion entry gains a "Pair companion phone" action in its options that forwards the six-digit wireless-debugging code (and the pairing IP:port when the add-on sees more than one phone) straight to the running add-on, so pairing no longer needs an add-on restart; the code and address are validated locally, sent once, and never stored or logged. A new diagnostic "Companion add-on status" sensor shows the add-on's pairing/connection phase and stays visible while the car is still unpaired — exactly when you need to watch it. Thanks to @WEZANGO, @plainmad, @kgroshert and @Odatas for the UIAutomator dumps and testing on the companion channel, and to @gszigethy for the dumps and the accessibility helper this builds on.
 
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
