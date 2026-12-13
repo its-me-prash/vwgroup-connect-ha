@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Departure-timer times now appear on newer PPE/MEB cars (read-only) (#2367).** Audi Q6 e-tron and RS e-tron GT (and similar newer firmwares) report their departure timers only under `climatisationTimersStatus`, in `recurringTimer`/`singleTimer` shapes and on some cars with UTC timestamps, which the previous reader did not map — so the `departure_timer_1..3_time` diagnostic sensors stayed empty. They are now filled from that block, keyed by each timer's own id (ids need not be contiguous), with the departure (target) time shown and UTC values converted to local. Read-only: this does not change writing a timer — the backend 400/404/502 on `set_departure_timer` for these cars is a separate write-route fix still tracked in #2367. Thanks @janborc and @bzykcar for the exact timer payloads from their cars.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
