@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import Any
 
 from .transport import CompanionTransportError, NetworkAdbTransport
 
@@ -54,6 +55,50 @@ def _addon_reason(error: object) -> str:
         (reason for key, reason in _ADDON_REASONS if key in text),
         "see the add-on log for the reason",
     )
+
+
+# POST /pair — a fixed, user-readable reason per status. NEVER the add-on's own
+# text (it can carry the phone's IP or serial). 202/200 = accepted.
+_PAIR_REASONS = {
+    400: "the pairing code was not accepted — it must be exactly six digits",
+    403: (
+        "the add-on rejected the request; set api_token in the add-on "
+        "configuration and enter the same token here"
+    ),
+    404: (
+        "this ADB Bridge add-on is too old to pair from Home Assistant — "
+        "update the add-on, then try again"
+    ),
+    409: (
+        "the add-on already has a phone connected, or strict device selection "
+        "is on; disconnect the phone or turn that off, then try again"
+    ),
+    413: "the pairing request was too large",
+    500: (
+        "the add-on could not read its own options; restart the ADB Bridge "
+        "add-on and try again"
+    ),
+}
+
+# GET /health — the add-on's phase fields and their known values. A value
+# outside its set (a newer add-on) maps to "unknown" so the status sensor can
+# never crash on it.
+_HEALTH_PHASES = {
+    "adb_server_phase": frozenset(
+        {"starting", "ready", "timeout", "failed"}
+    ),
+    "pairing_phase": frozenset({
+        "not_requested", "waiting", "pairing", "paired", "failed", "timeout",
+        "expired", "needs_fresh_request", "ambiguous", "state_unavailable",
+        "paired_identity_unavailable", "paired_needs_manual_address",
+    }),
+    "connection_phase": frozenset(
+        {"waiting", "connected", "timeout", "failed", "waiting_for_adb_server"}
+    ),
+    "selection_phase": frozenset(
+        {"compatible", "unselected", "manual", "bound", "ambiguous"}
+    ),
+}
 
 
 class AddOnAdbTransport(NetworkAdbTransport):
@@ -240,6 +285,102 @@ class AddOnAdbTransport(NetworkAdbTransport):
                 "the add-on returned an unexpected response running a command"
             )
         return str(payload.get("stdout") or "")
+
+    # -- pairing + status -----------------------------------------------------
+
+    async def pair(
+        self, code: str, address: str = "", timeout_s: float = 20.0
+    ) -> None:
+        """Hand a wireless-debugging pairing code to the add-on (POST /pair).
+
+        #968 companion pairing — the add-on performs the TLS/SPAKE2 pairing; HA
+        only forwards the six-digit code, and the pairing ``IPv4:port`` when the
+        add-on knows more than one endpoint. The add-on 202-accepts and pairs in
+        the background (the caller watches the status sensor), so this returns on
+        accept and otherwise raises ``CompanionTransportError`` with a FIXED
+        reason — never the add-on's own text, which can carry an IP or serial.
+
+        ``code`` and ``address`` are forwarded only; they are never logged,
+        stored, or echoed in an error.
+        """
+        from aiohttp import ClientError, ClientTimeout  # noqa: PLC0415
+
+        self._refuse_if_shut_down()
+        body: dict[str, str] = {"code": code}
+        if address:
+            body["address"] = address
+        session = await self._get_session()
+        status = 0
+        try:
+            async with session.post(  # type: ignore[attr-defined]
+                f"{self._base}/pair",
+                json=body,
+                headers=self._headers(),
+                timeout=ClientTimeout(total=timeout_s),
+            ) as resp:
+                status = resp.status
+        except (TimeoutError, ClientError, OSError) as err:
+            raise CompanionTransportError(
+                f"could not reach the ADB Bridge add-on at {self._base} "
+                f"({type(err).__name__}); check it is started"
+            ) from err
+        if status in (200, 202):
+            return
+        raise CompanionTransportError(
+            _PAIR_REASONS.get(
+                status, f"the add-on answered HTTP {status} to the pairing request"
+            )
+        )
+
+    async def health(self, timeout_s: float = 10.0) -> dict[str, Any]:
+        """Return the add-on's /health phases for the status sensor.
+
+        ``{connected: bool, token_required: bool|None, <phase>: <value|"unknown">}``.
+        Each phase enum is sanitised to its known set — an unknown value from a
+        newer add-on becomes ``"unknown"`` so the sensor can never crash on it,
+        and a missing ``token_required`` (older add-on) becomes ``None``.
+
+        Unlike ``connect``, a ``connected: false`` / ``waiting`` phase is a normal
+        state the sensor shows, not an error — this raises
+        ``CompanionTransportError`` only on a real failure (unreachable, bad
+        token, HTTP error). It carries no add-on text, IP, serial or token out.
+        """
+        from aiohttp import ClientError, ClientTimeout  # noqa: PLC0415
+
+        self._refuse_if_shut_down()
+        session = await self._get_session()
+        try:
+            async with session.get(  # type: ignore[attr-defined]
+                f"{self._base}/health",
+                headers=self._headers(),
+                timeout=ClientTimeout(total=timeout_s),
+            ) as resp:
+                if resp.status == 403:
+                    raise CompanionTransportError(
+                        "the add-on rejected the token; check that the token "
+                        "here matches api_token in the add-on configuration"
+                    )
+                if resp.status >= 400:
+                    raise CompanionTransportError(
+                        f"the add-on answered HTTP {resp.status} on /health"
+                    )
+                payload = await resp.json(content_type=None)
+        except (TimeoutError, ClientError, OSError) as err:
+            raise CompanionTransportError(
+                f"could not reach the ADB Bridge add-on at {self._base} "
+                f"({type(err).__name__})"
+            ) from err
+        if not isinstance(payload, dict):
+            raise CompanionTransportError(
+                "the add-on returned an unexpected /health response"
+            )
+        out: dict[str, Any] = {"connected": bool(payload.get("connected"))}
+        tok = payload.get("token_required")
+        out["token_required"] = tok if isinstance(tok, bool) else None
+        for key, allowed in _HEALTH_PHASES.items():
+            val = payload.get(key)
+            out[key] = val if isinstance(val, str) and val in allowed else "unknown"
+        return out
 
 
 async def probe_addon(
