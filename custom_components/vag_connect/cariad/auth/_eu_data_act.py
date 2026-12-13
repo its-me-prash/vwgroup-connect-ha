@@ -651,25 +651,41 @@ def _terms_fields_from_model(
     POSTing an empty body on a page we could not read.
     """
     model = _extract_template_model(html)
-    docs = [
-        d
-        for d in (model.get("legalDocuments") or [])
-        if isinstance(d, dict) and d.get("name") != "importerTermsOfUse"
-    ]
+    # The templateModel is untrusted page content: a wrong-typed ``legalDocuments``
+    # (not a list) or ``clientLegalEntityModel`` (not a dict) must not crash the
+    # login — guard the types rather than assume them.
+    raw_docs = model.get("legalDocuments")
+    docs = (
+        [
+            d
+            for d in raw_docs
+            if isinstance(d, dict) and d.get("name") != "importerTermsOfUse"
+        ]
+        if isinstance(raw_docs, list)
+        else []
+    )
     if not docs:
         return [], None
 
     def _yn(value: Any) -> str:
+        # The flags arrive as JSON true/false; a firmware that ships them as
+        # strings must not read "false"/"no" as consent (plain truthiness would).
+        if isinstance(value, str):
+            return "yes" if value.strip().lower() in ("true", "yes", "1", "on") else "no"
         return "yes" if value else "no"
+
+    def _s(value: Any) -> str:
+        # A JSON null on a present key serialises as an empty field, not "None".
+        return "" if value is None else str(value)
 
     pairs: list[tuple[str, str]] = []
     for i, doc in enumerate(docs):
         pairs += [
-            (f"legalDocuments[{i}].name", str(doc.get("name", ""))),
-            (f"legalDocuments[{i}].language", str(doc.get("language", ""))),
-            (f"legalDocuments[{i}].version", str(doc.get("version", ""))),
+            (f"legalDocuments[{i}].name", _s(doc.get("name"))),
+            (f"legalDocuments[{i}].language", _s(doc.get("language"))),
+            (f"legalDocuments[{i}].version", _s(doc.get("version"))),
             (f"legalDocuments[{i}].updated", _yn(doc.get("updated"))),
-            (f"legalDocuments[{i}].countryCode", str(doc.get("countryCode", ""))),
+            (f"legalDocuments[{i}].countryCode", _s(doc.get("countryCode"))),
             (f"legalDocuments[{i}].skippable", _yn(doc.get("skippable"))),
             (f"legalDocuments[{i}].declinable", _yn(doc.get("declinable"))),
         ]
@@ -677,10 +693,18 @@ def _terms_fields_from_model(
     if csrf:
         pairs.append(("_csrf", csrf))
     if model.get("relayState"):
-        pairs.append(("relayState", str(model["relayState"])))
+        pairs.append(("relayState", _s(model.get("relayState"))))
     if model.get("hmac"):
-        pairs.append(("hmac", str(model["hmac"])))
-    client_id = (model.get("clientLegalEntityModel") or {}).get("clientId")
+        pairs.append(("hmac", _s(model.get("hmac"))))
+    cle = model.get("clientLegalEntityModel")
+    client_id = cle.get("clientId") if isinstance(cle, dict) else None
+    # Only a clientId free of URL-control characters may be built into the POST
+    # path — ``/``, ``?``, ``#``, ``\`` or whitespace could reshape the target
+    # (and divert _csrf/hmac/relayState). The real portal client is
+    # ``<uuid>@apps_vw-dilab_com``, which never carries them.
+    if not (isinstance(client_id, str) and client_id
+            and not set(client_id) & set("/?#\\ \t")):
+        client_id = None
     action = (
         f"/signin-service/v1/{client_id}/terms-and-conditions"
         if client_id

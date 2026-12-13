@@ -18,6 +18,7 @@ fields with the three booleans as ``"yes"``/``"no"`` strings, then
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -26,6 +27,14 @@ from custom_components.vag_connect.cariad.auth._eu_data_act import (
     EUDataActConnector,
     _terms_fields_from_model,
 )
+
+
+def _model_html(model: dict, csrf: str | None = None) -> str:
+    """Wrap a templateModel dict in the page shape ``_extract_template_model`` reads."""
+    script = "window._IDK = {templateModel: " + json.dumps(model)
+    if csrf is not None:
+        script += f', csrf_token: "{csrf}"'
+    return f"<script>{script}}};</script><div id=\"app\"></div>"
 
 # A client-rendered T&C page: NO <form>/<input>, state only in templateModel.
 # Three documents; importerTermsOfUse must be dropped. Booleans are real JSON
@@ -162,3 +171,76 @@ async def test_empty_client_page_still_bails_without_posting() -> None:
 
     assert result is None
     assert session.post_url is None  # never POSTed on a page we cannot read
+
+
+# ── (d) hardening (crosscheck): untrusted templateModel must not crash ───────
+
+def test_non_list_legaldocuments_does_not_crash() -> None:
+    # A wrong-typed legalDocuments (here an int) must yield ([], None), not a
+    # TypeError from iterating a non-iterable.
+    assert _terms_fields_from_model(_model_html({"legalDocuments": 123})) == ([], None)
+
+
+def test_non_dict_client_legal_entity_yields_no_action_but_keeps_fields() -> None:
+    html = _model_html(
+        {
+            "legalDocuments": [{"name": "termsOfUse", "version": "1"}],
+            "clientLegalEntityModel": "not-a-dict",
+            "relayState": "rs",
+            "hmac": "h",
+        },
+        csrf="c",
+    )
+    pairs, action = _terms_fields_from_model(html)
+    assert action is None  # no clientId → no injected path, no AttributeError
+    assert ("legalDocuments[0].name", "termsOfUse") in pairs
+
+
+def test_string_boolean_false_is_not_read_as_consent() -> None:
+    html = _model_html(
+        {
+            "legalDocuments": [
+                {"name": "t", "updated": "false", "skippable": "true", "declinable": True}
+            ],
+            "clientLegalEntityModel": {"clientId": "C"},
+        }
+    )
+    pairs, _ = _terms_fields_from_model(html)
+    d = dict(pairs)
+    assert d["legalDocuments[0].updated"] == "no"      # "false" is NOT consent
+    assert d["legalDocuments[0].skippable"] == "yes"   # "true" string → yes
+    assert d["legalDocuments[0].declinable"] == "yes"  # real bool → yes
+
+
+def test_json_null_field_serialises_as_empty_not_the_word_none() -> None:
+    html = _model_html(
+        {
+            "legalDocuments": [{"name": "t", "countryCode": None}],
+            "clientLegalEntityModel": {"clientId": "C"},
+        }
+    )
+    d = dict(_terms_fields_from_model(html)[0])
+    assert d["legalDocuments[0].countryCode"] == ""   # not "None"
+
+
+@pytest.mark.parametrize("bad", ["a/b", "x?y=1", "x#f", "a\\b", "a b"])
+def test_clientid_with_url_control_chars_is_rejected(bad: str) -> None:
+    html = _model_html(
+        {
+            "legalDocuments": [{"name": "t"}],
+            "clientLegalEntityModel": {"clientId": bad},
+        }
+    )
+    assert _terms_fields_from_model(html)[1] is None  # no path built from it
+
+
+def test_legitimate_clientid_with_at_sign_is_accepted() -> None:
+    html = _model_html(
+        {
+            "legalDocuments": [{"name": "t"}],
+            "clientLegalEntityModel": {"clientId": "9b58@apps_vw-dilab_com"},
+        }
+    )
+    assert _terms_fields_from_model(html)[1] == (
+        "/signin-service/v1/9b58@apps_vw-dilab_com/terms-and-conditions"
+    )
