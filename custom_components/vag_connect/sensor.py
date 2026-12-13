@@ -5416,6 +5416,89 @@ class VagAppRequestStatusSensor(VagConnectEntity, SensorEntity):
         }
 
 
+_ADDON_STATUS_OPTIONS = [
+    "connected",
+    "pairing",
+    "needs_address",
+    "pairing_failed",
+    "starting",
+    "adb_error",
+    "waiting_for_phone",
+    "unreachable",
+]
+
+
+def _companion_addon_status_value(health: dict[str, Any] | None) -> str | None:
+    """#968 — derive the one-line add-on status from its /health phases.
+
+    ``None`` before the first probe; ``"unreachable"`` when the probe failed
+    (``{"unreachable": True}``). Otherwise a precedence over the sanitised
+    phases: connected wins, then the pairing lifecycle, then the adb-server
+    bring-up, falling back to "waiting for a phone". Returns ``None`` for an
+    unrecognised shape so the enum sensor shows unknown rather than a bad state.
+    """
+    if not isinstance(health, dict):
+        return None
+    if health.get("unreachable"):
+        return "unreachable"
+    if health.get("connected"):
+        return "connected"
+    pairing = health.get("pairing_phase")
+    if pairing in ("waiting", "pairing"):
+        return "pairing"
+    if pairing in ("ambiguous", "paired_needs_manual_address"):
+        return "needs_address"
+    if pairing in ("failed", "timeout", "expired", "needs_fresh_request"):
+        return "pairing_failed"
+    adb = health.get("adb_server_phase")
+    if adb == "starting" or health.get("connection_phase") == "waiting_for_adb_server":
+        return "starting"
+    if adb in ("failed", "timeout"):
+        return "adb_error"
+    # The add-on is up and answered, but no phone is connected and nothing is
+    # mid-pairing — the resting state between pairing and a connected phone.
+    return "waiting_for_phone"
+
+
+class VagCompanionAddonStatusSensor(VagConnectEntity, SensorEntity):
+    """#968 — the ADB Bridge add-on's status, from its /health phases.
+
+    One line to watch while pairing a phone from Home Assistant. It stays
+    available even while the car read fails — an unpaired add-on answers
+    /health but has no phone, which is exactly when the user needs to see the
+    pairing phase. Only the add-on's own phase names are shown; never an IP,
+    serial, token or pairing code (``health`` already keeps those out).
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = _ADDON_STATUS_OPTIONS
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "companion_addon_status"
+    _attr_icon = "mdi:cellphone-link"
+    _stay_available_on_poll_failure = True
+
+    def __init__(self, coordinator: VagConnectCoordinator, vin: str) -> None:
+        super().__init__(coordinator, vin, "companion_addon_status")
+
+    @property
+    def native_value(self) -> str | None:
+        value = _companion_addon_status_value(self.coordinator.companion_addon_status)
+        return value if value in self._attr_options else None
+
+    def _platform_attributes(self) -> dict[str, Any] | None:
+        health = self.coordinator.companion_addon_status
+        if not isinstance(health, dict) or health.get("unreachable"):
+            return None
+        return {
+            "connected": health.get("connected"),
+            "pairing_phase": health.get("pairing_phase"),
+            "connection_phase": health.get("connection_phase"),
+            "adb_server_phase": health.get("adb_server_phase"),
+            "selection_phase": health.get("selection_phase"),
+            "token_required": health.get("token_required"),
+        }
+
+
 class VagCompanionChargeModeSensor(VagConnectEntity, SensorEntity):
     """The charge mode the Volkswagen app shows, read-only (companion).
 
@@ -5493,6 +5576,19 @@ async def async_setup_entry(
         coordinator.is_companion()
         and not coordinator.is_read_only()
         and preset_can_sync(brand)
+    )
+    # #968 — only an entry that reaches the phone through the ADB Bridge add-on
+    # has an add-on to report on. Read the entry data directly (a real-valued
+    # term, like the other companion gates use) so this never fires on a bare
+    # MagicMock coordinator in the setup tests.
+    from .const import (  # noqa: PLC0415
+        CONF_COMPANION_USE_ADDON,
+        is_companion_entry_data,
+    )
+
+    _entry_data = getattr(coordinator.entry, "data", None)
+    uses_addon = is_companion_entry_data(_entry_data) and bool(
+        isinstance(_entry_data, dict) and _entry_data.get(CONF_COMPANION_USE_ADDON)
     )
 
     def _registered_here(vin: str, key: str) -> bool:
@@ -5645,6 +5741,8 @@ async def async_setup_entry(
             entities.append(VagLastVehicleSyncSensor(coordinator, vin))
         if syncs_vehicle:
             entities.append(VagAppRequestStatusSensor(coordinator, vin))
+        if uses_addon:
+            entities.append(VagCompanionAddonStatusSensor(coordinator, vin))
         if reads_sync_line and vehicle.get("has_battery") and not (
             coordinator.command_method_available("command_set_charge_mode")
         ):

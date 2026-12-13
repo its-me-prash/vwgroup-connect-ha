@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Rensa den lagrade officiella Škoda API-nyckeln (en ny skapas automatiskt om din inloggning stöder det)",
           "skoda_official_mode": "Škoda officiell API-källäge",
           "switch_vwde_only": "Byt den här posten till enbart Volkswagen.de (kan inte ångras, endast läsning)",
-          "spritmonitor_setup": "Ställ in laddlogg på Spritmonitor.de"
+          "spritmonitor_setup": "Ställ in laddlogg på Spritmonitor.de",
+          "companion_pair": "Parkoppla den extra telefonen med tillägget"
         },
         "data_description": {
           "stale_threshold_hours": "Hur gammal bilens egen registreringstid får bli innan \"Data föråldrade\" och portalstatusen \"Föråldrad\" slår till. Standard är 24 timmar, intervall 1 till 168. Aldrig under 8 uppdateringsintervall. Reparationsmeddelandet om föråldrade data behåller sin egen nedre gräns på 72 timmar, så ett lägre värde utlöser det inte tidigare.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Endast fordon med en eltank visas. Ange fordonets batterikapacitet på Spritmonitor.de (Edit vehicle → Battery capacity), annars sparas laddningar utan laddnivå."
         }
+      },
+      "companion_pair": {
+        "title": "Parkoppla den extra telefonen",
+        "description": "Ange den sexsiffriga parkopplingskoden från telefonens skärm för trådlös felsökning. Om tillägget ser fler än en telefon anger du även den visade parkopplingsadressen i formatet IP:port. När du har skickat kan du följa förloppet på tilläggets statussensor. Koden används en gång och sparas aldrig.",
+        "data": {
+          "pairing_code": "Parkopplingskod (sex siffror)",
+          "pairing_address": "Parkopplingsadress (IP:port, valfritt)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de godtog inte den här API-token.",
       "spritmonitor_app_refused": "Spritmonitor.de avvisade den här versionen av VW Group Connect. Uppdatera integrationen.",
       "spritmonitor_no_tank": "Ditt Spritmonitor.de-konto har inget fordon med eltank. Lägg först till fordonet där med bränslet Electricity.",
-      "spritmonitor_unreachable": "Det gick inte att nå Spritmonitor.de. Försök igen."
+      "spritmonitor_unreachable": "Det gick inte att nå Spritmonitor.de. Försök igen.",
+      "companion_pair_code_invalid": "Parkopplingskoden måste vara exakt sex siffror.",
+      "companion_pair_address_invalid": "Parkopplingsadressen måste vara en IPv4-adress med port, till exempel 192.168.1.9:37215.",
+      "companion_pair_failed": "Parkopplingen misslyckades. Se till att telefonens parkopplingsskärm är öppen med en ny kod, att ingen telefon redan är ansluten och att ADB Bridge-tillägget är uppdaterat. Tilläggets statussensor visar mer."
     },
     "abort": {
       "not_volkswagen": "Den här kanalen är endast tillgänglig för Volkswagen.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Status utetemperaturgivare"
+      },
+      "companion_addon_status": {
+        "name": "Status för ADB Bridge-tillägget",
+        "state": {
+          "connected": "Telefon ansluten",
+          "pairing": "Parkopplar",
+          "needs_address": "Kräver parkopplingsadress",
+          "pairing_failed": "Parkoppling misslyckades",
+          "starting": "Startar",
+          "adb_error": "ADB-fel",
+          "waiting_for_phone": "Väntar på en telefon",
+          "unreachable": "Tillägget kan inte nås"
+        }
       }
     },
     "binary_sensor": {

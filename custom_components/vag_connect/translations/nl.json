@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Wis de opgeslagen officiële Škoda API-sleutel (er wordt automatisch een nieuwe aangemaakt als je login dit ondersteunt)",
           "skoda_official_mode": "Škoda officiële-API-bronmodus",
           "switch_vwde_only": "Deze invoer alleen op Volkswagen.de zetten (niet terug te draaien, alleen lezen)",
-          "spritmonitor_setup": "Laadlog op Spritmonitor.de instellen"
+          "spritmonitor_setup": "Laadlog op Spritmonitor.de instellen",
+          "companion_pair": "De reservetelefoon koppelen met de add-on"
         },
         "data_description": {
           "stale_threshold_hours": "Hoe oud het eigen opnametijdstip van de auto mag worden voordat \"Gegevens verouderd\" en de portaalstatus \"Verouderd\" worden ingeschakeld. Standaard 24 uur, bereik 1 tot 168. Nooit minder dan 8 update-intervallen. De reparatiemelding voor verouderde gegevens houdt een eigen ondergrens van 72 uur aan, dus een lagere waarde activeert die niet eerder.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Alleen voertuigen met een elektriciteitstank worden getoond. Stel de batterijcapaciteit van het voertuig in op Spritmonitor.de (Edit vehicle → Battery capacity), anders worden laadsessies zonder laadniveau opgeslagen."
         }
+      },
+      "companion_pair": {
+        "title": "De reservetelefoon koppelen",
+        "description": "Voer de zescijferige koppelcode in van het scherm voor draadloos debuggen op de telefoon. Als de add-on meer dan één telefoon ziet, geef dan ook het getoonde koppeladres op als IP:poort. Volg na het verzenden de voortgang op de statussensor van de add-on. De code wordt één keer gebruikt en nooit opgeslagen.",
+        "data": {
+          "pairing_code": "Koppelcode (zes cijfers)",
+          "pairing_address": "Koppeladres (IP:poort, optioneel)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de heeft dit API-token niet geaccepteerd.",
       "spritmonitor_app_refused": "Spritmonitor.de heeft deze versie van VW Group Connect geweigerd. Werk de integratie bij.",
       "spritmonitor_no_tank": "Je Spritmonitor.de-account heeft geen voertuig met een elektriciteitstank. Voeg het voertuig daar eerst toe, met de brandstof Electricity.",
-      "spritmonitor_unreachable": "Spritmonitor.de is niet bereikbaar. Probeer het opnieuw."
+      "spritmonitor_unreachable": "Spritmonitor.de is niet bereikbaar. Probeer het opnieuw.",
+      "companion_pair_code_invalid": "De koppelcode moet precies zes cijfers zijn.",
+      "companion_pair_address_invalid": "Het koppeladres moet een IPv4-adres met poort zijn, bijvoorbeeld 192.168.1.9:37215.",
+      "companion_pair_failed": "Koppelen is mislukt. Zorg dat het koppelscherm van de telefoon open staat met een nieuwe code, dat er niet al een telefoon verbonden is en dat de ADB Bridge-add-on up-to-date is. De statussensor van de add-on toont meer."
     },
     "abort": {
       "not_volkswagen": "Dit kanaal is alleen beschikbaar voor Volkswagen.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Status buitentemperatuursensor"
+      },
+      "companion_addon_status": {
+        "name": "Status van de ADB Bridge-add-on",
+        "state": {
+          "connected": "Telefoon verbonden",
+          "pairing": "Koppelen",
+          "needs_address": "Koppeladres vereist",
+          "pairing_failed": "Koppelen mislukt",
+          "starting": "Opstarten",
+          "adb_error": "ADB-fout",
+          "waiting_for_phone": "Wacht op een telefoon",
+          "unreachable": "Add-on niet bereikbaar"
+        }
       }
     },
     "binary_sensor": {

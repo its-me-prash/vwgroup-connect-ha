@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Ryd den gemte officielle Škoda API-nøgle (en ny oprettes automatisk, hvis dit login understøtter det)",
           "skoda_official_mode": "Škoda officiel API-kildetilstand",
           "switch_vwde_only": "Skift denne post til kun Volkswagen.de (kan ikke fortrydes, kun læsning)",
-          "spritmonitor_setup": "Opsæt opladningslog på Spritmonitor.de"
+          "spritmonitor_setup": "Opsæt opladningslog på Spritmonitor.de",
+          "companion_pair": "Par hjælpetelefonen med tilføjelsen"
         },
         "data_description": {
           "stale_threshold_hours": "Hvor gammelt bilens eget optagelsestidspunkt må blive, før \"Data forældet\" og portalstatussen \"Forældet\" slår til. Standard er 24 timer, interval 1 til 168. Aldrig under 8 opdateringsintervaller. Reparationsmeldingen om forældede data beholder sin egen nedre grænse på 72 timer, så en lavere værdi udløser den ikke tidligere.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Kun køretøjer med en eltank vises. Angiv køretøjets batterikapacitet på Spritmonitor.de (Edit vehicle → Battery capacity), ellers gemmes opladninger uden ladeniveau."
         }
+      },
+      "companion_pair": {
+        "title": "Par hjælpetelefonen",
+        "description": "Indtast den sekscifrede parringskode fra telefonens skærm for trådløs fejlfinding. Hvis tilføjelsen ser mere end én telefon, skal du også angive den viste parringsadresse som IP:port. Når du har sendt, kan du følge forløbet på tilføjelsens statussensor. Koden bruges én gang og gemmes aldrig.",
+        "data": {
+          "pairing_code": "Parringskode (seks cifre)",
+          "pairing_address": "Parringsadresse (IP:port, valgfri)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de accepterede ikke dette API-token.",
       "spritmonitor_app_refused": "Spritmonitor.de afviste denne version af VW Group Connect. Opdater integrationen.",
       "spritmonitor_no_tank": "Din Spritmonitor.de-konto har intet køretøj med en eltank. Tilføj først køretøjet der med brændstoffet Electricity.",
-      "spritmonitor_unreachable": "Spritmonitor.de kunne ikke nås. Prøv igen."
+      "spritmonitor_unreachable": "Spritmonitor.de kunne ikke nås. Prøv igen.",
+      "companion_pair_code_invalid": "Parringskoden skal være præcis seks cifre.",
+      "companion_pair_address_invalid": "Parringsadressen skal være en IPv4-adresse med port, for eksempel 192.168.1.9:37215.",
+      "companion_pair_failed": "Parringen mislykkedes. Kontrollér, at telefonens parringsskærm er åben med en ny kode, at der ikke allerede er forbundet en telefon, og at ADB Bridge-tilføjelsen er opdateret. Statussensoren for tilføjelsen viser mere."
     },
     "abort": {
       "not_volkswagen": "Denne kanal er kun tilgængelig for Volkswagen.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Status for udetemperaturføler"
+      },
+      "companion_addon_status": {
+        "name": "Status for ADB Bridge-tilføjelsen",
+        "state": {
+          "connected": "Telefon forbundet",
+          "pairing": "Parrer",
+          "needs_address": "Kræver parringsadresse",
+          "pairing_failed": "Parring mislykkedes",
+          "starting": "Starter op",
+          "adb_error": "ADB-fejl",
+          "waiting_for_phone": "Venter på en telefon",
+          "unreachable": "Tilføjelsen kan ikke nås"
+        }
       }
     },
     "binary_sensor": {

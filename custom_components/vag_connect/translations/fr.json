@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Effacer la clé API officielle Škoda enregistrée (une nouvelle est créée automatiquement si votre connexion le permet)",
           "skoda_official_mode": "Mode de source de l'API officielle Škoda",
           "switch_vwde_only": "Passer cette entrée à Volkswagen.de seul (irréversible, lecture seule)",
-          "spritmonitor_setup": "Configurer le journal de recharge Spritmonitor.de"
+          "spritmonitor_setup": "Configurer le journal de recharge Spritmonitor.de",
+          "companion_pair": "Appairer le téléphone compagnon avec le module complémentaire"
         },
         "data_description": {
           "stale_threshold_hours": "Âge maximal de l'horodatage de saisie du véhicule avant que « Données périmées » et l'état du portail « Périmé » ne s'activent. Par défaut 24 heures, de 1 à 168. Jamais moins de 8 intervalles de mise à jour. La réparation pour données périmées garde son propre seuil minimal de 72 heures : une valeur plus basse ne la déclenche donc pas plus tôt.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Seuls les véhicules avec un réservoir électrique sont listés. Indiquez la capacité de la batterie du véhicule sur Spritmonitor.de (Modifier véhicule → capacité de la batterie), sinon les recharges sont enregistrées sans niveau de charge."
         }
+      },
+      "companion_pair": {
+        "title": "Appairer le téléphone compagnon",
+        "description": "Saisissez le code d'appairage à six chiffres affiché sur l'écran de débogage sans fil du téléphone. Si le module complémentaire voit plus d'un téléphone, indiquez aussi l'adresse d'appairage affichée sous la forme IP:port. Après l'envoi, suivez la progression sur le capteur d'état du module complémentaire. Le code est utilisé une seule fois et n'est jamais stocké.",
+        "data": {
+          "pairing_code": "Code d'appairage (six chiffres)",
+          "pairing_address": "Adresse d'appairage (IP:port, facultatif)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de n'a pas accepté ce jeton d'API.",
       "spritmonitor_app_refused": "Spritmonitor.de a refusé cette version de VW Group Connect. Veuillez mettre à jour l'intégration.",
       "spritmonitor_no_tank": "Votre compte Spritmonitor.de n'a aucun véhicule avec un réservoir électrique. Ajoutez d'abord le véhicule, avec le carburant Électricité.",
-      "spritmonitor_unreachable": "Impossible de joindre Spritmonitor.de. Veuillez réessayer."
+      "spritmonitor_unreachable": "Impossible de joindre Spritmonitor.de. Veuillez réessayer.",
+      "companion_pair_code_invalid": "Le code d'appairage doit comporter exactement six chiffres.",
+      "companion_pair_address_invalid": "L'adresse d'appairage doit être une adresse IPv4 avec port, par exemple 192.168.1.9:37215.",
+      "companion_pair_failed": "L'appairage a échoué. Vérifiez que l'écran d'appairage du téléphone est ouvert avec un nouveau code, qu'aucun téléphone n'est déjà connecté et que le module complémentaire ADB Bridge est à jour. Le capteur d'état du module complémentaire en dit plus."
     },
     "abort": {
       "not_volkswagen": "Ce canal est disponible uniquement pour Volkswagen.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "État capteur de température extérieure"
+      },
+      "companion_addon_status": {
+        "name": "État du module complémentaire ADB Bridge",
+        "state": {
+          "connected": "Téléphone connecté",
+          "pairing": "Appairage",
+          "needs_address": "Adresse d'appairage requise",
+          "pairing_failed": "Échec de l'appairage",
+          "starting": "Démarrage",
+          "adb_error": "Erreur ADB",
+          "waiting_for_phone": "En attente d'un téléphone",
+          "unreachable": "Module complémentaire injoignable"
+        }
       }
     },
     "binary_sensor": {

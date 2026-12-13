@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Wyczyść zapisany oficjalny klucz API Škoda (nowy zostanie utworzony automatycznie, jeśli Twoje logowanie to obsługuje)",
           "skoda_official_mode": "Tryb źródła oficjalnego API Škoda",
           "switch_vwde_only": "Przełącz ten wpis tylko na Volkswagen.de (nieodwracalne, tylko odczyt)",
-          "spritmonitor_setup": "Skonfiguruj dziennik ładowania w Spritmonitor.de"
+          "spritmonitor_setup": "Skonfiguruj dziennik ładowania w Spritmonitor.de",
+          "companion_pair": "Sparuj telefon pomocniczy z dodatkiem"
         },
         "data_description": {
           "stale_threshold_hours": "Jak stary może być własny czas zapisu danych pojazdu, zanim włączą się \"Dane nieaktualne\" i stan portalu \"Nieaktualne\". Domyślnie 24 godziny, zakres od 1 do 168. Nigdy mniej niż 8 interwałów aktualizacji. Naprawa dotycząca nieaktualnych danych zachowuje własny dolny próg 72 godzin, więc niższa wartość nie uruchomi jej wcześniej.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Wyświetlane są tylko pojazdy ze zbiornikiem na prąd. Ustaw pojemność akumulatora pojazdu w Spritmonitor.de (Edit vehicle → Battery capacity), w przeciwnym razie ładowania są zapisywane bez poziomu naładowania."
         }
+      },
+      "companion_pair": {
+        "title": "Parowanie telefonu pomocniczego",
+        "description": "Wprowadź sześciocyfrowy kod parowania z ekranu debugowania bezprzewodowego telefonu. Jeśli dodatek widzi więcej niż jeden telefon, podaj też wyświetlony adres parowania w postaci IP:port. Po wysłaniu śledź postęp na czujniku stanu dodatku. Kod jest używany jednorazowo i nigdy nie jest zapisywany.",
+        "data": {
+          "pairing_code": "Kod parowania (sześć cyfr)",
+          "pairing_address": "Adres parowania (IP:port, opcjonalnie)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de nie przyjął tego tokenu API.",
       "spritmonitor_app_refused": "Spritmonitor.de odrzucił tę wersję VW Group Connect. Zaktualizuj integrację.",
       "spritmonitor_no_tank": "Twoje konto Spritmonitor.de nie ma pojazdu ze zbiornikiem na prąd. Najpierw dodaj tam pojazd z paliwem Electricity.",
-      "spritmonitor_unreachable": "Nie udało się połączyć ze Spritmonitor.de. Spróbuj ponownie."
+      "spritmonitor_unreachable": "Nie udało się połączyć ze Spritmonitor.de. Spróbuj ponownie.",
+      "companion_pair_code_invalid": "Kod parowania musi mieć dokładnie sześć cyfr.",
+      "companion_pair_address_invalid": "Adres parowania musi być adresem IPv4 z portem, na przykład 192.168.1.9:37215.",
+      "companion_pair_failed": "Parowanie nie powiodło się. Upewnij się, że ekran parowania telefonu jest otwarty z nowym kodem, że nie jest już połączony żaden telefon i że dodatek ADB Bridge jest aktualny. Czujnik stanu dodatku pokazuje więcej."
     },
     "abort": {
       "not_volkswagen": "Ten kanał jest dostępny wyłącznie dla Volkswagena.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Stan czujnika temperatury zewnętrznej"
+      },
+      "companion_addon_status": {
+        "name": "Stan dodatku ADB Bridge",
+        "state": {
+          "connected": "Telefon połączony",
+          "pairing": "Parowanie",
+          "needs_address": "Wymagany adres parowania",
+          "pairing_failed": "Parowanie nie powiodło się",
+          "starting": "Uruchamianie",
+          "adb_error": "Błąd ADB",
+          "waiting_for_phone": "Oczekiwanie na telefon",
+          "unreachable": "Dodatek niedostępny"
+        }
       }
     },
     "binary_sensor": {
