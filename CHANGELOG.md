@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Client-rendered terms-and-conditions page no longer blocks VW-EU setup (#2399).** On some portal clients the EU Data Act terms interstitial is rendered entirely by the page's own script (`useClientRendering: true`) with no `<form>`/`<input>` in the HTML, so the auto-accept found no fields and setup stalled on the terms page forever. The accept now rebuilds the body the page's script submits — each `legalDocuments` entry except `importerTermsOfUse` with its booleans as `yes`/`no`, plus `_csrf`/`relayState`/`hmac` from the page model — and POSTs it to the client's `terms-and-conditions` endpoint. A server-rendered terms page is handled exactly as before, and a page we still cannot read falls through to the typed Repair instead of a blind POST. Thanks @barclayadam for the field diagnosis and a tested patch.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt

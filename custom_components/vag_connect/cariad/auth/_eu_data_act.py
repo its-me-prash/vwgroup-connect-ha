@@ -630,6 +630,65 @@ def _consent_form_fields(html: str) -> tuple[list[tuple[str, str]], str | None]:
     return parser.pairs, parser.action
 
 
+def _terms_fields_from_model(
+    html: str,
+) -> tuple[list[tuple[str, str]], str | None]:
+    """Rebuild the terms-and-conditions POST body for the CLIENT-RENDERED variant.
+
+    #2399 — on some portal clients the T&C page is rendered by the page's own
+    script (``useClientRendering: true``) with no ``<form>``/``<input>`` in the
+    HTML, so ``_consent_form_fields`` finds nothing and the accept can never
+    proceed. The fields the page's script submits come from the ``templateModel``
+    and the page ``csrf_token`` instead. This mirrors that body exactly: for each
+    legal document (skipping ``importerTermsOfUse``) the seven ordered
+    ``legalDocuments[i].*`` fields — with the three booleans sent as ``"yes"`` /
+    ``"no"`` STRINGS, not ``true``/``false`` — then ``_csrf`` / ``relayState`` /
+    ``hmac``. The form action is ``/signin-service/v1/<clientId>/terms-and-conditions``
+    taken from ``clientLegalEntityModel.clientId``.
+
+    Returns ``([], None)`` when the model carries no legal documents, so the
+    caller still fails loudly (and leaves it to the typed Repair) rather than
+    POSTing an empty body on a page we could not read.
+    """
+    model = _extract_template_model(html)
+    docs = [
+        d
+        for d in (model.get("legalDocuments") or [])
+        if isinstance(d, dict) and d.get("name") != "importerTermsOfUse"
+    ]
+    if not docs:
+        return [], None
+
+    def _yn(value: Any) -> str:
+        return "yes" if value else "no"
+
+    pairs: list[tuple[str, str]] = []
+    for i, doc in enumerate(docs):
+        pairs += [
+            (f"legalDocuments[{i}].name", str(doc.get("name", ""))),
+            (f"legalDocuments[{i}].language", str(doc.get("language", ""))),
+            (f"legalDocuments[{i}].version", str(doc.get("version", ""))),
+            (f"legalDocuments[{i}].updated", _yn(doc.get("updated"))),
+            (f"legalDocuments[{i}].countryCode", str(doc.get("countryCode", ""))),
+            (f"legalDocuments[{i}].skippable", _yn(doc.get("skippable"))),
+            (f"legalDocuments[{i}].declinable", _yn(doc.get("declinable"))),
+        ]
+    csrf = _extract_csrf(html)
+    if csrf:
+        pairs.append(("_csrf", csrf))
+    if model.get("relayState"):
+        pairs.append(("relayState", str(model["relayState"])))
+    if model.get("hmac"):
+        pairs.append(("hmac", str(model["hmac"])))
+    client_id = (model.get("clientLegalEntityModel") or {}).get("clientId")
+    action = (
+        f"/signin-service/v1/{client_id}/terms-and-conditions"
+        if client_id
+        else None
+    )
+    return pairs, action
+
+
 def _login_error(html: str) -> str | None:
     """Return a human-readable login error from the page, if present."""
     model = _extract_template_model(html)
@@ -7248,6 +7307,15 @@ class EUDataActConnector:
         # Gate on the form's own anti-CSRF / continuation fields — without them
         # this is not an acceptable T&C form and a POST would just 400.
         names = {n for n, _ in pairs}
+        if not ({"_csrf", "hmac", "relayState"} & names):
+            # #2399 — a client-rendered T&C page (``useClientRendering: true``)
+            # ships no <form>/<input>, so there is nothing to scrape. Rebuild
+            # the body the page's own script would submit, from the
+            # templateModel + page csrf, and accept it the same way.
+            rebuilt, rebuilt_action = _terms_fields_from_model(terms_html)
+            if rebuilt:
+                pairs, action = rebuilt, rebuilt_action
+                names = {n for n, _ in pairs}
         if not ({"_csrf", "hmac", "relayState"} & names):
             _LOGGER.debug(
                 "EU Data Act portal: T&C page at %s carried no form fields — "
