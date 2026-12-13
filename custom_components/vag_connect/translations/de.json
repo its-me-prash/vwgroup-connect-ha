@@ -324,7 +324,8 @@
           "skoda_official_api_key": "Offizieller Škoda-API-Schlüssel — nutzt die offizielle Hersteller-API als Live-Datenquelle (und Failover)",
           "clear_skoda_official_key": "Gespeicherten offiziellen Škoda-API-Schlüssel löschen (ein neuer wird automatisch erstellt, falls dein Login das unterstützt)",
           "skoda_official_mode": "Škoda Offizielle-API-Quellenmodus",
-          "switch_vwde_only": "Diesen Eintrag nur auf Volkswagen.de umstellen (nicht umkehrbar, nur lesen)"
+          "switch_vwde_only": "Diesen Eintrag nur auf Volkswagen.de umstellen (nicht umkehrbar, nur lesen)",
+          "spritmonitor_setup": "Ladelog auf Spritmonitor.de einrichten"
         },
         "data_description": {
           "stale_threshold_hours": "Wie alt der Erfassungszeitpunkt des Fahrzeugs werden darf, bevor \"Daten veraltet\" und der Portal-Zustand \"Veraltet\" anspringen. Standard 24 Stunden, Bereich 1 bis 168. Nie weniger als 8 Aktualisierungsintervalle. Die Reparatur-Meldung zu veralteten Daten behält ihre eigene Untergrenze von 72 Stunden, ein kleinerer Wert löst sie also nicht früher aus.",
@@ -349,7 +350,8 @@
           "auto_utility_meters": "Standardmäßig aus. Wenn aktiviert, legt die Integration Home-Assistant-utility_meter-Helfer an, die geladene Energie und Kilometer pro Kalendermonat summieren – je einer pro Fahrzeug. Die Option erscheint nur, wenn ein passender Quellsensor bereits vorhanden ist. Es sind dauerhafte Helfer: Beim Wiederausschalten werden keine neuen mehr erstellt, bereits angelegte bleiben aber bestehen – entferne diese unter Einstellungen → Geräte & Dienste → Helfer.",
           "test_cohort": "Standardmäßig aus. Wenn du das einschaltest, darf die Integration experimentelle Abfragen an deinem Auto ausprobieren — etwa den laufenden Versuch, den GPS-Standort für Volkswagen-EU-Fahrzeuge auszulesen — und dir hin und wieder eine wegklickbare Benachrichtigung zeigen, die dich bittet, eine Diagnosedatei zu teilen, damit eine neue Funktion für dein Modell bestätigt werden kann. 5.2.1+: Weder VIN noch GPS, Tokens oder E-Mail sind je enthalten. Ältere Versionen haben die volkswagen.de-Session-Cookies und die Konto-Tokens nicht herausgefiltert, bitte vor dem Anhängen einer Datei aktualisieren. So werden neue Funktionen für dein Auto und für alle freigeschaltet, die dasselbe Modell fahren — und du kannst es jederzeit wieder ausschalten.",
           "vwde_cred_relogin": "Standardmäßig aus. Betrifft nur den Volkswagen.de-Lesekanal. Wenn die stille Sitzungs-Wiederherstellung fehlschlägt, meldet sich die Integration mit dem bereits gespeicherten Passwort neu an, statt dich zu bitten, den Kanal neu hinzuzufügen. Das kann dazu führen, dass Volkswagen höchstens alle 15 Minuten einen E-Mail-Code schickt; wird ein Code verlangt, kann er nicht automatisch eingegeben werden, und du wirst gebeten, den Kanal neu hinzuzufügen.",
-          "vweu_device_grant": "Nur Volkswagen, BETA. Fügt Zwei-Wege-Steuerung (Ver-/Entriegeln, Klima, Laden) und Live-CARIAD-Daten hinzu, indem du dich mit deiner Volkswagen ID anmeldest. Volkswagen stellt hier nur ein 1-Stunden-Token aus, deshalb wird dein Passwort gespeichert, um es automatisch zu erneuern — es wird nur an Volkswagens eigenen Login-Server gesendet und nie in Logs oder Diagnose geschrieben. Wenn du lieber kein Passwort speichern möchtest, nutze stattdessen die nur-lesenden Kanäle. Das Anhaken öffnet den Anmeldeschritt."
+          "vweu_device_grant": "Nur Volkswagen, BETA. Fügt Zwei-Wege-Steuerung (Ver-/Entriegeln, Klima, Laden) und Live-CARIAD-Daten hinzu, indem du dich mit deiner Volkswagen ID anmeldest. Volkswagen stellt hier nur ein 1-Stunden-Token aus, deshalb wird dein Passwort gespeichert, um es automatisch zu erneuern — es wird nur an Volkswagens eigenen Login-Server gesendet und nie in Logs oder Diagnose geschrieben. Wenn du lieber kein Passwort speichern möchtest, nutze stattdessen die nur-lesenden Kanäle. Das Anhaken öffnet den Anmeldeschritt.",
+          "spritmonitor_setup": "Trägt jeden abgeschlossenen Ladevorgang als Eintrag bei deinem Fahrzeug auf Spritmonitor.de ein. Gesendet wird erst, wenn du in den nächsten Schritten einem Auto ein Spritmonitor-Fahrzeug zuordnest."
         }
       },
       "add_vwde": {
@@ -422,6 +424,25 @@
       "switch_vwde_only": {
         "title": "Nur noch Volkswagen.de verwenden",
         "description": "Dieser Eintrag liest danach nur noch von volkswagen.de, mit dem gespeicherten volkswagen.de-Login. Die anderen Kanäle, zum Beispiel das EU-Data-Act-Portal, werden abgeschaltet. Der Eintrag ist dann schreibgeschützt: Fernbefehle sind nicht mehr verfügbar. Fahrzeuge und Entitäten bleiben gleich.\n\nHier lässt sich das nicht rückgängig machen. Um zurückzugehen, fügst du den Portal-Kanal erneut hinzu oder richtest den Eintrag neu ein. Das lässt sich hier nicht rückgängig machen: Um wieder das EU-Data-Act-Portal als Hauptkanal zu nutzen, füge den Eintrag neu hinzu."
+      },
+      "spritmonitor": {
+        "title": "Ladelog auf Spritmonitor.de",
+        "description": "Gib einen API-Token von Spritmonitor.de ein (Passwort ändern → API Zugriffstokens → Neuen Token erzeugen). Leer lassen, um das Senden für alle Autos zu beenden.\n\nGesendet wird je abgeschlossenem Ladevorgang: Datum, Kilometerstand, Energie in kWh, Ladestand am Ende, Ladedauer und AC/DC. Kein Standort und keine FIN.",
+        "data": {
+          "spritmonitor_token": "API-Token"
+        }
+      },
+      "spritmonitor_vehicle": {
+        "title": "Ladelog auf Spritmonitor.de: Fahrzeug",
+        "description": "Wähle ein Auto und das Spritmonitor-Fahrzeug, in das seine Ladevorgänge eingetragen werden. Gesendet wird ab dem nächsten Ladevorgang; frühere werden nicht nachgetragen. Für ein weiteres Auto diesen Schritt erneut öffnen.",
+        "data": {
+          "vehicle": "Auto",
+          "spritmonitor_send": "Ladevorgänge dieses Autos senden",
+          "spritmonitor_vehicle": "Spritmonitor-Fahrzeug"
+        },
+        "data_description": {
+          "spritmonitor_vehicle": "Es werden nur Fahrzeuge mit Stromtank angezeigt. Trage auf Spritmonitor.de die Batteriekapazität des Fahrzeugs ein (Fahrzeug bearbeiten → Batteriekapazität), sonst werden Ladevorgänge ohne Ladestand gespeichert."
+        }
       }
     },
     "error": {
@@ -446,7 +467,11 @@
       "portal_interaction_required": "Das EU-Data-Act-Portal benötigt eine einmalige Aktion in deinem Browser oder der Marken-App (z. B. AGB akzeptieren, Einwilligung bestätigen, Onboarding/Region-Auswahl abschließen), bevor der headless-Zugriff funktioniert. Das ist KEIN Passwort-Problem — öffne das Portal einmal im Browser, schließe die Abfrage ab und versuche es erneut.",
       "too_many_requests": "Account vorübergehend gesperrt (zu viele Anmeldeversuche). Bitte 15 Minuten warten.",
       "two_factor_required": "Zwei-Faktor-Bestätigung nötig. Einmal manuell in der App anmelden und den Code per E-Mail bestätigen.",
-      "upstream_unavailable": "VW-Backend vorübergehend nicht erreichbar. Das ist ein Server-Problem bei VW, KEIN Anmeldefehler. Bitte 5–15 Minuten warten und nochmal versuchen. Die Integration NICHT neu konfigurieren."
+      "upstream_unavailable": "VW-Backend vorübergehend nicht erreichbar. Das ist ein Server-Problem bei VW, KEIN Anmeldefehler. Bitte 5–15 Minuten warten und nochmal versuchen. Die Integration NICHT neu konfigurieren.",
+      "spritmonitor_token_refused": "Spritmonitor.de hat diesen API-Token nicht angenommen.",
+      "spritmonitor_app_refused": "Spritmonitor.de hat diese Version von VW Group Connect abgelehnt. Bitte die Integration aktualisieren.",
+      "spritmonitor_no_tank": "Dein Spritmonitor.de-Konto hat kein Fahrzeug mit Stromtank. Lege das Fahrzeug dort zuerst mit der Kraftstoffart Strom an.",
+      "spritmonitor_unreachable": "Spritmonitor.de konnte nicht erreicht werden. Bitte erneut versuchen."
     },
     "abort": {
       "not_volkswagen": "Dieser Kanal ist nur für Volkswagen verfügbar.",

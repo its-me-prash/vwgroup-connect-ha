@@ -324,7 +324,8 @@
           "skoda_official_api_key": "Clé API officielle Škoda — ajoute l'API officielle du constructeur comme source de données en direct (et bascule)",
           "clear_skoda_official_key": "Effacer la clé API officielle Škoda enregistrée (une nouvelle est créée automatiquement si votre connexion le permet)",
           "skoda_official_mode": "Mode de source de l'API officielle Škoda",
-          "switch_vwde_only": "Passer cette entrée à Volkswagen.de seul (irréversible, lecture seule)"
+          "switch_vwde_only": "Passer cette entrée à Volkswagen.de seul (irréversible, lecture seule)",
+          "spritmonitor_setup": "Configurer le journal de recharge Spritmonitor.de"
         },
         "data_description": {
           "stale_threshold_hours": "Âge maximal de l'horodatage de saisie du véhicule avant que « Données périmées » et l'état du portail « Périmé » ne s'activent. Par défaut 24 heures, de 1 à 168. Jamais moins de 8 intervalles de mise à jour. La réparation pour données périmées garde son propre seuil minimal de 72 heures : une valeur plus basse ne la déclenche donc pas plus tôt.",
@@ -349,7 +350,8 @@
           "auto_utility_meters": "Désactivé par défaut. Lorsqu'il est activé, l'intégration crée des assistants utility_meter de Home Assistant qui totalisent votre énergie rechargée et votre kilométrage par mois calendaire, un par véhicule. L'option n'apparaît que lorsqu'un capteur source correspondant existe déjà. Ce sont des assistants permanents : le redésactiver empêche d'en créer de nouveaux mais ne supprime pas ceux déjà créés — retirez-les dans Paramètres → Appareils et services → Assistants.",
           "test_cohort": "Désactivé par défaut. Activez cette option pour autoriser l'intégration à tenter des relevés expérimentaux sur votre voiture — comme la tentative en cours de récupérer la position GPS des Volkswagen de l'UE — et à afficher de temps en temps une notification, que vous pouvez fermer, vous proposant de partager un fichier de diagnostic afin de confirmer une nouvelle fonctionnalité pour votre modèle. 5.2.1+: ni VIN, ni GPS, ni jetons, ni adresse e-mail n'y figurent jamais. C'est ainsi que de nouvelles fonctionnalités sont débloquées pour votre voiture et pour tous ceux qui conduisent le même modèle — et vous pouvez la désactiver à tout moment.",
           "vwde_cred_relogin": "Désactivé par défaut. N'affecte que le canal de lecture Volkswagen.de. Lorsque la reprise silencieuse de la session échoue, l'intégration se reconnecte avec le mot de passe que vous avez déjà enregistré au lieu de vous demander de rajouter le canal. Cela peut amener Volkswagen à envoyer au plus un code par e-mail toutes les 15 minutes ; si un code est requis, il ne peut pas être saisi automatiquement, et il vous sera demandé de rajouter le canal.",
-          "vweu_device_grant": "Volkswagen uniquement, BÊTA. Ajoute le contrôle bidirectionnel (verrouillage/déverrouillage, climatisation, charge) et les lectures CARIAD en direct en vous connectant avec votre Volkswagen ID. Volkswagen n'émet ici qu'un jeton d'une heure ; votre mot de passe est donc stocké pour le renouveler automatiquement — il est envoyé uniquement au serveur de connexion de Volkswagen et n'est jamais écrit dans les journaux ni les diagnostics. Si vous préférez ne pas stocker de mot de passe, utilisez plutôt les canaux en lecture seule. Cocher cette case ouvre l'étape de connexion."
+          "vweu_device_grant": "Volkswagen uniquement, BÊTA. Ajoute le contrôle bidirectionnel (verrouillage/déverrouillage, climatisation, charge) et les lectures CARIAD en direct en vous connectant avec votre Volkswagen ID. Volkswagen n'émet ici qu'un jeton d'une heure ; votre mot de passe est donc stocké pour le renouveler automatiquement — il est envoyé uniquement au serveur de connexion de Volkswagen et n'est jamais écrit dans les journaux ni les diagnostics. Si vous préférez ne pas stocker de mot de passe, utilisez plutôt les canaux en lecture seule. Cocher cette case ouvre l'étape de connexion.",
+          "spritmonitor_setup": "Enregistre chaque session de recharge terminée comme une entrée dans le carnet de votre véhicule sur Spritmonitor.de. Rien n'est envoyé tant que vous n'avez pas choisi un véhicule Spritmonitor pour une voiture aux étapes suivantes."
         }
       },
       "add_vwde": {
@@ -422,6 +424,25 @@
       "switch_vwde_only": {
         "title": "Passer à Volkswagen.de seul",
         "description": "Cette entrée lira désormais uniquement depuis volkswagen.de, avec la connexion volkswagen.de enregistrée. Les autres canaux, comme le portail EU Data Act, sont désactivés. L'entrée passe en lecture seule : les commandes à distance ne sont plus disponibles. Vos véhicules et entités restent les mêmes.\n\nIl n'est pas possible d'annuler ici. Pour revenir en arrière, ajoutez à nouveau le canal du portail ou recréez l'entrée. Ce choix ne peut pas être annulé ici : pour revenir au portail EU Data Act comme canal principal, il faut ajouter l'entrée de nouveau."
+      },
+      "spritmonitor": {
+        "title": "Journal de recharge Spritmonitor.de",
+        "description": "Saisissez un jeton d'API de Spritmonitor.de (Modifier votre mot de passe → Jetons d’accès à l’API → Créer un nouveau jeton). Laissez le champ vide pour arrêter l'envoi pour toutes les voitures.\n\nEnvoyé pour chaque session de recharge terminée : date, kilométrage, énergie en kWh, niveau de charge à la fin, durée de recharge et AC/DC. Ni position ni VIN.",
+        "data": {
+          "spritmonitor_token": "Jeton d'API"
+        }
+      },
+      "spritmonitor_vehicle": {
+        "title": "Journal de recharge Spritmonitor.de : véhicule",
+        "description": "Choisissez une voiture et le véhicule Spritmonitor dans lequel ses recharges sont enregistrées. L'envoi commence à la prochaine recharge ; les recharges antérieures ne sont pas envoyées. Pour une autre voiture, rouvrez cette étape.",
+        "data": {
+          "vehicle": "Voiture",
+          "spritmonitor_send": "Envoyer les recharges de cette voiture",
+          "spritmonitor_vehicle": "Véhicule Spritmonitor"
+        },
+        "data_description": {
+          "spritmonitor_vehicle": "Seuls les véhicules avec un réservoir électrique sont listés. Indiquez la capacité de la batterie du véhicule sur Spritmonitor.de (Modifier véhicule → capacité de la batterie), sinon les recharges sont enregistrées sans niveau de charge."
+        }
       }
     },
     "error": {
@@ -446,7 +467,11 @@
       "portal_interaction_required": "Le portail EU Data Act nécessite une action ponctuelle dans votre navigateur ou l'application de la marque (par ex. accepter les conditions, confirmer le consentement, terminer l'intégration / la sélection de région) avant que l'accès sans interface ne fonctionne. Ce n'est PAS un problème de mot de passe — ouvrez le portail une fois dans un navigateur, complétez l'invite, puis réessayez.",
       "too_many_requests": "Compte suspendu temporairement. Attendez 15 minutes.",
       "two_factor_required": "Double authentification requise. Connectez-vous manuellement dans l'application.",
-      "upstream_unavailable": "Backend VW temporairement indisponible. C'est un problème côté serveur chez VW, PAS un problème d'identifiants. Veuillez patienter 5 à 15 minutes puis réessayer. NE reconfigurez PAS l'intégration."
+      "upstream_unavailable": "Backend VW temporairement indisponible. C'est un problème côté serveur chez VW, PAS un problème d'identifiants. Veuillez patienter 5 à 15 minutes puis réessayer. NE reconfigurez PAS l'intégration.",
+      "spritmonitor_token_refused": "Spritmonitor.de n'a pas accepté ce jeton d'API.",
+      "spritmonitor_app_refused": "Spritmonitor.de a refusé cette version de VW Group Connect. Veuillez mettre à jour l'intégration.",
+      "spritmonitor_no_tank": "Votre compte Spritmonitor.de n'a aucun véhicule avec un réservoir électrique. Ajoutez d'abord le véhicule, avec le carburant Électricité.",
+      "spritmonitor_unreachable": "Impossible de joindre Spritmonitor.de. Veuillez réessayer."
     },
     "abort": {
       "not_volkswagen": "Ce canal est disponible uniquement pour Volkswagen.",

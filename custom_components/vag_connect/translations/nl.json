@@ -324,7 +324,8 @@
           "skoda_official_api_key": "Officiële Škoda API-sleutel — voegt de officiële fabrikant-API toe als live databron (en failover)",
           "clear_skoda_official_key": "Wis de opgeslagen officiële Škoda API-sleutel (er wordt automatisch een nieuwe aangemaakt als je login dit ondersteunt)",
           "skoda_official_mode": "Škoda officiële-API-bronmodus",
-          "switch_vwde_only": "Deze invoer alleen op Volkswagen.de zetten (niet terug te draaien, alleen lezen)"
+          "switch_vwde_only": "Deze invoer alleen op Volkswagen.de zetten (niet terug te draaien, alleen lezen)",
+          "spritmonitor_setup": "Laadlog op Spritmonitor.de instellen"
         },
         "data_description": {
           "stale_threshold_hours": "Hoe oud het eigen opnametijdstip van de auto mag worden voordat \"Gegevens verouderd\" en de portaalstatus \"Verouderd\" worden ingeschakeld. Standaard 24 uur, bereik 1 tot 168. Nooit minder dan 8 update-intervallen. De reparatiemelding voor verouderde gegevens houdt een eigen ondergrens van 72 uur aan, dus een lagere waarde activeert die niet eerder.",
@@ -349,7 +350,8 @@
           "auto_utility_meters": "Standaard uit. Wanneer ingeschakeld maakt de integratie Home Assistant utility_meter-helpers aan die je geladen energie en kilometerstand per kalendermaand optellen, één per voertuig. De schakelaar verschijnt alleen als er al een bijpassende bronsensor bestaat. Dit zijn permanente helpers: dit weer uitschakelen stopt het aanmaken van nieuwe, maar verwijdert de reeds gemaakte niet – verwijder die via Instellingen → Apparaten en diensten → Helpers.",
           "test_cohort": "Standaard uitgeschakeld. Zet dit aan om de integratie experimenteel gegevens van je auto te laten uitlezen — zoals de lopende poging om de GPS-locatie van Volkswagen EU-auto's terug te halen — en af en toe een melding te tonen die je kunt wegklikken, met de vraag of je een diagnosebestand wilt delen zodat een nieuwe functie voor jouw model bevestigd kan worden. 5.2.1+: er zit nooit een VIN, GPS, token of e-mailadres in. Zo worden nieuwe functies ontgrendeld voor jouw auto en voor iedereen die hetzelfde model rijdt — en je kunt het op elk moment weer uitzetten.",
           "vwde_cred_relogin": "Standaard uit. Heeft alleen invloed op het Volkswagen.de-leeskanaal. Als het stille hervatten van de sessie mislukt, logt de integratie opnieuw in met het wachtwoord dat je al hebt opgeslagen in plaats van je te vragen het kanaal opnieuw toe te voegen. Hierdoor kan Volkswagen hooguit eens per 15 minuten een e-mailcode sturen; als er een code nodig is, kan die niet automatisch worden ingevoerd en wordt je gevraagd het kanaal opnieuw toe te voegen.",
-          "vweu_device_grant": "Alleen Volkswagen, BÈTA. Voegt tweerichtingsbediening (vergrendelen/ontgrendelen, klimaat, laden) en live CARIAD-uitlezingen toe door je aan te melden met je Volkswagen ID. Volkswagen geeft hier maar een token van 1 uur af, dus je wachtwoord wordt opgeslagen om het automatisch te vernieuwen — het wordt alleen naar de eigen loginserver van Volkswagen verzonden en nooit vastgelegd in logboeken of diagnose. Wil je liever geen wachtwoord opslaan, gebruik dan de alleen-lezen kanalen. Dit aanvinken opent de aanmeldstap."
+          "vweu_device_grant": "Alleen Volkswagen, BÈTA. Voegt tweerichtingsbediening (vergrendelen/ontgrendelen, klimaat, laden) en live CARIAD-uitlezingen toe door je aan te melden met je Volkswagen ID. Volkswagen geeft hier maar een token van 1 uur af, dus je wachtwoord wordt opgeslagen om het automatisch te vernieuwen — het wordt alleen naar de eigen loginserver van Volkswagen verzonden en nooit vastgelegd in logboeken of diagnose. Wil je liever geen wachtwoord opslaan, gebruik dan de alleen-lezen kanalen. Dit aanvinken opent de aanmeldstap.",
+          "spritmonitor_setup": "Legt elke afgeronde laadsessie vast als invoer in het logboek van je voertuig op Spritmonitor.de. Er wordt niets verzonden tot je in de volgende stappen een Spritmonitor-voertuig voor een auto kiest."
         }
       },
       "add_vwde": {
@@ -422,6 +424,25 @@
       "switch_vwde_only": {
         "title": "Alleen Volkswagen.de gebruiken",
         "description": "Deze invoer leest voortaan alleen van volkswagen.de, met de opgeslagen volkswagen.de-login. De andere kanalen, zoals het EU Data Act-portaal, worden uitgeschakeld. De invoer is dan alleen-lezen: commando's op afstand zijn niet meer beschikbaar. Je voertuigen en entiteiten blijven gelijk.\n\nHier kun je dit niet ongedaan maken. Om terug te gaan voeg je het portaalkanaal opnieuw toe of stel je de invoer opnieuw in. Dit kan hier niet ongedaan worden gemaakt: om terug te gaan naar het EU Data Act-portaal als hoofdkanaal, moet de invoer opnieuw worden toegevoegd."
+      },
+      "spritmonitor": {
+        "title": "Laadlog op Spritmonitor.de",
+        "description": "Voer een API-token van Spritmonitor.de in (Change password → API Access Tokens → Create new token). Laat leeg om het verzenden voor alle auto's te stoppen.\n\nVerzonden per afgeronde laadsessie: datum, kilometerstand, energie in kWh, laadniveau aan het eind, laadduur en AC/DC. Geen locatie en geen VIN.",
+        "data": {
+          "spritmonitor_token": "API-token"
+        }
+      },
+      "spritmonitor_vehicle": {
+        "title": "Laadlog op Spritmonitor.de: voertuig",
+        "description": "Kies een auto en het Spritmonitor-voertuig waarin zijn laadsessies worden vastgelegd. Verzenden begint bij de volgende laadsessie; eerdere worden niet verzonden. Open deze stap opnieuw voor een andere auto.",
+        "data": {
+          "vehicle": "Auto",
+          "spritmonitor_send": "Laadsessies van deze auto verzenden",
+          "spritmonitor_vehicle": "Spritmonitor-voertuig"
+        },
+        "data_description": {
+          "spritmonitor_vehicle": "Alleen voertuigen met een elektriciteitstank worden getoond. Stel de batterijcapaciteit van het voertuig in op Spritmonitor.de (Edit vehicle → Battery capacity), anders worden laadsessies zonder laadniveau opgeslagen."
+        }
       }
     },
     "error": {
@@ -446,7 +467,11 @@
       "portal_interaction_required": "Het EU Data Act-portaal vereist een eenmalige actie in je browser of merk-app (bijv. voorwaarden accepteren, toestemming bevestigen, onboarding/regiokeuze voltooien) voordat headless-toegang werkt. Dit is GEEN wachtwoordprobleem — open het portaal één keer in een browser, voltooi de melding en probeer het opnieuw.",
       "too_many_requests": "Account tijdelijk geblokkeerd. Wacht 15 minuten.",
       "two_factor_required": "Tweestapsverificatie vereist. Log handmatig in via de app.",
-      "upstream_unavailable": "VW backend tijdelijk onbereikbaar. Dit is een serverprobleem bij VW, GEEN inlogfout. Wacht 5–15 minuten en probeer opnieuw. Configureer de integratie NIET opnieuw."
+      "upstream_unavailable": "VW backend tijdelijk onbereikbaar. Dit is een serverprobleem bij VW, GEEN inlogfout. Wacht 5–15 minuten en probeer opnieuw. Configureer de integratie NIET opnieuw.",
+      "spritmonitor_token_refused": "Spritmonitor.de heeft dit API-token niet geaccepteerd.",
+      "spritmonitor_app_refused": "Spritmonitor.de heeft deze versie van VW Group Connect geweigerd. Werk de integratie bij.",
+      "spritmonitor_no_tank": "Je Spritmonitor.de-account heeft geen voertuig met een elektriciteitstank. Voeg het voertuig daar eerst toe, met de brandstof Electricity.",
+      "spritmonitor_unreachable": "Spritmonitor.de is niet bereikbaar. Probeer het opnieuw."
     },
     "abort": {
       "not_volkswagen": "Dit kanaal is alleen beschikbaar voor Volkswagen.",

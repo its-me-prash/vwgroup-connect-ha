@@ -324,7 +324,8 @@
           "skoda_official_api_key": "Škoda official API key — adds the official manufacturer API as a live data source (and failover)",
           "clear_skoda_official_key": "Clear the stored Škoda official API key (a fresh one is created automatically if your login supports it)",
           "skoda_official_mode": "Škoda official-API source mode",
-          "switch_vwde_only": "Switch this entry to Volkswagen.de only (one-way, read-only)"
+          "switch_vwde_only": "Switch this entry to Volkswagen.de only (one-way, read-only)",
+          "spritmonitor_setup": "Set up the Spritmonitor.de charging log"
         },
         "data_description": {
           "stale_threshold_hours": "How old the car's own capture time may get before \"Data stale\" and the portal health state \"Stale\" switch on. Default 24 hours, range 1 to 168. It never drops below 8 update intervals. The stale-data repair keeps its own 72-hour floor, so a lower value does not raise it earlier.",
@@ -349,7 +350,8 @@
           "show_maintainer_notices": "Shows notices from the project as Repairs cards, for example when an update fixes a broken sign-in. The signed list is fetched from this project's GitHub repository about twice a day, after Home Assistant starts, and when you switch this on, change an entry's brand, or add, remove, enable or disable an entry. No data from the integration is sent; GitHub sees your IP address and the time. Turning this off on any entry turns it off for all entries.",
           "auto_utility_meters": "Off by default. When on, the integration creates Home Assistant utility_meter helpers that total your charged energy and mileage per calendar month, one per vehicle. The toggle only appears when a matching source sensor already exists. These are permanent helpers: switching this back off stops new ones being created but does not delete the ones already made — remove those under Settings → Devices & Services → Helpers.",
           "test_cohort": "Off by default. Turn this on to let the integration try experimental reads on your car — such as the ongoing attempt to recover GPS location for Volkswagen EU cars — and occasionally show a dismissible notification asking you to share a diagnostics file so a new capability can be confirmed for your model. 5.2.1+: no VIN, GPS, tokens or email is ever included. Older versions did not strip the volkswagen.de session cookies or the account tokens, so update before you attach a file. It is how new features get unlocked for your car and everyone driving the same model, and you can switch it off again at any time.",
-          "vwde_cred_relogin": "Off by default. Only affects the Volkswagen.de read channel. When the silent session resume fails, the integration signs back in with the password you already stored instead of asking you to re-add the channel. This can make Volkswagen send at most one email code every 15 minutes; if a code is required it cannot be entered automatically, so you will be asked to re-add the channel."
+          "vwde_cred_relogin": "Off by default. Only affects the Volkswagen.de read channel. When the silent session resume fails, the integration signs back in with the password you already stored instead of asking you to re-add the channel. This can make Volkswagen send at most one email code every 15 minutes; if a code is required it cannot be entered automatically, so you will be asked to re-add the channel.",
+          "spritmonitor_setup": "Files each finished charging session as an entry in your vehicle's logbook on Spritmonitor.de. Nothing is sent until you choose a Spritmonitor vehicle for a car in the next steps."
         }
       },
       "add_vwde": {
@@ -422,6 +424,25 @@
       "switch_vwde_only": {
         "title": "Switch to Volkswagen.de only",
         "description": "This entry will read only from volkswagen.de, using the saved volkswagen.de login. The other channels, such as the EU Data Act portal, are switched off. The entry becomes read-only: remote commands are no longer available. Your cars and entities stay the same.\n\nThis cannot be undone here. To go back, add the portal channel again or set the entry up again. This cannot be undone here: to go back to the EU Data Act portal as the main channel, add the entry again."
+      },
+      "spritmonitor": {
+        "title": "Spritmonitor.de charging log",
+        "description": "Enter an API token from Spritmonitor.de (Change password → API Access Tokens → Create new token). Leave it empty to stop sending for every car.\n\nSent for each finished charging session: date, odometer, energy in kWh, charge level at the end, charging duration and AC/DC. No location and no VIN.",
+        "data": {
+          "spritmonitor_token": "API token"
+        }
+      },
+      "spritmonitor_vehicle": {
+        "title": "Spritmonitor.de charging log: vehicle",
+        "description": "Choose a car and the Spritmonitor vehicle its charges go to. Sending starts with the next charge; earlier charges are not sent. For another car, open this step again.",
+        "data": {
+          "vehicle": "Car",
+          "spritmonitor_send": "Send this car's charges",
+          "spritmonitor_vehicle": "Spritmonitor vehicle"
+        },
+        "data_description": {
+          "spritmonitor_vehicle": "Only vehicles with an electricity tank are listed. Set the vehicle's battery capacity on Spritmonitor.de (Edit vehicle → Battery capacity), otherwise charges are stored without their charge level."
+        }
       }
     },
     "error": {
@@ -446,7 +467,11 @@
       "portal_interaction_required": "The EU Data Act portal needs a one-time action in your browser or brand app (e.g. accept terms, confirm consent, finish onboarding/region selection) before headless access works. This is NOT a wrong-password problem — open the portal once in a browser, complete the prompt, then try again.",
       "too_many_requests": "Account temporarily suspended (too many login attempts). Please wait 15 minutes.",
       "two_factor_required": "Two-factor authentication required. Sign in manually in the app and confirm the email code.",
-      "upstream_unavailable": "VW backend temporarily unavailable. This is a server-side issue at VW, NOT a credentials problem. Please wait 5–15 minutes and try again. Do NOT reconfigure the integration."
+      "upstream_unavailable": "VW backend temporarily unavailable. This is a server-side issue at VW, NOT a credentials problem. Please wait 5–15 minutes and try again. Do NOT reconfigure the integration.",
+      "spritmonitor_token_refused": "Spritmonitor.de did not accept this API token.",
+      "spritmonitor_app_refused": "Spritmonitor.de refused this version of VW Group Connect. Please update the integration.",
+      "spritmonitor_no_tank": "Your Spritmonitor.de account has no vehicle with an electricity tank. Add the vehicle there first, with the fuel type Electricity.",
+      "spritmonitor_unreachable": "Spritmonitor.de could not be reached. Please try again."
     },
     "abort": {
       "not_volkswagen": "This channel is only available for Volkswagen.",
