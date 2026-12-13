@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Charge-target writes are read back, so a silently-discarded one no longer reports success (#2401).** On PPE Audis (Q4 e-tron) the CARIAD backend 200-accepts a charge-target (`targetSOC_pct`) write and discards it about half the time — the integration reported `OK` either way. After the write, the stored target is now read back: if a fresh vehicle reading still shows the old value, the command fails loudly (the optimistic state reverts and a repair-style error surfaces) instead of pretending it landed. The read-back is bounded and conservative — a write that has merely not propagated yet, or that cannot be read back, is never reported as a failure, and no other charging setting is affected. Thanks @HWE70 for measuring the discard rate against the live API and arguing for a read-back over a blind retry.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
