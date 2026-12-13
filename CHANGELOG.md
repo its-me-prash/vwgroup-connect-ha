@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Max AC charge current now shown on enum-only Audi/VW-EU cars (#2400).** On PPE/MEB cars (Q4/Q6 e-tron) the CARIAD backend reports `maxChargeCurrentAC` as a string enum (`maximum`/`reduced`) rather than an amperage; the parser ran it through an integer conversion and, getting nothing, dropped it — so the value never surfaced. It is now read into the existing read-only "Max AC charge current" diagnostic sensor with the same `MAXIMUM`/`REDUCED` token the EU Data Act portal and the companion screen already use, so the three channels agree. The numeric entity stays unknown on these cars (correct — there is no amperage to show), and nothing is written to the car on this path. Thanks @HWE70 for the payload and the precise analysis.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
