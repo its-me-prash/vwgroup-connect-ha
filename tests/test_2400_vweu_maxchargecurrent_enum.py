@@ -59,3 +59,23 @@ def test_absent_leaves_both_none() -> None:
     data = _vw_client()._parse_status("VINX", {"charging": {}}, parking={})
     assert data.max_charge_current_ac is None
     assert data.charge_max_ac_ampere is None
+
+
+# ── hardening (crosscheck): only a plausible short enum token is taken ───────
+
+def test_whitespace_padded_enum_is_trimmed_and_uppercased() -> None:
+    data = _vw_client()._parse_status("VINX", _raw("  reduced  "), parking={})
+    assert data.max_charge_current_ac == "REDUCED"
+
+
+def test_junk_or_mixed_string_is_not_surfaced() -> None:
+    # A value with a digit ("16A") or an unexpected non-alpha string is not a
+    # plausible enum → not surfaced (and not mistaken for an amperage).
+    for bad in ("16A", "6.5A", "!!!"):
+        data = _vw_client()._parse_status("VINX", _raw(bad), parking={})
+        assert data.max_charge_current_ac is None, bad
+
+
+def test_overlong_backend_string_is_rejected() -> None:
+    data = _vw_client()._parse_status("VINX", _raw("X" * 300), parking={})
+    assert data.max_charge_current_ac is None

@@ -5041,7 +5041,7 @@ class VWEUClient(CariadBaseClient):
         ac_ampere_int = safe_int(ac_ampere)
         if ac_ampere_int is not None:
             d.charge_max_ac_ampere = ac_ampere_int
-        elif isinstance(ac_ampere, str) and ac_ampere.strip():
+        elif isinstance(ac_ampere, str):
             # #2400 (@HWE70) — PPE/MEB cars (Q4/Q6 e-tron) report
             # ``maxChargeCurrentAC`` as a STRING enum ("maximum"/"reduced"), not
             # amps, so ``safe_int`` dropped it and the value never surfaced on the
@@ -5050,7 +5050,11 @@ class VWEUClient(CariadBaseClient):
             # channel already write (#2198), so the three agree. Read-only on this
             # path: the numeric entity stays unknown (correct on an enum-only car)
             # and no write is sent on an unverified body.
-            d.max_charge_current_ac = ac_ampere.strip().upper()
+            tok = ac_ampere.strip().upper()
+            # Only a short alphabetic token is a plausible enum; guard against a
+            # junk or overlong value from the untrusted backend reaching the state.
+            if tok and len(tok) <= 32 and tok.replace("_", "").isalpha():
+                d.max_charge_current_ac = tok
 
         # v2.10.0 Group A - Born MY24+ AC connector auto-release.
         # Field-name variants tried defensively. The boolean flag
