@@ -55,6 +55,10 @@ _CONNECTED = {
         ({"connected": False, "pairing_phase": "timeout"}, "pairing_failed"),
         ({"connected": False, "pairing_phase": "not_requested", "adb_server_phase": "starting"}, "starting"),
         ({"connected": False, "connection_phase": "waiting_for_adb_server"}, "starting"),
+        # #2407 review: the bridge's _connect() sets this after `adb connect`
+        # succeeds but before the device is online (compatible mode, where
+        # pairing runs) — a bring-up state, not the resting "waiting_for_phone".
+        ({"connected": False, "connection_phase": "awaiting_device"}, "starting"),
         ({"connected": False, "adb_server_phase": "failed"}, "adb_error"),
         ({"connected": False, "adb_server_phase": "timeout"}, "adb_error"),
         # add-on up, answered, nothing pairing, no phone → the resting state

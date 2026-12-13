@@ -60,7 +60,7 @@ def _addon_reason(error: object) -> str:
 # POST /pair — a fixed, user-readable reason per status. NEVER the add-on's own
 # text (it can carry the phone's IP or serial). 202/200 = accepted.
 _PAIR_REASONS = {
-    400: "the pairing code was not accepted — it must be exactly six digits",
+    400: "the add-on rejected the pairing request — the code must be exactly six digits",
     403: (
         "the add-on rejected the request; set api_token in the add-on "
         "configuration and enter the same token here"
@@ -93,7 +93,10 @@ _HEALTH_PHASES = {
         "paired_identity_unavailable", "paired_needs_manual_address",
     }),
     "connection_phase": frozenset(
-        {"waiting", "connected", "timeout", "failed", "waiting_for_adb_server"}
+        {
+            "waiting", "connected", "timeout", "failed",
+            "waiting_for_adb_server", "awaiting_device",
+        }
     ),
     "selection_phase": frozenset(
         {"compatible", "unselected", "manual", "bound", "ambiguous"}

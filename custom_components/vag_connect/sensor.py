@@ -5451,7 +5451,10 @@ def _companion_addon_status_value(health: dict[str, Any] | None) -> str | None:
     if pairing in ("failed", "timeout", "expired", "needs_fresh_request"):
         return "pairing_failed"
     adb = health.get("adb_server_phase")
-    if adb == "starting" or health.get("connection_phase") == "waiting_for_adb_server":
+    if adb == "starting" or health.get("connection_phase") in (
+        "waiting_for_adb_server",
+        "awaiting_device",
+    ):
         return "starting"
     if adb in ("failed", "timeout"):
         return "adb_error"

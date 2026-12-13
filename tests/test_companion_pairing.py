@@ -150,6 +150,16 @@ def test_health_disconnected_is_a_state_not_an_error() -> None:
     assert out["adb_server_phase"] == "unknown"   # absent → unknown, no crash
 
 
+def test_health_awaiting_device_is_a_known_connection_phase() -> None:
+    # #2407 review against the bridge /pair contract (v0.2.2): the bridge sets
+    # connection_phase="awaiting_device" in _connect() after `adb connect`
+    # succeeds but before the device is online — in compatible mode, where
+    # pairing runs. It must survive sanitising, not collapse to "unknown".
+    payload = {"connected": False, "connection_phase": "awaiting_device"}
+    out = asyncio.run(_t(_Session(get=_Resp(200, payload))).health())
+    assert out["connection_phase"] == "awaiting_device"
+
+
 def test_health_bad_token_raises() -> None:
     with pytest.raises(CompanionTransportError, match="token"):
         asyncio.run(_t(_Session(get=_Resp(403, {}))).health())
