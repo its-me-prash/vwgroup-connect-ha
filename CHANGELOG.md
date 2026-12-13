@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Audi browser (Auth0) sign-in now tries for the render images (#2051).** On the Audi browser-login route the vehicle render images were skipped outright. The integration now sends the browser session's `id_token` through the Audi image-token (AZS) exchange — the `access_token` was refused there — and, if it is accepted, fetches the render URLs as on the normal login; if it is refused it falls back to skipping them as before, logged once. The non-browser login path is unchanged. Not yet confirmed on a car: the `id_token` may still be refused by the exchange, in which case the images stay skipped.
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
