@@ -49,6 +49,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Hinzugefügt / Added
 
 - **Per-seat climate selection for Audi and VW EU (#2395).** Four config switches per car — Climate Seat Front Left/Right and Rear Left/Right — store which seats the next climate start heats. The choice is kept per car and survives a restart, so turning climate on from the entity or the `start_climatisation` service (or an automation) pre-heats exactly the chosen seats via the rich climate payload. No seat selected keeps the previous behaviour, a brand guard leaves other backends untouched, and the `start_climate_control` service already carried the per-seat fields. <!-- no-credit: feature built in-house, no external reporter -->
+### Behoben / Fixed
+
+- **Companion: the rebuilt Air Conditioning sheet of We Connect 4.12.3 is read again (#968).** The sheet no longer has the `Start`/`Stop` ids or the settings row id. The idle label "Start" now reads as "not running", the target temperature and the Settings sheet are read as before. Commands stay off on 4.12.3 until the running sheet has been checked on a phone. / Companion: das umgebaute Klimatisierungs-Blatt der We Connect 4.12.3 wird wieder gelesen (#968). Befehle bleiben auf 4.12.3 aus, bis das Blatt bei laufender Klimatisierung am Gerät geprüft ist. Thanks to @donjo3
 
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
