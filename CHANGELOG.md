@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Companion: the rebuilt Air Conditioning sheet of We Connect 4.12.3 is read again (#968).** The sheet no longer has the `Start`/`Stop` ids or the settings row id. The idle label "Start" now reads as "not running", the target temperature and the Settings sheet are read as before. Commands stay off on 4.12.3 until the running sheet has been checked on a phone. / Companion: das umgebaute Klimatisierungs-Blatt der We Connect 4.12.3 wird wieder gelesen (#968). Befehle bleiben auf 4.12.3 aus, bis das Blatt bei laufender Klimatisierung am Gerät geprüft ist. Thanks to @donjo3
+
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
 ### Added / Hinzugefügt
