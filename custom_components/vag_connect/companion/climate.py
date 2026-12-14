@@ -144,6 +144,28 @@ def _inside(node: UiNode, box: tuple[int, int, int, int]) -> bool:
     return left <= n_left <= n_right <= right and top <= n_top <= n_bottom <= bottom
 
 
+def _compose_start(nodes: list[UiNode]) -> UiNode | None:
+    """The 4.12.3 Start button: the one clickable view inside the CTA container.
+
+    #968 (@donjo3, ID.3, We Connect 4.12.3): ``cta_start`` / ``cta_stop`` are
+    gone. The call to action is a clickable Compose view without an id inside
+    ``cta_button_compose_view``, labelled by a bare "Start". Only that idle
+    label has been captured, so only it is accepted: any other label (the
+    running one included) leaves the sheet without a Start AND without a Stop,
+    which every command treats as "not the sheet I know" and refuses.
+    """
+    box = _find(nodes, "cta_button_compose_view")
+    if box is None or box.bounds is None:
+        return None
+    inside = [n for n in nodes if n.clickable and n.tap_point and _inside(n, box.bounds) and n is not box]
+    if len(inside) != 1 or inside[0].bounds is None:
+        return None
+    label = [n for n in nodes if n.text.strip() and _inside(n, inside[0].bounds)]
+    if len(label) != 1 or label[0].text.strip().casefold() != "start":
+        return None
+    return inside[0]
+
+
 def read_sheet(nodes: list[UiNode]) -> ClimaSheet:
     """Locate the sheet's controls by resource-id; nothing here depends on language."""
     sheet = ClimaSheet(
@@ -154,6 +176,8 @@ def read_sheet(nodes: list[UiNode]) -> ClimaSheet:
         wh_toggle=_find(nodes, "window_heating_toggle", checkable=True),
         pick=_find(nodes, "clima_air_conditioning_pick"),
     )
+    if sheet.start is None and sheet.stop is None:
+        sheet.start = _compose_start(nodes)
     if sheet.pick is not None and sheet.pick.bounds is not None:
         title = next(
             (

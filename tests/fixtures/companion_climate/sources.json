@@ -85,5 +85,19 @@
     "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968#issuecomment-5183597867",
     "attachment": "https://github.com/user-attachments/files/30718062/vag_connect_ui_main_id4.xml",
     "note": "ID.4, We Connect 4.2.1, German overview. Range and climate tile nodes only."
+  },
+  {
+    "fixture": "vw_4123_climate_idle.xml",
+    "contributor": "donjo3",
+    "original_file": "vag_connect_ui_climate_popup.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3 2021, We Connect 4.12.3, German. Idle Klimatisierung sheet after the rebuild: no cta_start/cta_stop, a clickable Start view in cta_button_compose_view. Town in the outside temperature redacted."
+  },
+  {
+    "fixture": "vw_4123_climate_settings.xml",
+    "contributor": "donjo3",
+    "original_file": "vag_connect_ui_climate_settings.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3 2021, We Connect 4.12.3, German. Climate Settings sheet; test tags unchanged from 4.3.2."
   }
 ]
