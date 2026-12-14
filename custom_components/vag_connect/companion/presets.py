@@ -620,7 +620,7 @@ _VW = BrandPreset(
                         r"(?:Charging\s*status|Ladestatus)\b.*?\.\s*"
                         r"(Charging\s*(?:stopped|paused|complete[d]?|active)?"
                         r"|Currently\s*charging|Target\s*charge\s*level\s*reached"
-                        r"|Lädt\s*gerade"
+                        r"|Lädt\s*gerade|Laden\s*angehalten"
                         r"|Not\s*(?:charging|connected)|Ready\s*to\s*charge)\s*\.?\s*$"
                     ),
                     parse="str",
@@ -803,9 +803,10 @@ _VW = BrandPreset(
                 ),
                 # 4.12.3 layout (#968, @donjo3 ID.3): no ``cta_start`` /
                 # ``cta_stop`` any more. An idle sheet shows a bare "Start" in
-                # ``cta_button_compose_view``. Only that label is evidenced; the
-                # running label has not been captured, so nothing here reads
-                # "running" from it and an unknown label resolves to no value.
+                # ``cta_button_compose_view``. While it runs the label reads "Stopp",
+                # but older layouts showed Stop for window heating alone too, so
+                # the CTA only proves "idle" here; "running" comes from the
+                # Klimatisieren row below. An unknown label resolves to no value.
                 FieldSelector(
                     target="climatisation_active",
                     text_in_rid="cta_button_compose_view",
@@ -820,6 +821,20 @@ _VW = BrandPreset(
                     target="climate_remaining_time_min",
                     text_in_rid="cta_button_compose_view",
                     parse="clima_cta_idle_zero",
+                ),
+                # 4.12.3 running (#968, @donjo3): the "Klimatisieren" row of
+                # ``clima_menu_card_compose_view`` reads "Aktiv • 26 min" (NBSP
+                # around the bullet) while the air conditioning runs. Its other
+                # texts ("Klimatisieren", "Einstellungen") resolve to nothing.
+                FieldSelector(
+                    target="climatisation_active",
+                    text_in_rid="clima_menu_card_compose_view",
+                    parse="clima_function_state",
+                ),
+                FieldSelector(
+                    target="climate_remaining_time_min",
+                    text_in_rid="clima_menu_card_compose_view",
+                    parse="clima_remaining_min",
                 ),
                 # 2. ``cta_stop`` is also shown for window heating alone. The Mk8
                 #    row says which: "Active" (+ " • N min") or "Off" (disabled

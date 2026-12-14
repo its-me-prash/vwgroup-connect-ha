@@ -370,6 +370,41 @@ def has_anchor(nodes: list[UiNode], preset: BrandPreset) -> bool:
     return _match_field_raw(nodes, preset.screen_anchor) is not None
 
 
+# 4.12.3 charge sheet (#968, @donjo3, ID.3, German). The button is a clickable
+# Compose view WITHOUT an id; its label is the content-description of a child
+# node covering the same box. Only the German labels are evidenced.
+COMPOSE_CHARGE_LABELS: dict[str, tuple[str, ...]] = {
+    "start_charging": ("Laden starten",),
+    "stop_charging": ("Laden stoppen",),
+}
+
+
+def find_compose_charge_cta(nodes: list[UiNode], action: str) -> UiNode | None:
+    """The 4.12.3 charge Start/Stop view, or None when it is not unambiguous.
+
+    Taken only when exactly one enabled node carries the exact label as its
+    content-description AND exactly one enabled clickable node has the very
+    same bounds. The opposite action's label on screen means this is not a
+    sheet we know, so it refuses too. Nothing here is a fixed pixel; the tap
+    point comes from the live node. Reachable only behind the per-action
+    ``app_versions`` gate, which does not list 4.12.3 until a live test has.
+    """
+    labels = COMPOSE_CHARGE_LABELS.get(action)
+    if labels is None:
+        return None
+    other = COMPOSE_CHARGE_LABELS["stop_charging" if action == "start_charging" else "start_charging"]
+    if any(n.content_desc == o for n in nodes for o in other):
+        return None
+    hits = [n for n in nodes if n.enabled and n.content_desc in labels and n.bounds]
+    if len(hits) != 1:
+        return None
+    twins = [
+        n for n in nodes
+        if n.enabled and n.clickable and n.tap_point and n.bounds == hits[0].bounds
+    ]
+    return twins[0] if len(twins) == 1 else None
+
+
 def find_node_for(nodes: list[UiNode], spec: "ActionSelector") -> UiNode | None:
     """Find the tappable node matching an ActionSelector, or None if absent.
 

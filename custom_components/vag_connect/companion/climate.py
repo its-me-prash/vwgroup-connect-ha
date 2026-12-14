@@ -144,26 +144,33 @@ def _inside(node: UiNode, box: tuple[int, int, int, int]) -> bool:
     return left <= n_left <= n_right <= right and top <= n_top <= n_bottom <= bottom
 
 
-def _compose_start(nodes: list[UiNode]) -> UiNode | None:
-    """The 4.12.3 Start button: the one clickable view inside the CTA container.
+# 4.12.3 call-to-action labels, German only: that is the only language captured
+# (#968, @donjo3). "Start" is evidenced idle, "Stopp" evidenced while the air
+# conditioning ran. A guessed English "Stop" is deliberately absent: an unknown
+# label leaves the sheet without Start AND Stop, and every command refuses.
+_COMPOSE_START_LABEL = "start"
+_COMPOSE_STOP_LABEL = "stopp"
+
+
+def _compose_cta(nodes: list[UiNode]) -> tuple[UiNode | None, str]:
+    """The 4.12.3 call to action: (its one clickable view, its casefolded label).
 
     #968 (@donjo3, ID.3, We Connect 4.12.3): ``cta_start`` / ``cta_stop`` are
     gone. The call to action is a clickable Compose view without an id inside
-    ``cta_button_compose_view``, labelled by a bare "Start". Only that idle
-    label has been captured, so only it is accepted: any other label (the
-    running one included) leaves the sheet without a Start AND without a Stop,
-    which every command treats as "not the sheet I know" and refuses.
+    ``cta_button_compose_view``, labelled "Start" (idle) or "Stopp" (running).
+    Anything else, or a second clickable view in the container, gives
+    ``(None, "")``.
     """
     box = _find(nodes, "cta_button_compose_view")
     if box is None or box.bounds is None:
-        return None
+        return None, ""
     inside = [n for n in nodes if n.clickable and n.tap_point and _inside(n, box.bounds) and n is not box]
     if len(inside) != 1 or inside[0].bounds is None:
-        return None
+        return None, ""
     label = [n for n in nodes if n.text.strip() and _inside(n, inside[0].bounds)]
-    if len(label) != 1 or label[0].text.strip().casefold() != "start":
-        return None
-    return inside[0]
+    if len(label) != 1:
+        return None, ""
+    return inside[0], label[0].text.strip().casefold()
 
 
 def read_sheet(nodes: list[UiNode]) -> ClimaSheet:
@@ -177,7 +184,11 @@ def read_sheet(nodes: list[UiNode]) -> ClimaSheet:
         pick=_find(nodes, "clima_air_conditioning_pick"),
     )
     if sheet.start is None and sheet.stop is None:
-        sheet.start = _compose_start(nodes)
+        node, label = _compose_cta(nodes)
+        if label == _COMPOSE_START_LABEL:
+            sheet.start = node
+        elif label == _COMPOSE_STOP_LABEL:
+            sheet.stop = node
     if sheet.pick is not None and sheet.pick.bounds is not None:
         title = next(
             (
