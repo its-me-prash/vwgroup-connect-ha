@@ -499,7 +499,7 @@ _VW = BrandPreset(
             resource_id="climateTile",
             content_desc_re=(
                 r"(?:Climate|Air\s*conditioning|Klima(?:tisierung)?)[^.]*?\.\s*"
-                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft)[^.]*)"
+                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft|an\b)[^.]*)"
             ),
             parse="str",
         ),
@@ -508,7 +508,7 @@ _VW = BrandPreset(
             resource_id="climateTile",
             content_desc_re=(
                 r"(?:Climate|Air\s*conditioning|Klima(?:tisierung)?)[^.]*?\.\s*"
-                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft)[^.]*)"
+                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft|an\b)[^.]*)"
             ),
             parse="bool_climate",
         ),
@@ -1535,11 +1535,12 @@ def coerce(parse: str, raw: str | None) -> object | None:
         # v4.4.0 (#968) — the climate tile narrates its own state; "off",
         # "stopped" and "aus" are the negatives, and they are checked first so
         # "Climate control off" cannot match the positive verb in front of it.
+        # German "An" (4.12.3, "Vorklimatisierung. An.", #968) is the positive.
         if re.search(
             r"(?:\boff\b|stopped|not\s*running|\baus\b|beendet|gestoppt)", raw, re.I
         ):
             return False
-        if re.search(r"(?:\bon\b|running|active|\bein\b|läuft|aktiv)", raw, re.I):
+        if re.search(r"(?:\bon\b|running|active|\bein\b|\ban\b|läuft|aktiv)", raw, re.I):
             return True
         return None
     if parse == "clima_function_state":

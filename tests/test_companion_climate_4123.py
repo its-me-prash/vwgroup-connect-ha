@@ -18,6 +18,7 @@ from custom_components.vag_connect.companion.screen import (
     UiNode,
     find_node_for,
     parse_ui_dump,
+    read_fields,
     read_selectors,
 )
 
@@ -123,3 +124,14 @@ def test_idle_sheet_row_has_no_active_text_so_nothing_is_read_as_running():
 
 def test_stop_climate_stays_closed_on_4123():
     assert not app_version_listed("4.12.3", C.CLIMATE_APP_VERSIONS)
+
+
+def test_overview_climate_tile_reads_german_an_and_aus():
+    # #968 (@donjo3): 4.12.3 narrates "Vorklimatisierung. An." while it runs.
+    for name, active in (
+        ("vw_4123_overview_charging_climate_on", True),
+        ("vw_4123_overview_charging_climate_off", False),
+    ):
+        out = read_fields(nodes(name), VW)
+        assert out["climatisation_active"] is active, name
+        assert out["is_charging"] is True, name
