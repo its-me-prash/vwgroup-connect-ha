@@ -59,18 +59,23 @@ class AudiClient(VWEUClient):
         CariadBaseClient.__init__(self, session, BRAND_AUDI, email, password, spin)
         self._azs_token: str | None = None
 
-    async def _exchange_azs_token(self) -> str | None:
-        """Exchange IDK access_token for AZS (Audi portal) token.
+    async def _exchange_azs_token(self, token: str | None = None) -> str | None:
+        """Exchange a group-identity token for an AZS (Audi portal) token.
 
         The vgql endpoint app-api.live-my.audi.com requires this token.
         One POST call — no second PKCE login needed.
         Returns the AZS access_token or None on failure.
+
+        ``token`` overrides what is sent in the ``token`` field. The attested
+        path passes nothing and the IDK ``access_token`` is used, unchanged.
+        The Auth0 path (#2051) passes its ``id_token`` here — see
+        :meth:`fetch_images`.
         """
         try:
             async with self._session.post(
                 _AZS_TOKEN_URL,
                 json={
-                    "token":      self._access_token,
+                    "token":      token or self._access_token,
                     "grant_type": "id_token",
                     "stage":      "live",
                     "config":     "myaudi",
@@ -155,32 +160,44 @@ class AudiClient(VWEUClient):
         await self._post(f"{_ENGINE_BASE}/{vin_u}/stop")
 
     async def fetch_images(self) -> None:
-        """Override: exchange IDK→AZS token, call app-api.live-my.audi.com.
+        """Override: exchange a group-identity token → AZS token, call vgql.
 
-        #1712 — a browser (Auth0/PKCE) session cannot fetch render images, so
-        the call is skipped for it rather than failing on every poll. Measured
-        live (2026-11-08, EU account): the AZS proxy refuses the Auth0 token
-        with ``client does not have access to the IDP for token exchange``, and
-        the vgql endpoint accepts it for ``userVehicles { vin }`` but answers
-        the same message, as a 401, for every ``vehicle { … }`` sub-field —
-        ``brand``, ``core``, ``media``, ``renderPictures`` all come back null.
-        The picture needs a token exchange the myAudi public client is not
-        allowed to make; nothing on this side changes that.
+        Attested sign-ins exchange the IDK ``access_token``. For a browser
+        (Auth0/PKCE) sign-in the IDK token mint is attestation-walled, so #2051
+        tries the Auth0 ``id_token`` through the same AZS exchange instead — an
+        untried lever. The 2026-11-08 measurement that first walled this route
+        sent the Auth0 ``access_token`` (aud ``api.cariad.com``), which the
+        AZS/myAudi IDP refused with ``client does not have access to the IDP
+        for token exchange``; the ``id_token`` is a different assertion and has
+        not been tried. If it is refused too, the route skips images (one INFO
+        line, not one per poll) and vehicle data is unaffected.
         """
-        if self._tokens and self._tokens.strategy == "auth0":
-            if not getattr(self, "_auth0_images_noted", False):
-                self._auth0_images_noted = True
-                _LOGGER.info(
-                    "Audi images: not available on a browser (Auth0) sign-in — "
-                    "the vgql vehicle media needs a token exchange that client "
-                    "may not make. Vehicle data is unaffected."
-                )
-            self._image_data = {}
-            return
-        if not self._azs_token:
-            self._azs_token = await self._exchange_azs_token()
+        is_auth0 = bool(self._tokens and self._tokens.strategy == "auth0")
 
         if not self._azs_token:
+            if is_auth0:
+                # #2051 — try the AZS exchange with the Auth0 ``id_token``
+                # (the untried lever; the walling measurement sent the
+                # ``access_token``). Best-effort: a refusal falls through to
+                # the skip below, exactly as the old behaviour.
+                id_tok = self._tokens.id_token if self._tokens else ""
+                if id_tok:
+                    self._azs_token = await self._exchange_azs_token(token=id_tok)
+            else:
+                self._azs_token = await self._exchange_azs_token()
+
+        if not self._azs_token:
+            if is_auth0:
+                if not getattr(self, "_auth0_images_noted", False):
+                    self._auth0_images_noted = True
+                    _LOGGER.info(
+                        "Audi images: the browser (Auth0) sign-in's id_token was "
+                        "not accepted for the image token exchange, so render "
+                        "images are not available on this sign-in. Vehicle data "
+                        "is unaffected. (#2051)"
+                    )
+                self._image_data = {}
+                return
             _LOGGER.debug("Audi images: no AZS token yet — will exchange on next call")
             self._image_data = {}
             return
@@ -197,9 +214,17 @@ class AudiClient(VWEUClient):
             )
             if data:
                 self._image_data = data
-                _LOGGER.info(
-                    "Audi images:  render URLs for %d vehicle(s)", len(data)
-                )
+                if is_auth0 and not getattr(self, "_auth0_images_ok_noted", False):
+                    self._auth0_images_ok_noted = True
+                    _LOGGER.info(
+                        "Audi images: the browser (Auth0) id_token WAS accepted "
+                        "for the image token exchange — render URLs for %d "
+                        "vehicle(s). (#2051)", len(data),
+                    )
+                else:
+                    _LOGGER.info(
+                        "Audi images:  render URLs for %d vehicle(s)", len(data)
+                    )
             else:
                 # AZS token might have expired — reset to force re-exchange next time
                 self._azs_token = None
