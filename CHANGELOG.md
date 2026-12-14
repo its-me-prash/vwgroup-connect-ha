@@ -46,11 +46,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Added / Hinzugefügt
+
+- **Heads-up for the EU Data Act portal sign-in change around 14 December 2026 (#2386).** Owners using the read-only EU Data Act portal fallback get a one-time notification: Volkswagen Group has announced version 2.0.0 of the portal for around 14 December 2026, changing how the portal sign-in works and adding more continuous data for single-user vehicles. Nothing to do now — watch for an integration update. Shown once, and only while the portal fallback is in use. <!-- no-credit: maintainer prep from Volkswagen's published 2.0.0 portal announcement -->
+
 ### Behoben / Fixed
 
 - **Audi browser (Auth0) sign-in now tries for the render images (#2051).** On the Audi browser-login route the vehicle render images were skipped outright. The integration now sends the browser session's `id_token` through the Audi image-token (AZS) exchange — the `access_token` was refused there — and, if it is accepted, fetches the render URLs as on the normal login; if it is refused it falls back to skipping them as before, logged once. The non-browser login path is unchanged. Not yet confirmed on a car: the `id_token` may still be refused by the exchange, in which case the images stay skipped. Thanks to @starwarsfan.
 - **Audi engine start and climate only where the car reports them (#2394).** The remote engine-start and engine-stop services now gate on brand and the `engineControl` capability, so a car that does not advertise it gets a clear "feature not supported" error instead of a CARIAD `400 missing pairing mechanism` / `502 code:2105` that reads like an integration bug. Climate start/stop on a car that reports an auxiliary heater but no climatisation now drives the pre-heater instead of 404ing on `climatisation/start`. Tri-state, like every other command gate: only an explicit capability `false` acts, so a car that reports no capability list behaves exactly as before. <!-- no-credit: maintainer-found on a live S6 test, no external reporter -->
 - **Companion: the rebuilt Air Conditioning sheet of We Connect 4.12.3 is read again (#968).** The sheet no longer has the `Start`/`Stop` ids or the settings row id. The idle label "Start" now reads as "not running", the target temperature and the Settings sheet are read as before. Commands stay off on 4.12.3 until the running sheet has been checked on a phone. / Companion: das umgebaute Klimatisierungs-Blatt der We Connect 4.12.3 wird wieder gelesen (#968). Befehle bleiben auf 4.12.3 aus, bis das Blatt bei laufender Klimatisierung am Gerät geprüft ist. Thanks to @donjo3
+- **A changed portal sign-in form is no longer read as a wrong password (#2386).** When the EU Data Act portal's sign-in flow stops returning the expected form, the integration now raises "portal interaction required" instead of "invalid credentials", so a portal-side change (such as the planned 2.0.0 update) no longer looks like a credential error. A genuine error reported on the password page still maps to invalid credentials. <!-- no-credit: maintainer prep from Volkswagen's published 2.0.0 portal announcement -->
 
 ## [5.11.0] - 2026-12-12 — "Charging log / Ladeprotokoll"
 
