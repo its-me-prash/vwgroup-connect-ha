@@ -4120,6 +4120,15 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         entity_registry_enabled_default=False,
     ),
     VagSensorDescription(
+        key="eu_data_act_plug_details",
+        translation_key="eu_data_act_plug_details",
+        data_key="eu_data_act_plug_details",
+        icon="mdi:ev-plug-type2",
+        condition="electric",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    VagSensorDescription(
         key="charging_plug1_flap_lock_state",
         translation_key="charging_plug1_flap_lock_state",
         data_key="charging_plug1_flap_lock_state",
@@ -5192,6 +5201,7 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     # plug2 entity; non-EU-Data-Act channels never ship the keys → no phantom.
     "active_target_soc",
     "charge_time_display",
+    "eu_data_act_plug_details",
     "charging_plug1_flap_lock_state",
     "charging_plug1_flap_state",
     "charging_plug1_infrastructure_state",
@@ -5922,6 +5932,10 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             raw = self._vehicle.get("raw_unmapped_fields")
             if isinstance(raw, dict) and raw:
                 return json_safe_dict({"fields": raw})
+        if self.entity_description.key == "eu_data_act_plug_details":
+            plugs = self._vehicle.get("eu_data_act_plug_details")
+            if isinstance(plugs, list) and plugs:
+                return json_safe_dict({"plugs": plugs})
         # v4.7.11 (mirrors audi_connect_ha #854) — surface the per-capability
         # breakdown [{id, expires_at, status}, ...] as an attribute on the
         # capabilities_count diagnostic sensor (state stays the int count), so a
@@ -6020,6 +6034,8 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         if self.entity_description.key == "raw_api_fields":
             return len(val) if isinstance(val, dict) and val else None
         if self.entity_description.key == "eu_data_act_profile_soc":
+            return len(val) if isinstance(val, list) and val else None
+        if self.entity_description.key == "eu_data_act_plug_details":
             return len(val) if isinstance(val, list) and val else None
         # charging power / rate: the API either omits these when idle (None) OR,
         # on some backends, keeps reporting the last non-zero value for minutes

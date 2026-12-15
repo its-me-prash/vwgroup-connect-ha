@@ -2457,6 +2457,8 @@ class VehicleData:
     active_target_soc: str | None = None
     # Details of remaining charge time (free-form string; not the numeric ETA).
     charge_time_display: str | None = None
+    # Separate EU Data Act indexed plug slots (the index is not a port ID).
+    eu_data_act_plug_details: list[dict[str, int | str]] = field(default_factory=list)
     # Charging plug1 (primary port) flap / lock / infrastructure states.
     charging_plug1_flap_lock_state: str | None = None
     charging_plug1_flap_state: str | None = None
