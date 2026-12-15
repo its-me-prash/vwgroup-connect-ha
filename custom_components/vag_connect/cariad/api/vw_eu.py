@@ -173,6 +173,60 @@ _BFF_OK_STATES = frozenset(
     {"successful", "succeeded", "success", "completed", "done", "finished"}
 )
 
+# #2367 — a departure-timer time-of-day, e.g. "HH:MM" or the time part of an ISO
+# datetime. Loose on hours (1-2 digits) to match both the recurring "HH:MM" and
+# the split-out time of an ISO single-timer.
+_HHMM_RE = re.compile(r"^\d{1,2}:\d{2}")
+
+
+def _departure_timer_time_of_day(timer: dict[str, Any]) -> str | None:
+    """Local ``"HH:MM"`` departure time from a ``climatisationTimersStatus`` entry.
+
+    #2367 — newer PPE/MEB firmwares (Audi Q6 e-tron, RS e-tron GT) report
+    departure timers only under ``climatisationTimersStatus``, in two shapes:
+
+        recurringTimer: {"targetTime": "HH:MM", "startTime": ...}       (local)
+        singleTimer:    {"targetDateTimeLocal": "...T07:30:00",          (local)
+                         "targetDateTime": "...T06:30:00Z"}              (UTC)
+
+    Returns the DEPARTURE (``target*``) time as local wall-clock, falling back to
+    the start time. The UTC form is converted to HA-local so the shown time
+    matches the car; anything that does not parse yields None, so the field stays
+    null rather than showing a wrong time.
+    """
+    rec = timer.get("recurringTimer")
+    if isinstance(rec, dict):
+        tt = rec.get("targetTime") or rec.get("startTime")
+        if isinstance(tt, str) and _HHMM_RE.match(tt.strip()):
+            return tt.strip()[:5]
+    single = timer.get("singleTimer")
+    if isinstance(single, dict):
+        # Local variants carry no tz ambiguity — take the time-of-day directly.
+        for key in ("targetDateTimeLocal", "startDateTimeLocal"):
+            val = single.get(key)
+            if isinstance(val, str) and "T" in val:
+                tod = val.split("T", 1)[1]
+                if _HHMM_RE.match(tod):
+                    return tod[:5]
+        # UTC variants → convert to HA-local (follows the companion client's
+        # lazy dt_util import; the api layer is otherwise HA-agnostic).
+        for key in ("targetDateTime", "startDateTime"):
+            val = single.get(key)
+            if not isinstance(val, str) or not val.strip():
+                continue
+            try:
+                dt = datetime.fromisoformat(val.strip().replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            try:
+                from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+                return dt_util.as_local(dt).strftime("%H:%M")
+            except Exception:  # noqa: BLE001
+                return dt.strftime("%H:%M")
+    return None
+
+
 # #2401 (@HWE70) — a charging/settings PUT can 200 and be silently discarded on
 # PPE Audis (Q4 e-tron); it has no pendingrequests entry, so we confirm it by
 # reading the stored setting back. Shorter window than the command poll above:
@@ -6295,6 +6349,28 @@ class VWEUClient(CariadBaseClient):
                 1 for t in clim_timers
                 if isinstance(t, dict) and t.get("enabled") is True
             )
+            # #2367 — on newer PPE/MEB firmwares (Audi Q6 e-tron, RS e-tron GT)
+            # the departure timers live ONLY here, so the legacy
+            # departureTimersStatus loop above left departure_timer_N_time null.
+            # When that loop found nothing, fill the per-timer enabled/time from
+            # this list, keyed by each timer's own id (ids need not be 1..3
+            # contiguous — @janborc's Q6 reports 1 and 3). READ-ONLY: no car
+            # write; the settable departure-timer entity stays capability-gated
+            # as before (the write re-route is tracked separately in #2367).
+            if not timers:
+                for timer in clim_timers:
+                    if not isinstance(timer, dict):
+                        continue
+                    tid = timer.get("id")
+                    if tid not in (1, 2, 3):
+                        continue
+                    setattr(
+                        d, f"departure_timer_{tid}_enabled",
+                        bool(timer.get("enabled", False)),
+                    )
+                    tod = _departure_timer_time_of_day(timer)
+                    if tod is not None:
+                        setattr(d, f"departure_timer_{tid}_time", tod)
 
         # ── Parking position ──────────────────────────────────────────────────
         # v1.27.1 hotfix: Cariad-BFF ``/vehicle/v1/vehicles/{vin}/parkingposition``
