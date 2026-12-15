@@ -756,6 +756,9 @@
       "eu_data_act_profile_current": {
         "name": "Tryby prądu profili ładowania (EU Data Act)"
       },
+      "eu_data_act_timer_slots": {
+        "name": "Zgłoszone harmonogramy i okna ładowania (EU Data Act)"
+      },
       "eu_data_act_profile_soc": {
         "name": "Zgłoszone profile ładowania (EU Data Act)"
       },

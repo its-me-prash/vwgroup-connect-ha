@@ -1772,6 +1772,7 @@ class VehicleData:
     charging_profiles: list[dict[str, Any]] = field(default_factory=list)
     # EU Data Act indexed slots are observations, not the registered-profile
     # list or an active-profile pointer. Keep the two channels independent.
+    eu_data_act_timer_slots: list[dict[str, int | str | bool]] = field(default_factory=list)
     eu_data_act_profile_soc: list[dict[str, int]] = field(default_factory=list)
     eu_data_act_profile_current: list[dict[str, int | str]] = field(default_factory=list)
 
