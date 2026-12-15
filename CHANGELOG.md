@@ -48,7 +48,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Added
 
-- **EU Data Act (#2435):** read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable.
+- **EU Data Act (#2435):** read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable. Thanks to @krsnak.
 
 ## [5.12.0] - 2026-12-15 — "Reading right / Richtig gelesen"
 
