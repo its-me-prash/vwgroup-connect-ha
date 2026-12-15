@@ -2404,6 +2404,18 @@
       "climatisation_switch": {
         "name": "Climatisation"
       },
+      "climate_seat_fl": {
+        "name": "Siège avant gauche"
+      },
+      "climate_seat_fr": {
+        "name": "Siège avant droit"
+      },
+      "climate_seat_rl": {
+        "name": "Siège arrière gauche"
+      },
+      "climate_seat_rr": {
+        "name": "Siège arrière droit"
+      },
       "charging_switch": {
         "name": "Charge"
       },

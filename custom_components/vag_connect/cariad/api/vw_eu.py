@@ -173,6 +173,93 @@ _BFF_OK_STATES = frozenset(
     {"successful", "succeeded", "success", "completed", "done", "finished"}
 )
 
+# #2367 — a departure-timer time-of-day, e.g. "HH:MM" or the time part of an ISO
+# datetime. Loose on hours (1-2 digits) to match both the recurring "HH:MM" and
+# the split-out time of an ISO single-timer.
+_HHMM_RE = re.compile(r"^\d{1,2}:\d{2}")
+
+
+def _departure_timer_time_of_day(timer: dict[str, Any]) -> str | None:
+    """Local ``"HH:MM"`` departure time from a ``climatisationTimersStatus`` entry.
+
+    #2367 — newer PPE/MEB firmwares (Audi Q6 e-tron, RS e-tron GT) report
+    departure timers only under ``climatisationTimersStatus``, in two shapes:
+
+        recurringTimer: {"targetTime": "HH:MM", "startTime": ...}       (local)
+        singleTimer:    {"targetDateTimeLocal": "...T07:30:00",          (local)
+                         "targetDateTime": "...T06:30:00Z"}              (UTC)
+
+    Returns the DEPARTURE (``target*``) time as local wall-clock, falling back to
+    the start time. The UTC form is converted to HA-local so the shown time
+    matches the car; anything that does not parse yields None, so the field stays
+    null rather than showing a wrong time.
+    """
+    rec = timer.get("recurringTimer")
+    if isinstance(rec, dict):
+        tt = rec.get("targetTime") or rec.get("startTime")
+        if isinstance(tt, str) and _HHMM_RE.match(tt.strip()):
+            return tt.strip()[:5]
+    single = timer.get("singleTimer")
+    if isinstance(single, dict):
+        # Local variants carry no tz ambiguity — take the time-of-day directly.
+        for key in ("targetDateTimeLocal", "startDateTimeLocal"):
+            val = single.get(key)
+            if isinstance(val, str) and "T" in val:
+                tod = val.split("T", 1)[1]
+                if _HHMM_RE.match(tod):
+                    return tod[:5]
+        # UTC variants → convert to HA-local (follows the companion client's
+        # lazy dt_util import; the api layer is otherwise HA-agnostic).
+        for key in ("targetDateTime", "startDateTime"):
+            val = single.get(key)
+            if not isinstance(val, str) or not val.strip():
+                continue
+            try:
+                dt = datetime.fromisoformat(val.strip().replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            try:
+                from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+                return dt_util.as_local(dt).strftime("%H:%M")
+            except Exception:  # noqa: BLE001
+                return dt.strftime("%H:%M")
+    return None
+
+
+# #2401 (@HWE70) — a charging/settings PUT can 200 and be silently discarded on
+# PPE Audis (Q4 e-tron); it has no pendingrequests entry, so we confirm it by
+# reading the stored setting back. Shorter window than the command poll above:
+# this reads backend state, it does not wait on the car to actuate.
+_SETTINGS_CONFIRM_ATTEMPTS = 4
+_SETTINGS_CONFIRM_SLEEP_S = 2.0
+
+
+def _iso_z_to_dt(value: Any) -> datetime | None:
+    """Parse an ISO-8601 ``Z`` timestamp (carCapturedTimestamp) to an aware dt.
+
+    Returns None for anything that is not a parseable timestamp string, so a
+    caller can treat "no usable timestamp" as "cannot judge freshness".
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _settings_value_matches(got: Any, expected: Any) -> bool:
+    """True if a read-back setting equals the written value (int-tolerant).
+
+    The backend sometimes returns a numeric setting as a string; compare as
+    ints when both sides parse, else fall back to equality.
+    """
+    gi, ei = safe_int(got), safe_int(expected)
+    if gi is not None and ei is not None:
+        return gi == ei
+    return bool(got == expected)
+
 # v4.7.11 — cap on the per-capability connected_services breakdown so a large
 # capabilities array (scout #144 observed 54 items) can't bloat the diagnostic
 # attribute payload.
@@ -3511,6 +3598,67 @@ class VWEUClient(CariadBaseClient):
             )
         return  # never listed → keep the old optimistic-accept behaviour
 
+    async def _confirm_charging_setting(
+        self, vin: str, field: str, expected: Any, command_name: str,
+    ) -> None:
+        """Read charging/settings back and raise if the write was discarded.
+
+        #2401 (@HWE70) — on PPE Audis (Q4 e-tron, 2026) the CARIAD BFF
+        200-accepts a ``charging/settings`` PUT and silently discards it about
+        half the time: a later capture carries the OLD value (@HWE70 measured a
+        fresh ``carCapturedTimestamp`` with the unchanged ``targetSOC_pct``), so
+        the timestamp is not the signal — the field value is. A settings PUT has
+        no ``requests`` entry, so ``_await_bff_command`` cannot see it.
+
+        Bounded, non-blocking read-back of
+        ``charging.chargingSettings.value.<field>``:
+
+        * the value reaches ``expected``                   → confirmed, return
+        * a capture NEWER than the first read still shows the old value
+          (@HWE70's exact discard signature)               → VehicleCommandError
+          (the coordinator's optimistic revert fires and the UI shows it did not
+          take)
+        * otherwise — unreadable, or the value stayed old with no fresh capture
+          to prove a discard within the window             → return silently
+
+        The silent branch is deliberately conservative: reporting a write as
+        failed when it has merely not propagated yet would be worse than the
+        pre-2401 blind accept. It never blocks the event loop and is never worse
+        than the old behaviour.
+        """
+        base = self._base_for_vin(vin)
+        url = f"{base}/vehicle/v1/vehicles/{vin}/selectivestatus"
+        baseline_ts: datetime | None = None
+        for attempt in range(_SETTINGS_CONFIRM_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(_SETTINGS_CONFIRM_SLEEP_S)
+            try:
+                raw = await self._get(url, params={"jobs": "charging"})
+            except Exception:  # noqa: BLE001
+                return  # read unavailable → keep the old (accept) behaviour
+            got = self._val(raw, "charging", "chargingSettings", "value", field)
+            if got is not None and _settings_value_matches(got, expected):
+                return  # the write landed
+            ts = _iso_z_to_dt(
+                self._val(
+                    raw, "charging", "chargingSettings", "value",
+                    "carCapturedTimestamp",
+                )
+            )
+            if baseline_ts is None:
+                baseline_ts = ts
+            elif ts is not None and ts > baseline_ts and got is not None:
+                # A fresh capture that STILL carries the old value: the write was
+                # taken and discarded (not a stale snapshot, not propagation lag).
+                raise VehicleCommandError(
+                    command_name,
+                    "the vehicle accepted the charging setting but did not "
+                    "apply it (a fresh reading still shows the previous value). "
+                    "The CARIAD backend discards some charging-setting writes on "
+                    "this vehicle — try again, or use the official app.",
+                )
+        return  # not verifiable within the window → old optimistic-accept
+
     async def _post_command_with_fallback_paths(
         self,
         vin: str,
@@ -3623,6 +3771,12 @@ class VWEUClient(CariadBaseClient):
             put_body={"targetSOC_pct": target},
             post_body={"targetSOC_pct": target},
             command_name="set_target_soc",
+        )
+        # #2401 (@HWE70) — the PUT can 200 and be silently discarded on PPE
+        # Q4 e-tron; read the stored target back and fail loudly on a confirmed
+        # discard instead of reporting a false OK.
+        await self._confirm_charging_setting(
+            vin, "targetSOC_pct", int(target), "set_target_soc",
         )
 
     async def command_set_climate_temperature(self, vin: str, temp_c: float) -> None:
@@ -5041,6 +5195,20 @@ class VWEUClient(CariadBaseClient):
         ac_ampere_int = safe_int(ac_ampere)
         if ac_ampere_int is not None:
             d.charge_max_ac_ampere = ac_ampere_int
+        elif isinstance(ac_ampere, str):
+            # #2400 (@HWE70) — PPE/MEB cars (Q4/Q6 e-tron) report
+            # ``maxChargeCurrentAC`` as a STRING enum ("maximum"/"reduced"), not
+            # amps, so ``safe_int`` dropped it and the value never surfaced on the
+            # BFF path. Feed the read-only ``max_charge_current_ac`` diagnostic
+            # sensor the SAME upper token the EU Data Act portal and the companion
+            # channel already write (#2198), so the three agree. Read-only on this
+            # path: the numeric entity stays unknown (correct on an enum-only car)
+            # and no write is sent on an unverified body.
+            tok = ac_ampere.strip().upper()
+            # Only a short alphabetic token is a plausible enum; guard against a
+            # junk or overlong value from the untrusted backend reaching the state.
+            if tok and len(tok) <= 32 and tok.replace("_", "").isalpha():
+                d.max_charge_current_ac = tok
 
         # v2.10.0 Group A - Born MY24+ AC connector auto-release.
         # Field-name variants tried defensively. The boolean flag
@@ -6181,6 +6349,28 @@ class VWEUClient(CariadBaseClient):
                 1 for t in clim_timers
                 if isinstance(t, dict) and t.get("enabled") is True
             )
+            # #2367 — on newer PPE/MEB firmwares (Audi Q6 e-tron, RS e-tron GT)
+            # the departure timers live ONLY here, so the legacy
+            # departureTimersStatus loop above left departure_timer_N_time null.
+            # When that loop found nothing, fill the per-timer enabled/time from
+            # this list, keyed by each timer's own id (ids need not be 1..3
+            # contiguous — @janborc's Q6 reports 1 and 3). READ-ONLY: no car
+            # write; the settable departure-timer entity stays capability-gated
+            # as before (the write re-route is tracked separately in #2367).
+            if not timers:
+                for timer in clim_timers:
+                    if not isinstance(timer, dict):
+                        continue
+                    tid = timer.get("id")
+                    if tid not in (1, 2, 3):
+                        continue
+                    setattr(
+                        d, f"departure_timer_{tid}_enabled",
+                        bool(timer.get("enabled", False)),
+                    )
+                    tod = _departure_timer_time_of_day(timer)
+                    if tod is not None:
+                        setattr(d, f"departure_timer_{tid}_time", tod)
 
         # ── Parking position ──────────────────────────────────────────────────
         # v1.27.1 hotfix: Cariad-BFF ``/vehicle/v1/vehicles/{vin}/parkingposition``

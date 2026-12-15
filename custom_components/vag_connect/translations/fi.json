@@ -2404,6 +2404,18 @@
       "climatisation_switch": {
         "name": "Ilmastointi"
       },
+      "climate_seat_fl": {
+        "name": "Etuvasen istuin"
+      },
+      "climate_seat_fr": {
+        "name": "Etuoikea istuin"
+      },
+      "climate_seat_rl": {
+        "name": "Takavasen istuin"
+      },
+      "climate_seat_rr": {
+        "name": "Takaoikea istuin"
+      },
       "charging_switch": {
         "name": "Lataus"
       },

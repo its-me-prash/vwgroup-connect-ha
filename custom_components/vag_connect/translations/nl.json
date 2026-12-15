@@ -2404,6 +2404,18 @@
       "climatisation_switch": {
         "name": "Klimaatregeling"
       },
+      "climate_seat_fl": {
+        "name": "Stoel linksvoor"
+      },
+      "climate_seat_fr": {
+        "name": "Stoel rechtsvoor"
+      },
+      "climate_seat_rl": {
+        "name": "Stoel linksachter"
+      },
+      "climate_seat_rr": {
+        "name": "Stoel rechtsachter"
+      },
       "charging_switch": {
         "name": "Laden"
       },

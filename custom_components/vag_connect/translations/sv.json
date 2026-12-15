@@ -2404,6 +2404,18 @@
       "climatisation_switch": {
         "name": "Klimatisering"
       },
+      "climate_seat_fl": {
+        "name": "Vänster framsäte"
+      },
+      "climate_seat_fr": {
+        "name": "Höger framsäte"
+      },
+      "climate_seat_rl": {
+        "name": "Vänster baksäte"
+      },
+      "climate_seat_rr": {
+        "name": "Höger baksäte"
+      },
       "charging_switch": {
         "name": "Laddning"
       },

@@ -2404,6 +2404,18 @@
       "climatisation_switch": {
         "name": "Klimatizace"
       },
+      "climate_seat_fl": {
+        "name": "Přední levé sedadlo"
+      },
+      "climate_seat_fr": {
+        "name": "Přední pravé sedadlo"
+      },
+      "climate_seat_rl": {
+        "name": "Zadní levé sedadlo"
+      },
+      "climate_seat_rr": {
+        "name": "Zadní pravé sedadlo"
+      },
       "charging_switch": {
         "name": "Nabíjení"
       },
