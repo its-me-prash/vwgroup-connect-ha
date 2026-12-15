@@ -2763,6 +2763,183 @@ def map_dataset_to_vehicle_data(
         val = first(*names, record_as=record_as)
         return val, _matched[0]
 
+    def first_idx(prefix: str, index: int, leaf: str) -> str | None:
+        """Read one item of the 2026-12 array dialect.
+
+        The continuous export switched several datasets from flat names
+        (``open_state_front_left_door``) to ``dataset.[n].field``. Older exports
+        and some cars use ``dataset.n.field``; try both and let ``first()``
+        consume every present spelling so the Scout stays quiet.
+        """
+        return first(
+            f"{prefix}.[{index}].{leaf}",
+            f"{prefix}.{index}.{leaf}",
+            f"{prefix}[{index}].{leaf}",
+        )
+
+    def _map_2026_12_array_dialect(data: VehicleData) -> None:
+        """Fill existing fields from the 2026-12-15 array-shaped export.
+
+        Observed live in the continuous export of 2026-12-15 (not in the V6.0
+        data dictionary yet). This is a fill-if-empty fallback: the old flat
+        dialect keeps winning where a car still sends it. Every new leaf is
+        consumed through ``first_idx``/``first`` even when it has no target, so
+        the Vehicle Data Scout stops filing them without inventing entities.
+        """
+        _slots = ("frontLeft", "frontRight", "rearLeft", "rearRight")
+        _slot_by_position = {
+            "FIRST_ROW_LEFT": "frontLeft",
+            "FIRST_ROW_RIGHT": "frontRight",
+            "SECOND_ROW_LEFT": "rearLeft",
+            "SECOND_ROW_RIGHT": "rearRight",
+        }
+
+        def _as_bool(raw: Any) -> bool | None:
+            text = str(raw).strip().lower()
+            if text in ("true", "1", "open", "opened"):
+                return True
+            if text in ("false", "0", "closed"):
+                return False
+            return None
+
+        def _slot(prefix: str, index: int) -> str:
+            pos = first_idx(prefix, index, "position")
+            return _slot_by_position.get(
+                str(pos or "").strip().upper(), _slots[index]
+            )
+
+        # doors.[i] -> open/locked/safe/state/position. Index 0 carries no
+        # position on the reference car, so the fixed order is the fallback.
+        _locks: dict[str, bool] = {}
+        for index in range(4):
+            slot = _slot("doors", index)
+            opened = _as_bool(first_idx("doors", index, "open"))
+            if opened is not None and slot not in data.doors_individual:
+                data.doors_individual[slot] = opened
+            locked = _as_bool(first_idx("doors", index, "locked"))
+            if locked is not None:
+                _locks[slot] = locked
+            first_idx("doors", index, "safe")
+            first_idx("doors", index, "state")
+        if data.doors_individual and data.doors_open is None:
+            data.doors_open = any(data.doors_individual.values())
+        if data.doors_locked is None and len(_locks) == 4:
+            data.doors_locked = all(_locks.values())
+
+        # windows.[i] -> open/position/state. True means CLOSED in the model.
+        for index in range(4):
+            slot = _slot("windows", index)
+            opened = _as_bool(first_idx("windows", index, "open"))
+            if opened is not None and slot not in data.windows_individual:
+                data.windows_individual[slot] = not opened
+            first_idx("windows", index, "state")
+        if data.windows_individual and data.windows_open is None:
+            data.windows_open = any(
+                value is False for value in data.windows_individual.values()
+            )
+
+        # plug_states.[0] -> the charging plug shape used by the existing
+        # plug_connected/plug_lock_state/plug_state fields.
+        plug = first_idx("plug_states", 0, "plug_connection_state")
+        if plug is not None:
+            token = str(plug).strip().upper()
+            if data.plug_connected is None:
+                if "DISCONNECTED" in token:
+                    data.plug_connected = False
+                elif "CONNECTED" in token:
+                    data.plug_connected = True
+            if data.plug_state is None:
+                data.plug_state = plug
+        plug_lock = first_idx("plug_states", 0, "lock_state")
+        if plug_lock is not None and data.plug_lock_state is None:
+            data.plug_lock_state = plug_lock
+        first_idx("plug_states", 0, "flap_lock_state")
+        first_idx("plug_states", 0, "infrastructure_state")
+        first_idx("plug_states", 0, "plug_position")
+
+        # service_maintenances.[i] -> due_in_time.current_value / service_type.
+        # The two items are filled unevenly; consume both fields on both.
+        for index in range(2):
+            due = first_idx(
+                "service_maintenances", index, "due_in_time.current_value"
+            )
+            if due is not None and data.service_due_in_days is None:
+                days = _to_int(due)
+                if days is not None:
+                    data.service_due_in_days = -days if days < 0 else days
+                    if data.service_due_at is None:
+                        data.service_due_at = data.service_due_in_days
+            first_idx("service_maintenances", index, "service_type")
+
+        # battery_state_report.cruising_ranges.[0] -> range fallback. Only a
+        # KM reading; never overwrite an existing value from the old dialect.
+        cruising = first_idx(
+            "battery_state_report.cruising_ranges", 0, "range"
+        )
+        engine = first_idx(
+            "battery_state_report.cruising_ranges", 0, "engine_type"
+        )
+        unit = first_idx("battery_state_report.cruising_ranges", 0, "unit")
+        range_km = _to_int(cruising)
+        if (
+            range_km is not None
+            and "KM" in str(unit or "").strip().upper()
+        ):
+            if (
+                data.electric_range_km is None
+                and "ELECTRIC" in str(engine or "").strip().upper()
+            ):
+                data.electric_range_km = range_km
+            if data.range_km is None:
+                data.range_km = range_km
+
+        # aggregated_driver_notifications.[i] -> count only. The export carries
+        # no subject/severity, so last_notification_subject stays unset.
+        notifications = 0
+        for index in range(50):
+            notification_id = first_idx(
+                "aggregated_driver_notifications", index, "notification_id"
+            )
+            timestamp = first_idx(
+                "aggregated_driver_notifications", index, "timestamp"
+            )
+            history = first_idx(
+                "aggregated_driver_notifications",
+                index,
+                "is_history_notification",
+            )
+            if notification_id is None and timestamp is None and history is None:
+                break
+            notifications += 1
+        if notifications and data.notifications_count is None:
+            data.notifications_count = notifications
+
+        # Read-only datasets with no target yet: consume them so the Scout stays
+        # quiet. They remain visible in the raw diagnostics.
+        for index in range(10):
+            first_idx(
+                "setup_speed_thresholds", index, "speed_threshold_index"
+            )
+            first_idx(
+                "setup_speed_thresholds",
+                index,
+                "speed_threshold.physical_value",
+            )
+            first_idx(
+                "setup_speed_thresholds", index, "speed_threshold.value_type"
+            )
+        for index in range(4):
+            first_idx("setup_speed_limits", index, "driving_mode_type")
+            first_idx("setup_speed_limits", index, "speed_limit.physical_value")
+            first_idx("setup_speed_limits", index, "speed_limit.value_type")
+        for index in range(10):
+            first_idx("timers", index, "timer_id")
+            first_idx("timers", index, "activation_state")
+        # Top-level aggregate ``open`` is left untouched on purpose: its
+        # semantics are not confirmed (it was true while doors_open and
+        # windows_open were both false), and the existing Scout policy keeps an
+        # ambiguous bare ``open`` visible rather than suppressing it.
+
     def first_freshest(
         *names: str,
         record_as: str | None = None,
@@ -6525,6 +6702,12 @@ def map_dataset_to_vehicle_data(
         d.is_hybrid = True
     elif has_e:
         d.is_electric = True
+
+    # 2026-12-15 — the continuous export switched doors/windows/plug/service/
+    # cruising_ranges to ``dataset.[n].field`` and added notifications / speed
+    # datasets. Run the fill-if-empty fallback before the Scout snapshot so every
+    # consumed leaf is marked used and stops re-reporting.
+    _map_2026_12_array_dialect(d)
 
     # a12 — surface the long tail: portal fields we did NOT consume this poll.
     # Debug-only, zero behaviour change. Feeds the Vehicle Data Scout and tells
