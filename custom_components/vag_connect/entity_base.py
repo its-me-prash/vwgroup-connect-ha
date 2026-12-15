@@ -51,7 +51,16 @@ def _device_name(vehicle: dict, brand: str) -> str:
     label = _brand_display(brand)
     model = (vehicle.get("model") or "").strip()
     if model and model.lower() not in ("vag vehicle", "unknown", ""):
-        return f"{label} {model}"
+        # CARIAD often returns the model with a redundant leading brand
+        # ("Audi A4 Avant …"); ``label`` is already the brand, so strip that
+        # prefix to avoid a doubled "Audi Audi A4 Avant …". Mirrors the model
+        # handling in ``device_info`` (checks the display label and the raw
+        # brand key, since the long name carries the display form "Audi").
+        for prefix in (label, brand):
+            if prefix and model.lower().startswith(prefix.lower() + " "):
+                model = model[len(prefix) + 1:].strip()
+                break
+        return f"{label} {model}" if model else label
     vin = vehicle.get("vin", "")
     return f"{label} {vin[-6:]}" if vin else label
 

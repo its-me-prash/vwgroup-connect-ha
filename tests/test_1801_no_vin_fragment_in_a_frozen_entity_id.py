@@ -94,6 +94,25 @@ def test_the_device_name_prefers_the_model() -> None:
     assert "WVWZZZAUZFW" not in fallback, "the full VIN is in the device name"
 
 
+def test_the_device_name_does_not_double_a_brand_prefixed_model() -> None:
+    """CARIAD's vgql ``media.longName`` carries the brand ("Audi A4 Avant 2.0
+    TDI S tronic"). The device name prepends the brand label, so a raw compose
+    gave "Audi Audi A4 Avant …". The leading brand must be stripped from the
+    model first — matching how ``device_info`` builds its ``model`` field."""
+    named = entity_base._device_name(
+        {"vin": "WAUZZZTESTVHN0001", "model": "Audi A4 Avant 2.0 TDI S tronic"},
+        "audi",
+    )
+    assert named == "Audi A4 Avant 2.0 TDI S tronic"
+    assert "Audi Audi" not in named
+    # A model that does NOT start with the brand is left untouched.
+    plain = entity_base._device_name(
+        {"vin": "WVWZZZAUZFW000000", "model": "T6.1 Transporter"}, "volkswagen"
+    )
+    assert plain.endswith("T6.1 Transporter")
+    assert plain.count("Volkswagen") == 1
+
+
 def test_the_integration_never_rewrites_an_entity_id() -> None:
     """The premise that makes this preventable-only-at-creation.
 

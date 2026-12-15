@@ -193,10 +193,28 @@ class AudiClient(VWEUClient):
                     _LOGGER.info(
                         "Audi images: the browser (Auth0) sign-in's id_token was "
                         "not accepted for the image token exchange, so render "
-                        "images are not available on this sign-in. Vehicle data "
-                        "is unaffected. (#2051)"
+                        "images are not available on this sign-in; fetching the "
+                        "model name only. Vehicle data is unaffected. (#2051, #1712)"
                     )
-                self._image_data = {}
+                # #1712 — the model *name* (media.shortName/longName) rides the
+                # same userVehicles query and needs no image scope, so even when
+                # the AZS exchange is refused we still fetch it renderPictures-free
+                # with the Auth0 token: the car shows its model, not a bare "Audi".
+                try:
+                    fetcher = VehicleImageFetcher(self._session)
+                    names_data = await fetcher.fetch_image_data(
+                        self._tokens.access_token if self._tokens else "",
+                        "audi", graphql_url=_GRAPHQL_URL, app_api=True,
+                        country=self._mbb_country_from_id_token(),
+                        names_only=True,
+                    )
+                    self._image_data = names_data or {}
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug(
+                        "Audi model-name fetch (Auth0) failed: %s",
+                        type(err).__name__,
+                    )
+                    self._image_data = {}
                 return
             _LOGGER.debug("Audi images: no AZS token yet — will exchange on next call")
             self._image_data = {}
