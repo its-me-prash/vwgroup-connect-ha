@@ -36,7 +36,10 @@ from custom_components.vag_connect.cariad.auth._eu_data_act import (
     _login_fields,
     _single_page_login_keys,
 )
-from custom_components.vag_connect.cariad.exceptions import AuthenticationError
+from custom_components.vag_connect.cariad.exceptions import (
+    AuthenticationError,
+    PortalInteractionRequiredError,
+)
 
 _EMAIL = "owner@example.invalid"
 _PASSWORD = "correct horse"
@@ -294,12 +297,19 @@ def test_the_classic_two_step_flow_is_unchanged() -> None:
 def test_an_unreadable_page_still_fails_loudly_with_its_fields() -> None:
     """A page that is neither shape must not be posted a password, and the
     error must keep naming the fields — that list is how #1947 was diagnosed
-    from the outside before anyone read the code."""
+    from the outside before anyone read the code.
+
+    EU Data Act 2.0.0 prep: the FIRST sign-in page being neither shape means
+    the portal/IDP sign-in form changed, and no credential has been sent yet —
+    so this is a non-credential ``PortalInteractionRequiredError`` ("the portal
+    sign-in changed"), never the credential catch-all the UI renders as "check
+    your password". The field list is still named for diagnosis.
+    """
     conn, seen = _connector(_UNREADABLE_HTML)
     err = _login(conn)
 
-    assert isinstance(err, AuthenticationError)
-    assert "could not parse the sign-in form" in str(err)
+    assert isinstance(err, PortalInteractionRequiredError)
+    assert "sign-in" in str(err).lower()
     assert "state" in str(err), "the field list is gone from the message"
     assert seen["follow"] == [] and seen["posts"] == [], (
         "credentials were sent to a page we could not read"
@@ -307,9 +317,53 @@ def test_an_unreadable_page_still_fails_loudly_with_its_fields() -> None:
 
 
 def test_a_password_field_alone_is_not_enough_to_post_to() -> None:
-    """The guess the detection refuses to make."""
+    """The guess the detection refuses to make. A password field with no
+    identifier is not a one-page form; it reaches the unrecognised-shape branch
+    and surfaces as PortalInteractionRequiredError, never a credential POST."""
     conn, seen = _connector(_PASSWORD_ONLY_HTML)
     err = _login(conn)
 
-    assert isinstance(err, AuthenticationError)
+    assert isinstance(err, PortalInteractionRequiredError)
     assert seen["follow"] == [] and seen["posts"] == []
+
+
+# Two-step first page, then an authenticate page that is NOT a password form:
+# no binding token and no machine-readable error. EU Data Act 2.0.0 prep: this
+# is a changed/stuck flow, not a wrong e-mail (a wrong e-mail re-renders the
+# identifier step WITH its token, or lands with password_invalid after the
+# password POST) — so it is a non-credential PortalInteractionRequiredError.
+_PASSWORD_PAGE_NO_FORM_NO_ERROR = (
+    '<form action="/x"><input type="hidden" name="state" value="S"></form>'
+)
+# The same, but the IDP reported an error: that stays the credential catch-all.
+_PASSWORD_PAGE_WITH_ERROR = (
+    '<script>window._IDK = {templateModel: '
+    '{"error":{"errorCode":"login.error.password_invalid",'
+    '"text":"Incorrect login data"}}};</script>'
+)
+
+
+def test_a_changed_password_page_is_not_a_wrong_password() -> None:
+    """EU Data Act 2.0.0 prep. The identifier step posted, but the page that
+    came back is neither a password form nor carries an error: the sign-in flow
+    changed. That must be a non-credential PortalInteractionRequiredError, not
+    the "check your password" the UI shows for the credential catch-all."""
+    conn, seen = _connector(_TWO_STEP_HTML, _PASSWORD_PAGE_NO_FORM_NO_ERROR)
+    err = _login(conn)
+
+    assert isinstance(err, PortalInteractionRequiredError)
+    assert len(seen["posts"]) == 1, "the identifier step must still have run"
+    assert seen["follow"] == [], "no credential POST to a page we could not read"
+
+
+def test_a_reported_error_on_the_password_page_stays_credential() -> None:
+    """THE counter-case to the test above. When the IDP reports an error on the
+    authenticate page, that is the credential catch-all (AuthenticationError,
+    rendered as "check your password") and NOT PortalInteractionRequiredError —
+    a reported wrong password must not be dressed up as a changed portal."""
+    conn, seen = _connector(_TWO_STEP_HTML, _PASSWORD_PAGE_WITH_ERROR)
+    err = _login(conn)
+
+    assert isinstance(err, AuthenticationError)
+    assert not isinstance(err, PortalInteractionRequiredError)
+    assert seen["follow"] == []
