@@ -1774,6 +1774,7 @@ class VehicleData:
     # list or an active-profile pointer. Keep the two channels independent.
     eu_data_act_timer_slots: list[dict[str, int | str | bool]] = field(default_factory=list)
     eu_data_act_profile_soc: list[dict[str, int]] = field(default_factory=list)
+    eu_data_act_profile_current: list[dict[str, int | str]] = field(default_factory=list)
 
     # v1.15.0 (#35) — Skoda Charging History (mysmob endpoint
     # ``/v1/charging/{vin}/history``). Drives HA Energy Dashboard via

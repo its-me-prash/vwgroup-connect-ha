@@ -3777,6 +3777,25 @@ def map_dataset_to_vehicle_data(
         used.add(key)
     d.eu_data_act_profile_soc = [profile_soc[i] for i in sorted(profile_soc)]
 
+    # #2435: the dictionary describes a timer-specific MAX/REDUCED mode,
+    # not an amperage or the vehicle's current global AC setting.
+    profile_current: dict[int, str] = {}
+    for key, raw in fields.items():
+        match = re.fullmatch(
+            r"profile_state_report\.profiles\.\[(0|[1-9][0-9]{0,2})\]\.max_charge_current",
+            key,
+        )
+        if match is None or (contested and len(contested.get(key, set())) > 1):
+            continue
+        if raw not in ("MAX_CHARGE_CURRENT_MAX", "MAX_CHARGE_CURRENT_REDUCED"):
+            continue
+        profile_current[int(match[1])] = raw.removeprefix("MAX_CHARGE_CURRENT_")
+        used.add(key)
+    d.eu_data_act_profile_current = [
+        {"profile_index": i, "mode": profile_current[i]}
+        for i in sorted(profile_current)
+    ]
+
     # #1739 (awood-ops) — resolve by FRESHEST capture, not alias order: a car can
     # ship charging_state under disagreeing aliases from different captures (a
     # stale "charging" out-ranking a newer "not ready"), which kept is_charging

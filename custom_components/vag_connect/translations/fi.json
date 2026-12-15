@@ -759,6 +759,9 @@
       "next_charging_time": {
         "name": "Seuraava latausaika"
       },
+      "eu_data_act_profile_current": {
+        "name": "Latausprofiilien virtatilat (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Ilmoitetut ajastimet ja latausajat (EU Data Act)"
       },

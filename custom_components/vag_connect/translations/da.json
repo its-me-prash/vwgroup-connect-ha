@@ -759,6 +759,9 @@
       "next_charging_time": {
         "name": "Næste ladetidspunkt"
       },
+      "eu_data_act_profile_current": {
+        "name": "Ladeprofilernes strømtilstand (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Rapporterede timere og ladeperioder (EU Data Act)"
       },

@@ -768,6 +768,9 @@
       "next_charging_time": {
         "name": "Nächste Ladezeit"
       },
+      "eu_data_act_profile_current": {
+        "name": "Ladestrommodus der Profile (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Gemeldete Timer und Ladezeitfenster (EU Data Act)"
       },
