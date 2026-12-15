@@ -6411,6 +6411,13 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 # until a restart. update_interval is None here, so this loop —
                 # not _async_update_data — is the periodic path. No-op non-MBB.
                 await self._refresh_mbb_command_capabilities()
+                # #968 — refresh the ADB Bridge add-on's /health phases on the
+                # same cadence, before the read. The add-on answers /health even
+                # with no phone connected, so the "Companion add-on status" sensor
+                # shows the pairing phase while a not-yet-paired car's read fails.
+                # No-op for every entry that does not reach the phone through the
+                # add-on, and it never raises.
+                await self._refresh_companion_addon_status()
                 # #584 — capture the client up front. A Reconfigure unload nulls
                 # self._cariad_client, and any await above (sleep / watchdog /
                 # capability refresh) yields long enough for that to land mid-cycle;
@@ -10196,6 +10203,40 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             ppe_mode = bool(data.get(CONF_FORCE_PPE_CLIMATE, False))
         return {"ppe_mode": True} if ppe_mode else {}
 
+    # #922 — per-seat climate pre-conditioning. The choice is a stored setting
+    # (four CONFIG switches), not a command: it lives in the entry options,
+    # keyed per VIN, and the climate start reads it so turning climate on from
+    # the UI or an automation heats exactly the chosen seats. Audi + VW EU only
+    # — the rich climate payload carries the zone flags there; other backends
+    # drop them (see async_start_climate_control).
+    _CLIMATE_SEATS: tuple[str, ...] = ("fl", "fr", "rl", "rr")
+
+    def _climate_seat_option(self, vin: str, pos: str) -> str:
+        return f"climate_seat_{pos}_{vin}"
+
+    def _climate_seat_selection(self, vin: str) -> dict[str, bool]:
+        # Options THEN data: the options update-listener folds options into data
+        # (mirrors _spin_from_entry and the companion read switches).
+        options = dict(getattr(self.entry, "options", None) or {})
+        data = dict(getattr(self.entry, "data", None) or {})
+        return {
+            pos: bool(
+                options.get(
+                    self._climate_seat_option(vin, pos),
+                    data.get(self._climate_seat_option(vin, pos), False),
+                )
+            )
+            for pos in self._CLIMATE_SEATS
+        }
+
+    def is_climate_seat_on(self, vin: str, pos: str) -> bool:
+        return self._climate_seat_selection(vin).get(pos, False)
+
+    def set_climate_seat(self, vin: str, pos: str, enabled: bool) -> None:
+        current = dict(self.entry.options or {})
+        current[self._climate_seat_option(vin, pos)] = enabled
+        self.hass.config_entries.async_update_entry(self.entry, options=current)
+
     def _is_aux_only(self, vin: str) -> bool:
         """#2394 — the car has an engine pre-heater but no climatisation.
 
@@ -10214,9 +10255,25 @@ class VagConnectCoordinator(DataUpdateCoordinator):
 
     async def async_start_climatisation(self, vin: str) -> None:
         # #2394 — aux-only car: route to the pre-heater instead of 404ing on
-        # climatisation/start.
+        # climatisation/start. Checked before the per-seat selection: an
+        # aux-only car has no climatisation capability, so the rich per-seat
+        # start would 404 the same way.
         if self._is_aux_only(vin):
             await self.async_start_aux_heating(vin)
+            return
+        # #922 — honour the per-seat selection. Only on Audi/VW EU (the rich
+        # payload carries zone flags; the brand guard also keeps a stale option
+        # on another backend from recursing through the climate-control
+        # fallback). No seat chosen → the plain start, unchanged.
+        seats = self._climate_seat_selection(vin)
+        if any(seats.values()) and str(
+            self.entry.data.get(CONF_BRAND, "")
+        ).lower() in ("audi", "volkswagen"):
+            await self.async_start_climate_control(
+                vin,
+                seat_fl=seats["fl"], seat_fr=seats["fr"],
+                seat_rl=seats["rl"], seat_rr=seats["rr"],
+            )
             return
         # v1.11.1 (3B-Part-3) — optimistic UI: climate flips to active
         # immediately. Backend value will overwrite on next poll if it
@@ -11156,6 +11213,39 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         if self._started:
             self.companion_walk_details_next()
             await self.async_request_refresh()
+
+    @property
+    def companion_addon_status(self) -> dict[str, Any] | None:
+        """#968 — the ADB Bridge add-on's last /health phases, or None.
+
+        Per entry (one add-on per companion entry), refreshed by
+        ``_refresh_companion_addon_status`` on the poll cadence. The
+        "Companion add-on status" sensor reads this. ``None`` before the first
+        probe; ``{"unreachable": True}`` when the add-on could not be reached.
+        Never carries an IP, serial or token — ``health`` sanitises its output.
+        """
+        return getattr(self, "_companion_addon_status", None)
+
+    async def _refresh_companion_addon_status(self) -> None:
+        """#968 — refresh the add-on's /health phases for the status sensor.
+
+        Runs on the existing poll cadence (no tight loop of its own) and, unlike
+        a vehicle read, needs no phone connected: a not-yet-paired add-on still
+        answers /health, so the status sensor shows the pairing phase while the
+        car read fails. A no-op for every entry that does not reach the phone
+        through the add-on. Never raises — a poll must not die on a diagnostic
+        probe — and records only the sanitised phases, never an IP/serial/token.
+        """
+        transport = getattr(getattr(self, "_cariad_client", None), "_transport", None)
+        health = getattr(transport, "health", None)
+        if not callable(health):
+            return
+        try:
+            self._companion_addon_status = await health()
+        except Exception:  # noqa: BLE001 — a status probe must never fail the poll
+            # Distinct from "before first probe" (None): the add-on is down, the
+            # token is wrong, or the host/port is off — the sensor says so.
+            self._companion_addon_status = {"unreachable": True}
 
     def companion_walk_details_next(self) -> None:
         """#968 — have the next companion read walk every detail it reads.

@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Clear the stored Škoda official API key (a fresh one is created automatically if your login supports it)",
           "skoda_official_mode": "Škoda official-API source mode",
           "switch_vwde_only": "Switch this entry to Volkswagen.de only (one-way, read-only)",
-          "spritmonitor_setup": "Set up the Spritmonitor.de charging log"
+          "spritmonitor_setup": "Set up the Spritmonitor.de charging log",
+          "companion_pair": "Pair the companion phone with the add-on"
         },
         "data_description": {
           "stale_threshold_hours": "How old the car's own capture time may get before \"Data stale\" and the portal health state \"Stale\" switch on. Default 24 hours, range 1 to 168. It never drops below 8 update intervals. The stale-data repair keeps its own 72-hour floor, so a lower value does not raise it earlier.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Only vehicles with an electricity tank are listed. Set the vehicle's battery capacity on Spritmonitor.de (Edit vehicle → Battery capacity), otherwise charges are stored without their charge level."
         }
+      },
+      "companion_pair": {
+        "title": "Pair the companion phone",
+        "description": "Enter the six-digit pairing code from the phone's Wireless debugging screen (Developer options → Wireless debugging → Pair device with pairing code). If the add-on watches more than one phone, also give the pairing address shown there as IP:port. After you submit, watch the Companion add-on status sensor for the progress. The code is used once and is never stored.",
+        "data": {
+          "pairing_code": "Pairing code (six digits)",
+          "pairing_address": "Pairing address (IP:port, optional)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de did not accept this API token.",
       "spritmonitor_app_refused": "Spritmonitor.de refused this version of VW Group Connect. Please update the integration.",
       "spritmonitor_no_tank": "Your Spritmonitor.de account has no vehicle with an electricity tank. Add the vehicle there first, with the fuel type Electricity.",
-      "spritmonitor_unreachable": "Spritmonitor.de could not be reached. Please try again."
+      "spritmonitor_unreachable": "Spritmonitor.de could not be reached. Please try again.",
+      "companion_pair_code_invalid": "The pairing code must be exactly six digits.",
+      "companion_pair_address_invalid": "The pairing address must be an IPv4 address and port, for example 192.168.1.9:37215.",
+      "companion_pair_failed": "The add-on could not pair. Make sure the phone's pairing screen is open with a new code, that no phone is already connected, and that the ADB Bridge add-on is up to date. The Companion add-on status sensor shows more."
     },
     "abort": {
       "not_volkswagen": "This channel is only available for Volkswagen.",
@@ -1969,6 +1981,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Outside temperature sensor status"
+      },
+      "companion_addon_status": {
+        "name": "Companion add-on status",
+        "state": {
+          "connected": "Phone connected",
+          "pairing": "Pairing",
+          "needs_address": "Needs the pairing address",
+          "pairing_failed": "Pairing failed",
+          "starting": "Starting up",
+          "adb_error": "ADB error",
+          "waiting_for_phone": "Waiting for a phone",
+          "unreachable": "Add-on unreachable"
+        }
       }
     },
     "binary_sensor": {
@@ -2411,6 +2436,18 @@
       },
       "climatisation_switch": {
         "name": "Climate Control"
+      },
+      "climate_seat_fl": {
+        "name": "Climate Seat Front Left"
+      },
+      "climate_seat_fr": {
+        "name": "Climate Seat Front Right"
+      },
+      "climate_seat_rl": {
+        "name": "Climate Seat Rear Left"
+      },
+      "climate_seat_rr": {
+        "name": "Climate Seat Rear Right"
       },
       "charging_switch": {
         "name": "Charging"
