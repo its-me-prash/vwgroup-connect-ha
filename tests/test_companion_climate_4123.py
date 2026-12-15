@@ -3,9 +3,10 @@
 """Air Conditioning sheet on We Connect 4.12.3 (#968, @donjo3, ID.3 2021).
 
 The sheet was rebuilt: no ``cta_start`` / ``cta_stop``, no toggles card. These
-tests pin what the capture proves and what it does not: an idle "Start" label,
-the dial, one clickable Settings row. The running label was not captured, so
-nothing here reads "running" and no command is allowed on this build.
+tests pin what the captures prove and what they do not: an idle "Start" label,
+a running "Stopp" label with the row "Aktiv • 26 min", the dial, one clickable
+Settings row. Nothing was tapped on a device, so no command is allowed on this
+build.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from custom_components.vag_connect.companion.screen import (
     UiNode,
     find_node_for,
     parse_ui_dump,
+    read_fields,
     read_selectors,
 )
 
@@ -48,9 +50,10 @@ def test_start_is_the_one_clickable_view_in_the_cta_container():
 
 def test_an_unknown_cta_label_is_neither_start_nor_stop():
     xml = (FIXTURES / "vw_4123_climate_idle.xml").read_text(encoding="utf-8")
-    # The running label was never captured. Whatever it is, it must not be
-    # read as idle, and the sheet must not offer a Start or a Stop.
-    for label in ("Stopp", "Stop", "Beenden", "Weiter"):
+    # Only "Start" (idle) and "Stopp" (running) were captured. Any other label
+    # (a guessed English "Stop" included) must not be read as idle, and the
+    # sheet must not offer a Start or a Stop.
+    for label in ("Stop", "Beenden", "Weiter"):
         n = parse_ui_dump(xml.replace('text="Start"', f'text="{label}"'))
         assert C.read_sheet(n).start is None
         assert not C.read_sheet(n).present
@@ -86,3 +89,49 @@ def test_settings_sheet_reads_unchanged():
 def test_commands_stay_closed_on_4123():
     # Reads and nav taps are open to newer builds; commands only to listed ones.
     assert not app_version_listed("4.12.3", C.CLIMATE_APP_VERSIONS)
+
+
+# --- running sheet (second capture) ---------------------------------------
+
+def test_running_sheet_reads_active_and_remaining_time():
+    out = read_selectors(nodes("vw_4123_climate_running"), DETAIL.values)
+    assert out["climatisation_active"] is True
+    assert out["climate_remaining_time_min"] == 26
+    assert out["target_temperature"] == 21.0
+    # Not evidenced on this build: whether window heating runs.
+    assert "window_heating_front" not in out
+
+
+def test_running_sheet_offers_stop_and_no_start():
+    sheet = C.read_sheet(nodes("vw_4123_climate_running"))
+    assert sheet.running is True and sheet.present
+    assert sheet.start is None
+    assert sheet.stop is not None and sheet.stop.bounds == (110, 2028, 970, 2160)
+
+
+def test_running_row_without_a_minute_count_is_active_but_has_no_time():
+    xml = (FIXTURES / "vw_4123_climate_running.xml").read_text(encoding="utf-8")
+    n = parse_ui_dump(xml.replace("\u00a026 min", "").replace("\xa026 min", ""))
+    out = read_selectors(n, DETAIL.values)
+    assert out["climatisation_active"] is True
+    assert "climate_remaining_time_min" not in out
+
+
+def test_idle_sheet_row_has_no_active_text_so_nothing_is_read_as_running():
+    out = read_selectors(nodes("vw_4123_climate_idle"), DETAIL.values)
+    assert out["climatisation_active"] is False  # from "Start", not the row
+
+
+def test_stop_climate_stays_closed_on_4123():
+    assert not app_version_listed("4.12.3", C.CLIMATE_APP_VERSIONS)
+
+
+def test_overview_climate_tile_reads_german_an_and_aus():
+    # #968 (@donjo3): 4.12.3 narrates "Vorklimatisierung. An." while it runs.
+    for name, active in (
+        ("vw_4123_overview_charging_climate_on", True),
+        ("vw_4123_overview_charging_climate_off", False),
+    ):
+        out = read_fields(nodes(name), VW)
+        assert out["climatisation_active"] is active, name
+        assert out["is_charging"] is True, name
