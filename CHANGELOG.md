@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **EU Data Act: the 2026-12-15 continuous export switched to array-shaped datasets, so doors, windows, the charging plug, service intervals and the range fallback are parsed again (#2422).** The export replaced flat names such as `open_state_front_left_door`, `state_*_window_lifter`, `plugStatusItem.plugConnectionState` and `maintenance_interval__time_until_inspection` with `doors.[n]`, `windows.[n]`, `plug_states.[0]`, `service_maintenances.[n]` and `battery_state_report.cruising_ranges.[0]`; the old mapper did not read them, so those entities stayed empty. Missing `open` values stay unknown, never `False`. The new notification count is filled (the export has no subject/severity), and the read-only speed-limit/speed-threshold/timer datasets are consumed so the Vehicle Data Scout stops re-reporting them. The new fields are not in the V6.0 dictionary and are documented as observed 2026-12-15 in `docs/research/euda-2026-12-array-dialect.md`. Thanks @TheWildBear.
+
 ## [5.12.0] - 2026-12-15 — "Reading right / Richtig gelesen"
 
 ### Added / Hinzugefügt
