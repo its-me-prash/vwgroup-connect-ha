@@ -1265,6 +1265,9 @@
       "charge_time_display": {
         "name": "Detaily doby nabíjení"
       },
+      "eu_data_act_plug_details": {
+        "name": "Hlášené stavy nabíjecích konektorů (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Zámek dvířek nabíjení 1"
       },

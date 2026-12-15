@@ -49,6 +49,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Added
 
 - **EU Data Act (#2435):** read-only diagnostic sensor for reported vehicle timers, profile timers and preferred charging windows. Exposes only documented observations, preserving profile and slot indices separately from timer IDs; never infers an active profile or changes the live departure timers. Thanks to @krsnak.
+- **EU Data Act (#2435):** read-only diagnostic sensor for reported indexed charging plug positions, flap lock states and infrastructure states. Keeps array slots separate from primary/secondary port numbering and existing connection and lock fields. Invalid, unknown and conflicting observations remain discoverable. Thanks to @krsnak.
 
 - **EU Data Act (#2435):** read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable. Thanks to @krsnak.
 ### Behoben / Fixed
