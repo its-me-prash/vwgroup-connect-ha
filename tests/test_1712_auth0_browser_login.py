@@ -18,7 +18,8 @@ gating and additive contracts are in ``test_1712_auth0_additional_channel``):
 * the base client refreshes an ``auth0`` session at Auth0 — not at the IDK
   endpoint — and a passwordless ``auth0`` entry never re-runs the walled
   password login;
-* images are skipped on an ``auth0`` session;
+* an ``auth0`` session tries the AZS image exchange with its id_token and
+  falls back to skipping images if that is refused (#2051);
 * the config flow routes a brand's browser login to the new step, attaches a
   sign-in for a known account to the existing entry (keeping its password for
   the portal), creates a new entry otherwise, and gives an Audi-capable reauth
@@ -402,25 +403,67 @@ def test_the_auth0_branch_sits_before_the_generic_idk_refresh() -> None:
     assert src.index('strategy == "auth0"') < src.rindex("self._auth.refresh(")
 
 
-def test_images_are_skipped_on_an_auth0_session_without_touching_azs_or_vgql(
+def test_auth0_images_try_the_azs_exchange_with_the_id_token(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Measured live: the AZS proxy refuses the Auth0 token and vgql answers
-    401 for every ``vehicle { … }`` sub-field. So neither is called, the image
-    map is empty, and the reason is logged once — not on every poll."""
+    """#2051 — a browser (Auth0) session now tries the AZS exchange with its
+    ``id_token`` (not the ``access_token`` the walling measurement used). On
+    success the images populate and the attempt is logged once."""
     c = _auth0_client()
     c._tokens = TokenSet(
         access_token="A0", refresh_token="r", id_token=ID_TOKEN, strategy="auth0",
     )
 
-    async def _no_azs() -> str | None:  # pragma: no cover
-        raise AssertionError("the AZS proxy must not be called for an Auth0 session")
+    seen: dict[str, Any] = {}
+
+    async def _azs(token: str | None = None) -> str | None:
+        seen["token"] = token
+        return "AZS-OK"
+
+    class _Fetcher:
+        def __init__(self, session: Any) -> None:
+            pass
+
+        async def fetch_image_data(self, *a: Any, **k: Any) -> dict[str, Any]:
+            return {"VIN1": SimpleNamespace()}
+
+    c._exchange_azs_token = _azs  # type: ignore[method-assign]
+    import custom_components.vag_connect.cariad.api.audi as audi_mod
+
+    orig = audi_mod.VehicleImageFetcher
+    audi_mod.VehicleImageFetcher = _Fetcher  # type: ignore[misc]
+    try:
+        with caplog.at_level("INFO"):
+            asyncio.run(c.fetch_images())
+    finally:
+        audi_mod.VehicleImageFetcher = orig  # type: ignore[misc]
+
+    assert seen["token"] == ID_TOKEN, (
+        "the exchange must be tried with the Auth0 id_token, not the access_token"
+    )
+    assert list(c._image_data) == ["VIN1"]
+    assert sum("WAS accepted" in r.message for r in caplog.records) == 1
+
+
+def test_auth0_images_fall_back_to_skip_when_the_id_token_is_refused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """If the AZS exchange refuses the id_token too, vgql is never called, the
+    image map stays empty, and the reason is logged once — not per poll."""
+    c = _auth0_client()
+    c._tokens = TokenSet(
+        access_token="A0", refresh_token="r", id_token=ID_TOKEN, strategy="auth0",
+    )
+
+    async def _azs(token: str | None = None) -> str | None:
+        assert token == ID_TOKEN
+        return None
 
     class _Fetcher:
         def __init__(self, session: Any) -> None:  # pragma: no cover
-            raise AssertionError("vgql must not be called for an Auth0 session")
+            raise AssertionError("vgql must not be called when the exchange is refused")
 
-    c._exchange_azs_token = _no_azs  # type: ignore[method-assign]
+    c._exchange_azs_token = _azs  # type: ignore[method-assign]
     import custom_components.vag_connect.cariad.api.audi as audi_mod
 
     orig = audi_mod.VehicleImageFetcher
@@ -432,7 +475,10 @@ def test_images_are_skipped_on_an_auth0_session_without_touching_azs_or_vgql(
     finally:
         audi_mod.VehicleImageFetcher = orig  # type: ignore[misc]
     assert c._image_data == {}
-    assert sum("not available on a browser" in r.message for r in caplog.records) == 1
+    assert sum(
+        "not accepted for the image token exchange" in r.message
+        for r in caplog.records
+    ) == 1
 
 
 def test_qr_signin_live_knows_the_browser_sign_in() -> None:

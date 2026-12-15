@@ -119,5 +119,26 @@
     "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968#issuecomment-6106983090",
     "attachment": "https://github.com/user-attachments/files/33280218/Golf.GTE.Mk8.App.4.6.4.Charge.screen.with.no.power.being.provided.xml",
     "note": "App 4.6.4. Car plugged in while the energy provider holds the session at zero power, so the app narrates 'Charging station shows current status' instead of a charge state. Committed verbatim as uploaded; scanned for VINs, e-mail addresses, coordinate pairs, tokens, UUIDs and plates with a planted-VIN control to prove the scan works - six labels and three resource ids, none identifying."
+  },
+  {
+    "fixture": "vw_4123_charge_running.xml",
+    "contributor": "donjo3",
+    "original_file": "vag_connect_ui_charge_startet.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3 2021, We Connect 4.12.3, German. Charge sheet while charging: id-less clickable view whose child carries content-desc 'Laden stoppen'. Committed as uploaded; texts checked, no identifying data."
+  },
+  {
+    "fixture": "vw_4123_charge_stopped.xml",
+    "contributor": "donjo3",
+    "original_file": "vag_connect_ui_charge_stoped.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3 2021, We Connect 4.12.3, German. Charge sheet after stopping: same view, child content-desc 'Laden starten'."
+  },
+  {
+    "fixture": "vw_4123_charge_mode.xml",
+    "contributor": "donjo3",
+    "original_file": "vag_connect_ui_charge_mode_now_later.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3 2021, We Connect 4.12.3, German. 'Ladeverfahren' screen: Sofortladen, Erweiterte Optionen, Laden zu bevorzugten Zeiten. Read-only evidence, nothing taps it yet."
   }
 ]

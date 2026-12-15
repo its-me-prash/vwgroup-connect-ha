@@ -43,6 +43,7 @@ from .presets import (
 from .screen import (
     UiNode,
     find_action_node,
+    find_compose_charge_cta,
     find_node_for,
     find_overlay,
     find_rate_limit_banner,
@@ -1756,6 +1757,10 @@ class CompanionChannel:
                 # (@gszigethy, target reached). Its hint is the actual gate.
                 if node is not None and "Check charging status" in node.content_desc:
                     node = None
+            if node is None:
+                # 4.12.3 Compose sheet: id-less clickable view, label on a
+                # child. Same per-action version gate as every other path.
+                node = find_compose_charge_cta(nodes, action)
             if node is None or node.tap_point is None:
                 raise CompanionWriteBlocked(
                     f"could not find the '{action}' control on the current screen"

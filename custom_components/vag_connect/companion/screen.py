@@ -150,6 +150,15 @@ def centre_number(nodes: list[UiNode], rid: str) -> str | None:
     return best[1] if best else None
 
 
+def _within(node: UiNode, container: UiNode) -> bool:
+    """True when ``node`` lies fully inside ``container`` (and is not it)."""
+    if node is container or node.bounds is None or container.bounds is None:
+        return False
+    left, top, right, bottom = container.bounds
+    n_left, n_top, n_right, n_bottom = node.bounds
+    return left <= n_left <= n_right <= right and top <= n_top <= n_bottom <= bottom
+
+
 def _iter_field_raws(nodes: list[UiNode], sel: FieldSelector) -> Iterator[str]:
     """Yield every raw string a selector could resolve to, in preference order.
 
@@ -170,6 +179,17 @@ def _iter_field_raws(nodes: list[UiNode], sel: FieldSelector) -> Iterator[str]:
     if sel.present_rid:
         if any(_rid_matches(n.resource_id, sel.present_rid) for n in nodes):
             yield sel.present_value
+
+    # 0a'') the text inside a named container (4.12.3 call to action).
+    if sel.text_in_rid:
+        container = next(
+            (n for n in nodes if _rid_matches(n.resource_id, sel.text_in_rid) and n.bounds),
+            None,
+        )
+        if container is not None:
+            for n in nodes:
+                if n.text and n.text.strip() and _within(n, container):
+                    yield n.text
 
     # 0b) geometric — a value with no label of any kind (v4.4.0).
     if sel.centre_of_rid:
@@ -350,6 +370,41 @@ def has_anchor(nodes: list[UiNode], preset: BrandPreset) -> bool:
     return _match_field_raw(nodes, preset.screen_anchor) is not None
 
 
+# 4.12.3 charge sheet (#968, @donjo3, ID.3, German). The button is a clickable
+# Compose view WITHOUT an id; its label is the content-description of a child
+# node covering the same box. Only the German labels are evidenced.
+COMPOSE_CHARGE_LABELS: dict[str, tuple[str, ...]] = {
+    "start_charging": ("Laden starten",),
+    "stop_charging": ("Laden stoppen",),
+}
+
+
+def find_compose_charge_cta(nodes: list[UiNode], action: str) -> UiNode | None:
+    """The 4.12.3 charge Start/Stop view, or None when it is not unambiguous.
+
+    Taken only when exactly one enabled node carries the exact label as its
+    content-description AND exactly one enabled clickable node has the very
+    same bounds. The opposite action's label on screen means this is not a
+    sheet we know, so it refuses too. Nothing here is a fixed pixel; the tap
+    point comes from the live node. Reachable only behind the per-action
+    ``app_versions`` gate, which does not list 4.12.3 until a live test has.
+    """
+    labels = COMPOSE_CHARGE_LABELS.get(action)
+    if labels is None:
+        return None
+    other = COMPOSE_CHARGE_LABELS["stop_charging" if action == "start_charging" else "start_charging"]
+    if any(n.content_desc == o for n in nodes for o in other):
+        return None
+    hits = [n for n in nodes if n.enabled and n.content_desc in labels and n.bounds]
+    if len(hits) != 1:
+        return None
+    twins = [
+        n for n in nodes
+        if n.enabled and n.clickable and n.tap_point and n.bounds == hits[0].bounds
+    ]
+    return twins[0] if len(twins) == 1 else None
+
+
 def find_node_for(nodes: list[UiNode], spec: "ActionSelector") -> UiNode | None:
     """Find the tappable node matching an ActionSelector, or None if absent.
 
@@ -377,6 +432,18 @@ def find_node_for(nodes: list[UiNode], spec: "ActionSelector") -> UiNode | None:
             hit = True
         if hit:
             candidates.append(n)
+    if spec.clickable_in_rid and not candidates:
+        box = next(
+            (n for n in nodes if _rid_matches(n.resource_id, spec.clickable_in_rid) and n.bounds),
+            None,
+        )
+        inside = [
+            n for n in nodes
+            if box is not None and n.enabled and n.clickable and n.tap_point
+            and _within(n, box)
+        ]
+        if len(inside) == 1:
+            candidates.append(inside[0])
     if not candidates:
         return None
     clickable = [n for n in candidates if n.clickable and n.tap_point]
