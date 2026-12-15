@@ -526,6 +526,26 @@ class SkodaOfficialClient:
         _vent_dur = vent.get("durationInSeconds")
         if isinstance(_vent_dur, (int, float)) and not isinstance(_vent_dur, bool):
             d.active_ventilation_remaining_time_min = int(_vent_dur // 60)
+        # #2387 — the activeVentilation block drops out once the cycle ends, so
+        # active_ventilation_state fell back to None and both the status sensor and
+        # the switch read "unknown" instead of a definite off (reported on a MyŠkoda
+        # Octavia). The always-present airConditioning.state still reports the airing
+        # phase — VENTILATION while active, OFF/COMPLETED once done, per the spec enum
+        # above — so derive from it when the dedicated block is silent. A genuinely
+        # UNKNOWN or absent AC state is left as None on purpose: the report asks to
+        # keep the unknown-vs-confirmed-off distinction rather than fake an off. The
+        # remaining-time countdown is NOT inferred here: it is surfaced only when the
+        # backend sends durationInSeconds, whose presence on this channel is unconfirmed.
+        if d.active_ventilation_state is None:
+            _ac_state = ac.get("state")
+            if isinstance(_ac_state, str) and _ac_state.strip():
+                _acs_u = _ac_state.strip().upper()
+                if _acs_u == "VENTILATION":
+                    d.active_ventilation_state = "ventilation"
+                elif _acs_u in (
+                    "OFF", "COMPLETED", "COOLING", "HEATING", "HEATING_AUXILIARY",
+                ):
+                    d.active_ventilation_state = "off"
 
         # -- parking position (the GPS the EU-DA channel can't get) ----------
         pos = v.get("parkingPosition") or {}
