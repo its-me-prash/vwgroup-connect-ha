@@ -1,7 +1,7 @@
 # App Atlas — SEAT
 
 > **Auto-generated** by `.github/workflows/app-atlas-builder.yml` ·
-> Last refreshed: 2026-12-07
+> Last refreshed: 2026-12-11
 
 ## Identity
 
@@ -21,10 +21,10 @@
 
 | | |
 |---|---|
-| Latest version-name | `3.0.2` |
+| Latest version-name | `3.1.1` |
 | Source that responded | `google_play` |
 | Previously cached version | `3.0.2` |
-| Changed since last run? | No |
+| Changed since last run? | **YES** |
 
 
 ## Discovered via APK extraction (Phase A.2)
