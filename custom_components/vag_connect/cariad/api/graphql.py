@@ -177,6 +177,35 @@ query GET_USER_VEHICLES {
 }
 """
 
+# Model name WITHOUT ``renderPictures``. The render pictures need the image /
+# AZS scope that a browser (Auth0) token does not hold; requesting them makes
+# the whole ``vehicle { … }`` block fail on that token (every sub-field null —
+# see ``audi.py`` fetch_images / #1712). The model name lives in
+# ``media.shortName`` / ``media.longName`` and does NOT need that scope, so a
+# query that omits ``renderPictures`` can carry the Auth0 token and still return
+# the model. Same shape as ``_GQL_QUERY`` otherwise, so ``_parse_response`` handles
+# both — a names-only response simply yields empty ``image_urls``.
+_GQL_QUERY_NAMES = """
+query GET_USER_VEHICLES {
+  userVehicles {
+    vin
+    nickname
+    csid
+    vehicle {
+      brand { name }
+      core { modelYear }
+      classification { driveTrain }
+      media {
+        shortName
+        longName
+        exteriorColor
+        interiorColor
+      }
+    }
+  }
+}
+"""
+
 
 @dataclass
 class VehicleImageData:
@@ -236,6 +265,7 @@ class VehicleImageFetcher:
     async def fetch_image_data(
         self, access_token: str, brand: str, graphql_url: str | None = None,
         *, app_api: bool = False, country: str | None = None,
+        names_only: bool = False,
     ) -> dict[str, VehicleImageData]:
         """Return {vin: VehicleImageData} for all vehicles in the account.
 
@@ -245,6 +275,10 @@ class VehicleImageFetcher:
         country: account country (ISO-2) for the locale headers that make the
             backend return the localised ``media`` model name; see
             ``_locale_headers``.
+        names_only: query the model name (``media``/``core``) WITHOUT
+            ``renderPictures`` — for a browser (Auth0) token that cannot hold the
+            image scope. The returned ``VehicleImageData`` then carries the model
+            name with an empty ``image_urls``. See ``_GQL_QUERY_NAMES``.
         Returns empty dict on any error — images are optional, never block startup.
 
         Audi resilience: the primary vgql source is the ``www.audi.de`` web-proxy,
@@ -258,6 +292,7 @@ class VehicleImageFetcher:
         if graphql_url is not None:  # an explicit override always wins
             return await self._fetch_from(
                 graphql_url, access_token, brand, app_api=app_api, country=country,
+                names_only=names_only,
             )
 
         if brand.lower() == "audi":
@@ -266,7 +301,7 @@ class VehicleImageFetcher:
             # order alone leaves some accounts without a model; try both.
             result = await self._fetch_from(
                 _AUDI_APP_API_ENDPOINT, access_token, brand, app_api=True,
-                country=country,
+                country=country, names_only=names_only,
             )
             if not result:
                 _LOGGER.info(
@@ -275,6 +310,7 @@ class VehicleImageFetcher:
                 )
                 result = await self._fetch_from(
                     _GRAPHQL_ENDPOINTS["audi"], access_token, brand, country=country,
+                    names_only=names_only,
                 )
             return result
 
@@ -282,11 +318,14 @@ class VehicleImageFetcher:
         if not endpoint:
             _LOGGER.debug("No GraphQL endpoint configured for brand '%s'", brand)
             return {}
-        return await self._fetch_from(endpoint, access_token, brand, country=country)
+        return await self._fetch_from(
+            endpoint, access_token, brand, country=country, names_only=names_only,
+        )
 
     async def _fetch_from(
         self, endpoint: str, access_token: str, brand: str, *,
         app_api: bool = False, country: str | None = None,
+        names_only: bool = False,
     ) -> dict[str, VehicleImageData]:
         """POST the userVehicles query to one endpoint and parse it, or {} on error."""
         if app_api:
@@ -319,7 +358,7 @@ class VehicleImageFetcher:
         try:
             async with self._session.post(
                 endpoint,
-                json={"query": _GQL_QUERY},
+                json={"query": _GQL_QUERY_NAMES if names_only else _GQL_QUERY},
                 headers=headers,
                 timeout=ClientTimeout(total=15),
             ) as resp:
