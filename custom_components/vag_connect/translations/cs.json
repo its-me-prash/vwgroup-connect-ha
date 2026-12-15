@@ -753,6 +753,9 @@
       "next_charging_time": {
         "name": "Další Nabíjení"
       },
+      "eu_data_act_timer_slots": {
+        "name": "Hlášené časovače a nabíjecí okna (EU Data Act)"
+      },
       "eu_data_act_profile_soc": {
         "name": "Hlášené nabíjecí profily (EU Data Act)"
       },

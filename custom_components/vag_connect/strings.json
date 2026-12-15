@@ -876,6 +876,9 @@
       "next_charging_time": {
         "name": "Next Charging Time"
       },
+      "eu_data_act_timer_slots": {
+        "name": "Reported Timers and Charging Windows (EU Data Act)"
+      },
       "eu_data_act_profile_soc": {
         "name": "Reported Charging Profiles (EU Data Act)"
       },

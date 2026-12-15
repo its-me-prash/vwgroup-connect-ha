@@ -3658,6 +3658,63 @@ def map_dataset_to_vehicle_data(
     if tsoc is not None:
         d.target_soc = tsoc
 
+    # #2435: report only documented timer observations, never infer departure
+    # times, a registered/active profile or a writable timer from an array slot.
+    # A profile index, timer/window index and supplied ID are separate facts.
+    timer_slots: dict[tuple[int, int, int], dict[str, int | str | bool]] = {}
+    for key, raw in fields.items():
+        if contested and len(contested.get(key, set())) > 1:
+            continue
+        top = re.fullmatch(
+            r"timers\.\[(0|[1-9][0-9]{0,2})\]\.(timer_id|activation_state)", key
+        )
+        nested = re.fullmatch(
+            r"profile_state_report\.profiles\.\[(0|[1-9][0-9]{0,2})\]"
+            r"\.(timers|preferred_charging_times)\.\[(0|[1-9][0-9]{0,2})\]"
+            r"\.(timer_id|activation_state|charge_option|clima_option|id|"
+            r"start_time|end_time|is_activated)", key
+        )
+        if top is not None:
+            scope, profile_index, index, leaf = 0, -1, int(top[1]), top[2]
+            kind = "vehicle_timer"
+        elif nested is not None:
+            profile_index, index, leaf = int(nested[1]), int(nested[3]), nested[4]
+            scope = 1 if nested[2] == "timers" else 2
+            kind = "profile_timer" if scope == 1 else "preferred_charging_time"
+            allowed_leaves = (
+                ("timer_id", "activation_state", "charge_option", "clima_option")
+                if scope == 1 else ("id", "start_time", "end_time", "is_activated")
+            )
+            if leaf not in allowed_leaves:
+                continue
+        else:
+            continue
+        if not isinstance(raw, str):
+            continue
+        value: int | str | bool
+        if leaf in ("timer_id", "id"):
+            if not re.fullmatch(r"[1-9][0-9]?", raw):
+                continue
+            value = int(raw)
+            if value > (2 if scope == 0 else 20):
+                continue
+        elif leaf in ("start_time", "end_time"):
+            # Portal dictionary documents UTC HH:MM; keep it verbatim and
+            # leave any other time representation for future discovery.
+            if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00", raw):
+                continue
+            value = raw
+        else:
+            if raw.lower() not in ("true", "false"):
+                continue
+            value = raw.lower() == "true"
+        slot = timer_slots.setdefault((scope, profile_index, index), {"kind": kind, "index": index})
+        if profile_index >= 0:
+            slot["profile_index"] = profile_index
+        slot[leaf] = value
+        used.add(key)
+    d.eu_data_act_timer_slots = [timer_slots[k] for k in sorted(timer_slots)]
+
     # #2435: the EU Data Act dictionary documents indexed profile SoC
     # options (minimum 0..50, target 50..100, both in steps of ten).
     # An index is only an array position, not a stable ID or active profile.
