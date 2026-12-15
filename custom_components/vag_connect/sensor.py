@@ -2128,6 +2128,17 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         suggested_display_precision=0,
         condition="electric",
     ),
+    # #2435 — count of EU Data Act slots with reported SoC limits, not
+    # the number of registered charging profiles. Values are read-only attrs.
+    VagSensorDescription(
+        key="eu_data_act_profile_soc",
+        translation_key="eu_data_act_profile_soc",
+        data_key="eu_data_act_profile_soc",
+        icon="mdi:battery-charging",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+        condition="electric",
+    ),
     # v1.17.1 (Bruno seq 10/11) — SEAT/CUPRA Battery Care read-only.
     # Two thin OLA endpoints surface battery-care mode + target SoC.
     # Skoda has equivalent under different paths (covered v1.15.0 cap-id
@@ -4822,6 +4833,7 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     "active_charging_profile_target_soc_pct",
     "next_charging_time",
     "charging_profiles_count",
+    "eu_data_act_profile_soc",
     # v1.17.1 (Bruno seq 11) — SEAT/CUPRA battery-care target SoC.
     # Field stays None for non-OLA brands and for accounts where
     # battery-care isn't supported / configured.
@@ -5900,6 +5912,10 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             health = self._vehicle.get("battery_health_status")
             if isinstance(health, str) and health:
                 return json_safe_dict({"health_status": health})
+        if self.entity_description.key == "eu_data_act_profile_soc":
+            limits = self._vehicle.get("eu_data_act_profile_soc")
+            if isinstance(limits, list) and limits:
+                return json_safe_dict({"profiles": limits})
         # b1/A6 — raw field discovery: the full {field: value} set as attributes
         # on the one raw_api_fields diagnostic sensor (state stays the count).
         if self.entity_description.key == "raw_api_fields":
@@ -6003,6 +6019,8 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         # the {field: value} map lives in extra_state_attributes.
         if self.entity_description.key == "raw_api_fields":
             return len(val) if isinstance(val, dict) and val else None
+        if self.entity_description.key == "eu_data_act_profile_soc":
+            return len(val) if isinstance(val, list) and val else None
         # charging power / rate: the API either omits these when idle (None) OR,
         # on some backends, keeps reporting the last non-zero value for minutes
         # after a charge stops (#1090 — Audi e-tron GT). Force 0 in both cases,

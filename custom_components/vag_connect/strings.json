@@ -876,6 +876,9 @@
       "next_charging_time": {
         "name": "Next Charging Time"
       },
+      "eu_data_act_profile_soc": {
+        "name": "Reported Charging Profiles (EU Data Act)"
+      },
       "charging_profiles_count": {
         "name": "Charging Profiles Count"
       },

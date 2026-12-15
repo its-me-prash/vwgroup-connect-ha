@@ -3658,6 +3658,31 @@ def map_dataset_to_vehicle_data(
     if tsoc is not None:
         d.target_soc = tsoc
 
+    # #2435: the EU Data Act dictionary documents indexed profile SoC
+    # options (minimum 0..50, target 50..100, both in steps of ten).
+    # An index is only an array position, not a stable ID or active profile.
+    # Do not alias these leaves to the global target or the live profile list.
+    profile_soc: dict[int, dict[str, int]] = {}
+    for key, raw in fields.items():
+        match = re.fullmatch(
+            r"profile_state_report\.profiles\.\[(0|[1-9][0-9]{0,2})\]\.(minimum_soc|target_soc)",
+            key,
+        )
+        if match is None or (contested and len(contested.get(key, set())) > 1):
+            continue
+        if not isinstance(raw, str) or not re.fullmatch(r"[0-9]{1,3}(?:\.0+)?", raw):
+            continue
+        index = int(match[1])
+        value = int(raw.split(".", 1)[0])
+        is_minimum = match[2] == "minimum_soc"
+        allowed = range(0, 51, 10) if is_minimum else range(50, 101, 10)
+        if value not in allowed:
+            continue
+        profile = profile_soc.setdefault(index, {"profile_index": index})
+        profile["min_battery_soc_pct" if is_minimum else "target_soc_pct"] = value
+        used.add(key)
+    d.eu_data_act_profile_soc = [profile_soc[i] for i in sorted(profile_soc)]
+
     # #1739 (awood-ops) — resolve by FRESHEST capture, not alias order: a car can
     # ship charging_state under disagreeing aliases from different captures (a
     # stale "charging" out-ranking a newer "not ready"), which kept is_charging
