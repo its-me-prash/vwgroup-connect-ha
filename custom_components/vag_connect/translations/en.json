@@ -759,6 +759,9 @@
       "next_charging_time": {
         "name": "Next Charging Time"
       },
+      "eu_data_act_profile_current": {
+        "name": "Charging Profile Current Modes (EU Data Act)"
+      },
       "eu_data_act_profile_soc": {
         "name": "Reported Charging Profiles (EU Data Act)"
       },

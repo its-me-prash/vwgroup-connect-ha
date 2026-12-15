@@ -759,6 +759,9 @@
       "next_charging_time": {
         "name": "Prossimo orario di ricarica"
       },
+      "eu_data_act_profile_current": {
+        "name": "Modalità di corrente dei profili di ricarica (EU Data Act)"
+      },
       "eu_data_act_profile_soc": {
         "name": "Profili di ricarica segnalati (EU Data Act)"
       },

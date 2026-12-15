@@ -48,6 +48,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Added
 
+- **EU Data Act (#2435):** report the indexed charging profiles' MAX or REDUCED current modes in a separate read-only diagnostic sensor, without inferring amperage, an active profile, or modifying global charging settings. Unknown or contested values remain discoverable. Thanks to @krsnak.
+
 - **EU Data Act (#2435):** read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable. Thanks to @krsnak.
 ### Behoben / Fixed
 
