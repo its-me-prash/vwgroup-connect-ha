@@ -1770,6 +1770,9 @@ class VehicleData:
     next_charging_time: str | None = None
     charging_profiles_count: int | None = None
     charging_profiles: list[dict[str, Any]] = field(default_factory=list)
+    # EU Data Act indexed slots are observations, not the registered-profile
+    # list or an active-profile pointer. Keep the two channels independent.
+    eu_data_act_profile_soc: list[dict[str, int]] = field(default_factory=list)
 
     # v1.15.0 (#35) — Skoda Charging History (mysmob endpoint
     # ``/v1/charging/{vin}/history``). Drives HA Energy Dashboard via
