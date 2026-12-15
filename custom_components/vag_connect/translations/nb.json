@@ -759,6 +759,9 @@
       "next_charging_time": {
         "name": "Neste ladetid"
       },
+      "eu_data_act_timer_slots": {
+        "name": "Rapporterte tidsur og ladeperioder (EU Data Act)"
+      },
       "eu_data_act_profile_soc": {
         "name": "Rapporterte ladeprofiler (EU Data Act)"
       },
