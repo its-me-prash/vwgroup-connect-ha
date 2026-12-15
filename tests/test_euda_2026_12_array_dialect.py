@@ -123,7 +123,6 @@ def test_2026_12_array_dialect_is_fully_consumed() -> None:
     data = map_dataset_to_vehicle_data(_fields(), VehicleData(vin=VIN))
 
     prefixes = (
-        "open",
         "doors.[",
         "windows.[",
         "plug_states.[",
@@ -140,3 +139,5 @@ def test_2026_12_array_dialect_is_fully_consumed() -> None:
         if any(key == prefix or key.startswith(prefix) for prefix in prefixes)
     ]
     assert leftovers == []
+    # Top-level ``open`` is ambiguous and stays visible to the Scout by policy.
+    assert "open" in getattr(data, "raw_unmapped_fields", {})

@@ -2935,9 +2935,10 @@ def map_dataset_to_vehicle_data(
         for index in range(10):
             first_idx("timers", index, "timer_id")
             first_idx("timers", index, "activation_state")
-        # Top-level aggregate open: semantics are not confirmed (it was true
-        # while doors_open and windows_open were both false). Consume only.
-        first("open")
+        # Top-level aggregate ``open`` is left untouched on purpose: its
+        # semantics are not confirmed (it was true while doors_open and
+        # windows_open were both false), and the existing Scout policy keeps an
+        # ambiguous bare ``open`` visible rather than suppressing it.
 
     def first_freshest(
         *names: str,

@@ -48,9 +48,9 @@ are recorded here as *observed 2026-12-15*, not as official specification.
 - **Read-only, no target yet**: `setup_speed_limits`, `setup_speed_thresholds`
   and `timers` are consumed so the Scout stops re-reporting them. They remain
   visible in the raw diagnostics.
-- **Top-level `open`**: consumed only. On the reference car it was `true` while
+- **Top-level `open`**: left untouched. On the reference car it was `true` while
   `doors_open` and `windows_open` were both `false`, so its semantics are not
-  safe to map without a second source.
+  safe to map; the existing Scout policy keeps an ambiguous bare `open` visible.
 
 ## Scout
 
