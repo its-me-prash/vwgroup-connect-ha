@@ -1775,6 +1775,9 @@ class VehicleData:
     eu_data_act_timer_slots: list[dict[str, int | str | bool]] = field(default_factory=list)
     eu_data_act_profile_soc: list[dict[str, int]] = field(default_factory=list)
     eu_data_act_profile_current: list[dict[str, int | str]] = field(default_factory=list)
+    # #2435 — residual per-profile leaves (type, options, uuid, …) the named
+    # EU Data Act profile sensors do not claim; read-only observation only.
+    eu_data_act_profiles: list[dict[str, Any]] = field(default_factory=list)
 
     # v1.15.0 (#35) — Skoda Charging History (mysmob endpoint
     # ``/v1/charging/{vin}/history``). Drives HA Energy Dashboard via

@@ -3796,6 +3796,36 @@ def map_dataset_to_vehicle_data(
         for i in sorted(profile_current)
     ]
 
+    # #2435 / 2026-12-15 array dialect — the profile block also ships a profile
+    # type, per-profile options, a uuid and other leaves that the named mappers
+    # above do not claim (SoC #2442, current mode #2507, timers and preferred
+    # windows #2510). Sweep up every REMAINING uncontested
+    # profile_state_report.profiles.[n].<leaf> as a read-only diagnostic so the
+    # Vehicle Data Scout stops re-filing it. Observation only: never alias to the
+    # global target/current or the live profile list. The named families are left
+    # untouched on purpose — an invalid or contested value there stays in
+    # raw_unmapped for discovery, exactly as those mappers intend.
+    _named_profile_leaves = ("minimum_soc", "target_soc", "max_charge_current")
+    _named_profile_prefixes = ("timers.", "preferred_charging_times.")
+    profiles_raw: dict[int, dict[str, str]] = {}
+    for key, raw in fields.items():
+        m = re.fullmatch(
+            r"profile_state_report\.profiles\.\[(0|[1-9][0-9]{0,2})\]\.(.+)", key
+        )
+        if m is None or key in used:
+            continue
+        leaf = m[2]
+        if leaf in _named_profile_leaves or leaf.startswith(_named_profile_prefixes):
+            continue
+        if contested and len(contested.get(key, set())) > 1:
+            continue
+        used.add(key)
+        if isinstance(raw, str) and raw != "":
+            profiles_raw.setdefault(int(m[1]), {})[leaf] = raw
+    d.eu_data_act_profiles = [
+        {"profile_index": i, "fields": profiles_raw[i]} for i in sorted(profiles_raw)
+    ]
+
     # #1739 (awood-ops) — resolve by FRESHEST capture, not alias order: a car can
     # ship charging_state under disagreeing aliases from different captures (a
     # stale "charging" out-ranking a newer "not ready"), which kept is_charging

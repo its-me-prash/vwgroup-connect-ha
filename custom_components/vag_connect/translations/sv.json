@@ -756,6 +756,9 @@
       "eu_data_act_profile_current": {
         "name": "Laddprofilernas strömlägen (EU Data Act)"
       },
+      "eu_data_act_profiles": {
+        "name": "Laddprofildetaljer (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Rapporterade timers och laddningsperioder (EU Data Act)"
       },

@@ -762,6 +762,9 @@
       "eu_data_act_profile_current": {
         "name": "Charging Profile Current Modes (EU Data Act)"
       },
+      "eu_data_act_profiles": {
+        "name": "Charging Profile Details (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Reported Timers and Charging Windows (EU Data Act)"
       },

@@ -756,6 +756,9 @@
       "eu_data_act_profile_current": {
         "name": "Stroommodi van laadprofielen (EU Data Act)"
       },
+      "eu_data_act_profiles": {
+        "name": "Laadprofieldetails (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Gerapporteerde timers en laadvensters (EU Data Act)"
       },
