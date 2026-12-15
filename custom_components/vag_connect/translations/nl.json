@@ -1265,6 +1265,9 @@
       "charge_time_display": {
         "name": "Laadtijd-details"
       },
+      "eu_data_act_plug_details": {
+        "name": "Gerapporteerde laadstekkerdetails (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Laadklep 1 vergrendeling"
       },

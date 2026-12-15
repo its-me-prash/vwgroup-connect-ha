@@ -2853,9 +2853,46 @@ def map_dataset_to_vehicle_data(
         plug_lock = first_idx("plug_states", 0, "lock_state")
         if plug_lock is not None and data.plug_lock_state is None:
             data.plug_lock_state = plug_lock
-        first_idx("plug_states", 0, "flap_lock_state")
-        first_idx("plug_states", 0, "infrastructure_state")
-        first_idx("plug_states", 0, "plug_position")
+        # #2435: array indices do not identify primary/secondary ports. Keep
+        # these documented details as separate read-only observations, without
+        # overwriting old flat values or duplicating connection/lock mapping.
+        plug_candidates: dict[tuple[int, str], list[tuple[str, str]]] = {}
+        for key, raw in fields.items():
+            match = re.fullmatch(
+                r"plug_states(?:\.\[(0|[1-9][0-9]{0,2})\]|"
+                r"\[(0|[1-9][0-9]{0,2})\]|\.(0|[1-9][0-9]{0,2}))"
+                r"\.(flap_lock_state|infrastructure_state|plug_position)", key
+            )
+            if match is not None:
+                index = int(next(v for v in match.groups()[:3] if v is not None))
+                plug_candidates.setdefault((index, match[4]), []).append((key, raw))
+        details: dict[int, dict[str, int | str]] = {}
+        enum_specs = {
+            "flap_lock_state": ("FLAP_LOCK_STATE_", {"LOCKED", "UNLOCKED", "ERROR"}),
+            "infrastructure_state": ("INFRASTRUCTURE_STATE_", {"UNAVAILABLE", "READY", "ACTIVE"}),
+            "plug_position": ("PLUGPOSITION_", {
+                "FRONTLEFT1", "FRONTLEFT2", "FRONTRIGHT1", "FRONTRIGHT2",
+                "REARLEFT1", "REARLEFT2", "REARRIGHT1", "REARRIGHT2", "FRONT",
+            }),
+        }
+        for (index, leaf), candidates in plug_candidates.items():
+            # Different spellings of a slot may coexist; don't pick one
+            # arbitrarily when readings disagree.
+            if any(contested and len(contested.get(key, set())) > 1 for key, _ in candidates):
+                continue
+            values = {raw for _, raw in candidates}
+            if len(values) != 1:
+                continue
+            raw = next(iter(values))
+            prefix, allowed = enum_specs[leaf]
+            if not isinstance(raw, str) or not raw.startswith(prefix):
+                continue
+            token = raw.removeprefix(prefix)
+            if token not in allowed:
+                continue
+            details.setdefault(index, {"plug_index": index})[leaf] = token
+            used.update(key for key, _ in candidates)
+        data.eu_data_act_plug_details = [details[i] for i in sorted(details)]
 
         # service_maintenances.[i] -> due_in_time.current_value / service_type.
         # The two items are filled unevenly; consume both fields on both.

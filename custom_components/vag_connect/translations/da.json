@@ -1265,6 +1265,9 @@
       "charge_time_display": {
         "name": "Ladetidsdetaljer"
       },
+      "eu_data_act_plug_details": {
+        "name": "Rapporterede ladestikdetaljer (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Ladeport 1 lugelås"
       },

@@ -35,8 +35,9 @@ are recorded here as *observed 2026-12-15*, not as official specification.
   slot when present. A missing `open` leaves the slot **unknown** — never
   `False`.
 - **Plug**: `plug_connection_state` fills `plug_connected`/`plug_state`;
-  `lock_state` fills `plug_lock_state`; the flap/infrastructure/position fields
-  are consumed for diagnostics.
+  `lock_state` fills `plug_lock_state`. The indexed flap-lock, infrastructure
+  and position observations (#2435) are reported separately without guessing
+  primary/secondary port numbering; invalid or contested values remain unmapped.
 - **Service**: `due_in_time.current_value` fills `service_due_in_days` only when
   the old dialect did not. The two items are filled unevenly; `service_type` is
   consumed but not guessed onto a slot.
@@ -54,9 +55,9 @@ are recorded here as *observed 2026-12-15*, not as official specification.
 
 ## Scout
 
-All new leaves are consumed through `first_idx()`/`first()` in
-`_eu_data_act.py`, so `raw_unmapped_fields` no longer carries them and the
-Vehicle Data Scout stops filing them (#2422). The regression test
+Recognized leaves are consumed in `_eu_data_act.py`, so
+`raw_unmapped_fields` no longer carries them and the Vehicle Data Scout stops
+filing them (#2422). Invalid or contested indexed plug details remain visible. The regression test
 `tests/test_euda_2026_12_array_dialect.py` pins the mapping and the full
 consumption.
 
