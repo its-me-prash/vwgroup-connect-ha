@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Borrar la clave API oficial de Škoda guardada (se crea una nueva automáticamente si tu inicio de sesión lo permite)",
           "skoda_official_mode": "Modo de fuente de la API oficial de Škoda",
           "switch_vwde_only": "Cambiar esta entrada solo a Volkswagen.de (irreversible, solo lectura)",
-          "spritmonitor_setup": "Configurar el registro de cargas de Spritmonitor.de"
+          "spritmonitor_setup": "Configurar el registro de cargas de Spritmonitor.de",
+          "companion_pair": "Emparejar el teléfono auxiliar con el complemento"
         },
         "data_description": {
           "stale_threshold_hours": "Antigüedad máxima de la hora de captura del propio vehículo antes de que se active \"Datos obsoletos\" y el estado del portal \"Obsoleto\". Por defecto 24 horas, de 1 a 168. Nunca menos de 8 intervalos de actualización. La reparación de datos obsoletos mantiene su propio mínimo de 72 horas, así que un valor menor no la adelanta.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Solo se muestran vehículos con un depósito eléctrico. Indica la capacidad de la batería del vehículo en Spritmonitor.de (Editar vehículo → capacidad de la batería); si no, las cargas se guardan sin nivel de carga."
         }
+      },
+      "companion_pair": {
+        "title": "Emparejar el teléfono auxiliar",
+        "description": "Introduce el código de emparejamiento de seis dígitos que aparece en la pantalla de depuración inalámbrica del teléfono. Si el complemento ve más de un teléfono, indica también la dirección de emparejamiento mostrada como IP:puerto. Tras enviar, sigue el progreso en el sensor de estado del complemento. El código se usa una sola vez y nunca se guarda.",
+        "data": {
+          "pairing_code": "Código de emparejamiento (seis dígitos)",
+          "pairing_address": "Dirección de emparejamiento (IP:puerto, opcional)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de no ha aceptado este token de API.",
       "spritmonitor_app_refused": "Spritmonitor.de ha rechazado esta versión de VW Group Connect. Actualiza la integración.",
       "spritmonitor_no_tank": "Tu cuenta de Spritmonitor.de no tiene ningún vehículo con depósito eléctrico. Añade primero el vehículo, con el combustible Electricidad.",
-      "spritmonitor_unreachable": "No se ha podido conectar con Spritmonitor.de. Inténtalo de nuevo."
+      "spritmonitor_unreachable": "No se ha podido conectar con Spritmonitor.de. Inténtalo de nuevo.",
+      "companion_pair_code_invalid": "El código de emparejamiento debe tener exactamente seis dígitos.",
+      "companion_pair_address_invalid": "La dirección de emparejamiento debe ser una dirección IPv4 con puerto, por ejemplo 192.168.1.9:37215.",
+      "companion_pair_failed": "No se pudo emparejar. Asegúrate de que la pantalla de emparejamiento del teléfono esté abierta con un código nuevo, de que no haya ya un teléfono conectado y de que el complemento ADB Bridge esté actualizado. El sensor de estado del complemento muestra más."
     },
     "abort": {
       "not_volkswagen": "Este canal solo está disponible para Volkswagen.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Estado del sensor de temperatura exterior"
+      },
+      "companion_addon_status": {
+        "name": "Estado del complemento ADB Bridge",
+        "state": {
+          "connected": "Teléfono conectado",
+          "pairing": "Emparejando",
+          "needs_address": "Falta la dirección de emparejamiento",
+          "pairing_failed": "Error de emparejamiento",
+          "starting": "Iniciando",
+          "adb_error": "Error de ADB",
+          "waiting_for_phone": "Esperando un teléfono",
+          "unreachable": "Complemento no disponible"
+        }
       }
     },
     "binary_sensor": {

@@ -6411,6 +6411,13 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 # until a restart. update_interval is None here, so this loop —
                 # not _async_update_data — is the periodic path. No-op non-MBB.
                 await self._refresh_mbb_command_capabilities()
+                # #968 — refresh the ADB Bridge add-on's /health phases on the
+                # same cadence, before the read. The add-on answers /health even
+                # with no phone connected, so the "Companion add-on status" sensor
+                # shows the pairing phase while a not-yet-paired car's read fails.
+                # No-op for every entry that does not reach the phone through the
+                # add-on, and it never raises.
+                await self._refresh_companion_addon_status()
                 # #584 — capture the client up front. A Reconfigure unload nulls
                 # self._cariad_client, and any await above (sleep / watchdog /
                 # capability refresh) yields long enough for that to land mid-cycle;
@@ -11206,6 +11213,39 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         if self._started:
             self.companion_walk_details_next()
             await self.async_request_refresh()
+
+    @property
+    def companion_addon_status(self) -> dict[str, Any] | None:
+        """#968 — the ADB Bridge add-on's last /health phases, or None.
+
+        Per entry (one add-on per companion entry), refreshed by
+        ``_refresh_companion_addon_status`` on the poll cadence. The
+        "Companion add-on status" sensor reads this. ``None`` before the first
+        probe; ``{"unreachable": True}`` when the add-on could not be reached.
+        Never carries an IP, serial or token — ``health`` sanitises its output.
+        """
+        return getattr(self, "_companion_addon_status", None)
+
+    async def _refresh_companion_addon_status(self) -> None:
+        """#968 — refresh the add-on's /health phases for the status sensor.
+
+        Runs on the existing poll cadence (no tight loop of its own) and, unlike
+        a vehicle read, needs no phone connected: a not-yet-paired add-on still
+        answers /health, so the status sensor shows the pairing phase while the
+        car read fails. A no-op for every entry that does not reach the phone
+        through the add-on. Never raises — a poll must not die on a diagnostic
+        probe — and records only the sanitised phases, never an IP/serial/token.
+        """
+        transport = getattr(getattr(self, "_cariad_client", None), "_transport", None)
+        health = getattr(transport, "health", None)
+        if not callable(health):
+            return
+        try:
+            self._companion_addon_status = await health()
+        except Exception:  # noqa: BLE001 — a status probe must never fail the poll
+            # Distinct from "before first probe" (None): the add-on is down, the
+            # token is wrong, or the host/port is off — the sensor says so.
+            self._companion_addon_status = {"unreachable": True}
 
     def companion_walk_details_next(self) -> None:
         """#968 — have the next companion read walk every detail it reads.
