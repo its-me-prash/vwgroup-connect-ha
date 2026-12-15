@@ -617,6 +617,93 @@ async def async_show_welcome(hass: HomeAssistant) -> None:
         _LOGGER.debug("Welcome state not saved", exc_info=True)
 
 
+#: One-time heads-up about Volkswagen's EU Data Act portal version 2.0.0,
+#: scheduled for around 14 December 2026. That release changes the Identity Kit
+#: (IDK) sign-in used by the read-only portal fallback, which can interrupt the
+#: portal connection used here until the integration is updated. It goes in the
+#: notifications panel, not Repairs: it is information and there is nothing to
+#: act on yet, and keeping it out of Repairs leaves the warning and error cards
+#: there meaning what they say. Shown under the same gate and the same once-ever
+#: store mechanics as the welcome, with its own store key and id. The text is
+#: self-scoping - it only matters to installations that use the portal fallback
+#: - so it carries no brand or portal runtime check.
+EUDA_V2_NOTIFICATION_ID = f"{DOMAIN}_euda_v2_heads_up"
+_EUDA_V2_STORE_KEY = f"{DOMAIN}.euda_v2_heads_up"
+#: Title and markdown message per base language; English is the fallback.
+_EUDA_V2_TEXT: dict[str, tuple[str, str]] = {
+    "en": (
+        "EU Data Act portal: sign-in change around 14 Dec 2026",
+        "If this integration reads your vehicle through Volkswagen's read-only "
+        "EU Data Act portal (the email and password fallback used when the "
+        "normal app login is not available), there is a change to be aware of.\n\n"
+        "Volkswagen Group has scheduled version 2.0.0 of its EU Data Act service "
+        "for around 14 December 2026. It changes the portal sign-in (the VW "
+        "Identity Kit), which can interrupt the portal connection used here. If "
+        "your portal vehicles stop reporting around that date, it is most likely "
+        "this change and not your password - watch for an integration update.\n\n"
+        "Single-user vehicles (one registered driver, no additional users) are "
+        "also set to receive more continuous data. To get it you would end your "
+        "current data request on the portal and create a new one after the "
+        "change.\n\n"
+        "There is nothing to do now. _You can dismiss this message._"
+    ),
+    "de": (
+        "EU-Data-Act-Portal: Anmeldung ändert sich um den 14.12.2026",
+        "Falls diese Integration dein Fahrzeug über das schreibgeschützte "
+        "EU-Data-Act-Portal von Volkswagen ausliest (die Rückfallebene mit "
+        "E-Mail und Passwort, wenn die normale App-Anmeldung nicht verfügbar "
+        "ist), solltest du Folgendes wissen.\n\n"
+        "Die Volkswagen Group hat für den 14. Dezember 2026 Version 2.0.0 ihres "
+        "EU-Data-Act-Dienstes angekündigt. Sie ändert die Portal-Anmeldung "
+        "(das VW Identity Kit) und kann die hier genutzte Portal-Verbindung "
+        "unterbrechen. Wenn deine Portal-Fahrzeuge um dieses Datum herum keine "
+        "Daten mehr melden, liegt das sehr wahrscheinlich an dieser Änderung und "
+        "nicht an deinem Passwort - achte auf ein Update der Integration.\n\n"
+        "Fahrzeuge mit nur einem Fahrer (ein registrierter Hauptnutzer, keine "
+        "weiteren Nutzer) sollen zudem mehr fortlaufende Daten erhalten. Dafür "
+        "würdest du deine bestehende Datenanfrage im Portal beenden und nach der "
+        "Umstellung neu anlegen.\n\n"
+        "Jetzt ist nichts zu tun. _Du kannst diese Meldung ausblenden._"
+    ),
+}
+
+
+async def async_show_euda_v2_heads_up(hass: HomeAssistant) -> None:
+    """Show the one-time EU Data Act portal 2.0.0 heads-up, only while the
+    notices gate is open.
+
+    Same gate and same once-ever store mechanics as ``async_show_welcome``: at
+    least one entry enabled and no entry with the option switched off, shown
+    once ever through a small store, and it never blocks setup. The text is
+    self-scoping, so no brand or portal runtime check is made here.
+    """
+    entries = hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+    if not gate_open(gate_signature(entries)):
+        return
+    store: Store[dict[str, bool]] = Store(hass, 1, _EUDA_V2_STORE_KEY)
+    try:
+        state = await store.async_load()
+    except Exception:  # noqa: BLE001 - unreadable store: worst case it shows once more
+        state = None
+    if isinstance(state, dict) and state.get("shown"):
+        return
+    language = (hass.config.language or "en").split("-")[0]
+    title, message = _EUDA_V2_TEXT.get(language, _EUDA_V2_TEXT["en"])
+    try:
+        from homeassistant.components.persistent_notification import (  # noqa: PLC0415
+            async_create as pn_create,
+        )
+
+        pn_create(hass, message, title=title, notification_id=EUDA_V2_NOTIFICATION_ID)
+    except Exception:  # noqa: BLE001 - a failed heads-up never blocks setup
+        _LOGGER.debug("EU Data Act 2.0.0 heads-up could not be shown", exc_info=True)
+        return
+    try:
+        await store.async_save({"shown": True})
+    except Exception:  # noqa: BLE001 - only the "shown once" guarantee is lost
+        _LOGGER.debug("EU Data Act 2.0.0 heads-up state not saved", exc_info=True)
+
+
 async def async_setup_notices(hass: HomeAssistant) -> None:
     """Start the notices once per Home Assistant run (from ``async_setup``)."""
     if NOTICES_KEY in hass.data:
@@ -640,6 +727,7 @@ async def async_setup_notices(hass: HomeAssistant) -> None:
 
     async def _async_initial_refresh(hass: HomeAssistant) -> None:
         await async_show_welcome(hass)
+        await async_show_euda_v2_heads_up(hass)
         await coordinator.async_refresh()
 
     async_at_started(hass, _async_initial_refresh)
