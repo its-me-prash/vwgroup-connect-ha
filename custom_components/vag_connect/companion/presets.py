@@ -78,6 +78,12 @@ class FieldSelector:
     # screen. Resolves to ``present_value`` when a node with this id exists.
     present_rid: str | None = None
     present_value: str = "true"
+    # #968 (We Connect 4.12.3) — the call to action has no id of its own any
+    # more: a clickable Compose view with a bare "Start" label sits inside
+    # ``cta_button_compose_view``. Names that container; the raw value is the
+    # text of every node fully inside it, so the parse decides what the label
+    # proves (see ``clima_cta_idle_off``).
+    text_in_rid: str | None = None
     # When matched via ``label_re``, where the value text comes from:
     #   "self"    → the label node's own text (e.g. "Ladung 74 %")
     #   "sibling" → the next sibling node's text (label and value are separate)
@@ -158,6 +164,12 @@ class ActionSelector:
     nav_read: str | None = None
     # Read compatibility does not establish command compatibility.
     app_versions: tuple[str, ...] | None = None
+    # #968 (We Connect 4.12.3) — the climate sheet's Settings row lost its id
+    # and sits in ``clima_menu_card_compose_view`` next to a row that is not
+    # clickable. Names that container; it matches only when EXACTLY ONE enabled
+    # clickable node lies fully inside it, so a layout with a second control
+    # there is never guessed at.
+    clickable_in_rid: str | None = None
 
 
 @dataclass(frozen=True)
@@ -487,7 +499,7 @@ _VW = BrandPreset(
             resource_id="climateTile",
             content_desc_re=(
                 r"(?:Climate|Air\s*conditioning|Klima(?:tisierung)?)[^.]*?\.\s*"
-                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft)[^.]*)"
+                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft|an\b)[^.]*)"
             ),
             parse="str",
         ),
@@ -496,7 +508,7 @@ _VW = BrandPreset(
             resource_id="climateTile",
             content_desc_re=(
                 r"(?:Climate|Air\s*conditioning|Klima(?:tisierung)?)[^.]*?\.\s*"
-                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft)[^.]*)"
+                r"([^.]*(?:on|off|running|stopped|active|ein|aus|läuft|an\b)[^.]*)"
             ),
             parse="bool_climate",
         ),
@@ -608,7 +620,7 @@ _VW = BrandPreset(
                         r"(?:Charging\s*status|Ladestatus)\b.*?\.\s*"
                         r"(Charging\s*(?:stopped|paused|complete[d]?|active)?"
                         r"|Currently\s*charging|Target\s*charge\s*level\s*reached"
-                        r"|Lädt\s*gerade"
+                        r"|Lädt\s*gerade|Laden\s*angehalten"
                         r"|Not\s*(?:charging|connected)|Ready\s*to\s*charge)\s*\.?\s*$"
                     ),
                     parse="str",
@@ -789,6 +801,41 @@ _VW = BrandPreset(
                     present_value="true",
                     parse="bool_switch",
                 ),
+                # 4.12.3 layout (#968, @donjo3 ID.3): no ``cta_start`` /
+                # ``cta_stop`` any more. An idle sheet shows a bare "Start" in
+                # ``cta_button_compose_view``. While it runs the label reads "Stopp",
+                # but older layouts showed Stop for window heating alone too, so
+                # the CTA only proves "idle" here; "running" comes from the
+                # Klimatisieren row below. An unknown label resolves to no value.
+                FieldSelector(
+                    target="climatisation_active",
+                    text_in_rid="cta_button_compose_view",
+                    parse="clima_cta_idle_off",
+                ),
+                FieldSelector(
+                    target="window_heating_front",
+                    text_in_rid="cta_button_compose_view",
+                    parse="clima_cta_idle_off",
+                ),
+                FieldSelector(
+                    target="climate_remaining_time_min",
+                    text_in_rid="cta_button_compose_view",
+                    parse="clima_cta_idle_zero",
+                ),
+                # 4.12.3 running (#968, @donjo3): the "Klimatisieren" row of
+                # ``clima_menu_card_compose_view`` reads "Aktiv • 26 min" (NBSP
+                # around the bullet) while the air conditioning runs. Its other
+                # texts ("Klimatisieren", "Einstellungen") resolve to nothing.
+                FieldSelector(
+                    target="climatisation_active",
+                    text_in_rid="clima_menu_card_compose_view",
+                    parse="clima_function_state",
+                ),
+                FieldSelector(
+                    target="climate_remaining_time_min",
+                    text_in_rid="clima_menu_card_compose_view",
+                    parse="clima_remaining_min",
+                ),
                 # 2. ``cta_stop`` is also shown for window heating alone. The Mk8
                 #    row says which: "Active" (+ " • N min") or "Off" (disabled
                 #    while window heating runs alone). The picker layout names the
@@ -886,6 +933,7 @@ _VW = BrandPreset(
                 ActionSelector(
                     action="open_climate_settings",
                     resource_id="clima_settings_compose_view",
+                    clickable_in_rid="clima_menu_card_compose_view",
                 ),
             ),
             values=(
@@ -1487,11 +1535,12 @@ def coerce(parse: str, raw: str | None) -> object | None:
         # v4.4.0 (#968) — the climate tile narrates its own state; "off",
         # "stopped" and "aus" are the negatives, and they are checked first so
         # "Climate control off" cannot match the positive verb in front of it.
+        # German "An" (4.12.3, "Vorklimatisierung. An.", #968) is the positive.
         if re.search(
             r"(?:\boff\b|stopped|not\s*running|\baus\b|beendet|gestoppt)", raw, re.I
         ):
             return False
-        if re.search(r"(?:\bon\b|running|active|\bein\b|läuft|aktiv)", raw, re.I):
+        if re.search(r"(?:\bon\b|running|active|\bein\b|\ban\b|läuft|aktiv)", raw, re.I):
             return True
         return None
     if parse == "clima_function_state":
@@ -1503,6 +1552,13 @@ def coerce(parse: str, raw: str | None) -> object | None:
         if re.match(r"\s*(?:Activ|Aktiv)", raw, re.I):
             return True
         return None
+    if parse in ("clima_cta_idle_off", "clima_cta_idle_zero"):
+        # 4.12.3 call to action: the bare label "Start" means nothing runs,
+        # exactly like ``cta_start`` on the older sheets. Any other label is
+        # unknown (the running one has not been captured), never "running".
+        if raw.strip().casefold() != "start":
+            return None
+        return False if parse == "clima_cta_idle_off" else 0
     if parse == "clima_autom":
         return True if re.match(r"\s*Auto(?:m\b|m\.|matic|matisch)", raw, re.I) else None
     if parse in ("clima_mode_window_heating", "clima_ac_mode"):
