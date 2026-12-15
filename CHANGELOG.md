@@ -46,11 +46,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
-### Hinzugefügt / Added
-
-- **Per-seat climate selection for Audi and VW EU (#2395).** Four config switches per car — Climate Seat Front Left/Right and Rear Left/Right — store which seats the next climate start heats. The choice is kept per car and survives a restart, so turning climate on from the entity or the `start_climatisation` service (or an automation) pre-heats exactly the chosen seats via the rich climate payload. No seat selected keeps the previous behaviour, a brand guard leaves other backends untouched, and the `start_climate_control` service already carried the per-seat fields. <!-- no-credit: feature built in-house, no external reporter -->
 ### Added / Hinzugefügt
 
+- **Per-seat climate selection for Audi and VW EU (#2395).** Four config switches per car — Climate Seat Front Left/Right and Rear Left/Right — store which seats the next climate start heats. The choice is kept per car and survives a restart, so turning climate on from the entity or the `start_climatisation` service (or an automation) pre-heats exactly the chosen seats via the rich climate payload. No seat selected keeps the previous behaviour, a brand guard leaves other backends untouched, and the `start_climate_control` service already carried the per-seat fields. <!-- no-credit: feature built in-house, no external reporter -->
 - **Heads-up for the EU Data Act portal sign-in change around 14 December 2026 (#2386).** Owners using the read-only EU Data Act portal fallback get a one-time notification: Volkswagen Group has announced version 2.0.0 of the portal for around 14 December 2026, changing how the portal sign-in works and adding more continuous data for single-user vehicles. Nothing to do now — watch for an integration update. Shown once, and only while the portal fallback is in use. <!-- no-credit: maintainer prep from Volkswagen's published 2.0.0 portal announcement -->
 
 ### Behoben / Fixed
