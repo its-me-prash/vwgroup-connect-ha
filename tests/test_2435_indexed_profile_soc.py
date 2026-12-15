@@ -31,7 +31,15 @@ def test_indexed_soc_stays_profile_specific() -> None:
         {"profile_index": 2, "target_soc_pct": 80, "min_battery_soc_pct": 20},
     ]
     assert "profile_state_report.profiles.[2].target_soc" not in d.raw_unmapped_fields
-    assert "profile_state_report.profiles.[2].future_setting" in d.raw_unmapped_fields
+    # 5.13.0 (#2435): the residual eu_data_act_profiles sweep now consumes
+    # un-named profile leaves like future_setting so the Scout stops re-filing
+    # them. The SoC mapper above is unaffected — it still maps only minimum/
+    # target SoC (see eu_data_act_profile_soc assertion above). An out-of-range
+    # SoC leaf is a NAMED family the sweep leaves alone, so it stays discoverable.
+    assert "profile_state_report.profiles.[2].future_setting" not in d.raw_unmapped_fields
+    assert d.eu_data_act_profiles == [
+        {"profile_index": 2, "fields": {"future_setting": "1"}},
+    ]
     assert "profile_state_report.profiles.[3].target_soc" in d.raw_unmapped_fields
 
 

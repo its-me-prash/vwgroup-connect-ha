@@ -762,6 +762,9 @@
       "eu_data_act_profile_current": {
         "name": "Modalità di corrente dei profili di ricarica (EU Data Act)"
       },
+      "eu_data_act_profiles": {
+        "name": "Dettagli dei profili di ricarica (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Timer e fasce di ricarica segnalati (EU Data Act)"
       },

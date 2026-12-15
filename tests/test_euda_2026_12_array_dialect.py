@@ -118,6 +118,56 @@ def test_2026_12_array_dialect_maps_existing_fields() -> None:
     assert data.notifications_count == 2
 
 
+def test_2026_12_array_dialect_never_overwrites_existing() -> None:
+    """Fill-if-empty: an existing value (old dialect) always wins.
+
+    The regression this guards: a user whose car still ships the old flat
+    dialect, or whose value arrived through the UUID walker, must keep the
+    exact value and its recorded freshness. If the array fallback overwrote
+    it, the Home Assistant entity would jump to a different reading on the
+    same ``unique_id`` — breaking the long-term-statistics series (e.g. the
+    range history) and any automation that watches these states. The array
+    export here carries DIFFERENT values; none may land.
+    """
+    data = VehicleData(vin=VIN)
+    # Values as if the primary walker (old dialect / UUID) already set them.
+    data.range_km = 200
+    data.electric_range_km = 210
+    data.doors_open = False
+    data.doors_locked = False
+    data.doors_individual = {"frontLeft": False}
+    data.windows_open = False
+    data.windows_individual = {"frontLeft": True}
+    data.plug_connected = True
+    data.plug_state = "PLUG_CONNECTION_STATE_CONNECTED"
+    data.plug_lock_state = "PLUG_LOCK_STATE_LOCKED"
+    data.service_due_in_days = 10
+    data.notifications_count = 0
+    # #2072 range_km reconcile stamp, as _set_freshness would have recorded it.
+    data.field_captured_ts["range_km"] = "2026-12-10T08:00:00Z"
+    data.field_captured_inherited["range_km"] = False
+
+    # The array export (_fields) would set range_km=149, doors_open=True, etc.
+    # on an empty object. On this pre-filled one, nothing may change.
+    map_dataset_to_vehicle_data(_fields(), data)
+
+    assert data.range_km == 200  # not 149 — the series keeps counting
+    assert data.electric_range_km == 210
+    assert data.doors_open is False
+    assert data.doors_locked is False
+    assert data.doors_individual["frontLeft"] is False  # not flipped to True
+    assert data.windows_open is False
+    assert data.windows_individual["frontLeft"] is True
+    assert data.plug_connected is True
+    assert data.plug_state == "PLUG_CONNECTION_STATE_CONNECTED"
+    assert data.plug_lock_state == "PLUG_LOCK_STATE_LOCKED"
+    assert data.service_due_in_days == 10
+    assert data.notifications_count == 0
+    # The freshness/reconcile stamp the array fallback never touches survives.
+    assert data.field_captured_ts["range_km"] == "2026-12-10T08:00:00Z"
+    assert data.field_captured_inherited["range_km"] is False
+
+
 def test_2026_12_array_dialect_is_fully_consumed() -> None:
     """Every new leaf is consumed, so the Scout has nothing left to report."""
     data = map_dataset_to_vehicle_data(_fields(), VehicleData(vin=VIN))

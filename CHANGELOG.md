@@ -46,13 +46,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.13.0] - 2026-12-16 — "Full picture / Vollständiges Bild"
+
 ### Added
 
 - **EU Data Act (#2435):** report the indexed charging profiles' MAX or REDUCED current modes in a separate read-only diagnostic sensor, without inferring amperage, an active profile, or modifying global charging settings. Unknown or contested values remain discoverable. Thanks to @krsnak.
 - **EU Data Act (#2435):** read-only diagnostic sensor for reported vehicle timers, profile timers and preferred charging windows. Exposes only documented observations, preserving profile and slot indices separately from timer IDs; never infers an active profile or changes the live departure timers. Thanks to @krsnak.
 - **EU Data Act (#2435):** read-only diagnostic sensor for reported indexed charging plug positions, flap lock states and infrastructure states. Keeps array slots separate from primary/secondary port numbering and existing connection and lock fields. Invalid, unknown and conflicting observations remain discoverable. Thanks to @krsnak.
-
 - **EU Data Act (#2435):** read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable. Thanks to @krsnak.
+- **EU Data Act (#2435):** a residual read-only diagnostic sensor that sweeps up the remaining per-profile leaves (profile type, per-profile options and uuid) the named EU Data Act profile sensors above do not claim, so the Vehicle Data Scout stops re-filing them. Observation only: it never aliases the global charging target or current, leaves each named family (SoC, current mode, timers, windows) to its own sensor, and keeps invalid or contested values discoverable. <!-- no-credit: maintainer follow-up consolidating the #2435 profile sensors -->
+
 ### Behoben / Fixed
 
 - **EU Data Act: the 2026-12-15 continuous export switched to array-shaped datasets, so doors, windows, the charging plug, service intervals and the range fallback are parsed again (#2422).** The export replaced flat names such as `open_state_front_left_door`, `state_*_window_lifter`, `plugStatusItem.plugConnectionState` and `maintenance_interval__time_until_inspection` with `doors.[n]`, `windows.[n]`, `plug_states.[0]`, `service_maintenances.[n]` and `battery_state_report.cruising_ranges.[0]`; the old mapper did not read them, so those entities stayed empty. Missing `open` values stay unknown, never `False`. The new notification count is filled (the export has no subject/severity), and the read-only speed-limit/speed-threshold/timer datasets are consumed so the Vehicle Data Scout stops re-reporting them. The new fields are not in the V6.0 dictionary and are documented as observed 2026-12-15 in `docs/research/euda-2026-12-array-dialect.md`. Thanks @TheWildBear.

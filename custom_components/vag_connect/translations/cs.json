@@ -756,6 +756,9 @@
       "eu_data_act_profile_current": {
         "name": "Nabíjecí proud profilů (EU Data Act)"
       },
+      "eu_data_act_profiles": {
+        "name": "Podrobnosti nabíjecích profilů (EU Data Act)"
+      },
       "eu_data_act_timer_slots": {
         "name": "Hlášené časovače a nabíjecí okna (EU Data Act)"
       },
