@@ -1262,6 +1262,9 @@
       "charge_time_display": {
         "name": "Ladezeit-Details"
       },
+      "eu_data_act_plug_details": {
+        "name": "Gemeldete Ladeanschlussdetails (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Ladeklappe 1 Verriegelung"
       },
