@@ -93,6 +93,12 @@ class H2TooManyRedirects(TooManyRedirects):
         Exception.__init__(self, "too many redirects")
         self.history = history
 
+    def __str__(self) -> str:
+        # The aiohttp parent's __str__ reads self.status/self.message, which this
+        # lightweight subclass does not carry. Without this override str(err)
+        # raises AttributeError and turns a redirect loop into "Unknown error".
+        return "too many redirects"
+
 
 class H2TransportError(ClientError):
     """An httpx transport failure, re-raised as the ``ClientError`` the call

@@ -206,6 +206,14 @@ class VwDeReauthMixin:
             _LOGGER.debug("Website authproxy OTP step rejected the code")
             raise ValueError("invalid_otp") from err
         except Exception as err:  # noqa: BLE001
+            # Type only: some auth exceptions (H2TooManyRedirects) raise from
+            # their own __str__ when it touches a missing ``status`` attribute.
+            # Logging str(err) here turned a redirect loop into an
+            # "Unknown error" and hid the real exception class.
+            _LOGGER.error(
+                "Website authproxy OTP unexpected error: %s",
+                type(err).__name__,
+            )
             raise ValueError("cannot_connect") from err
         finally:
             await self._ovw_close_session()

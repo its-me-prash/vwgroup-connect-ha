@@ -961,14 +961,18 @@ class CariadBaseClient:
                 session, self._email, self._password,
             )
             connector.import_cookies(cookies)
-            # Resume via the prompt=none SILENT re-authorize (connector.refresh):
-            # a live Auth0 SSO cookie re-mints the portal session WITHOUT ever
-            # touching the OTP path (which only lives on the interactive login).
-            # refresh() raises if the SSO is dead — then it's a genuine re-add,
-            # surfaced as a Repair. It NEVER calls begin_login, so no OTP-email
-            # storm on reload. (Mechanism mirrors the rafaelhutter portal client.)
+            # Use a persisted session as-is when it still answers: re-running
+            # the login trigger mints a NEW portal session, and on a freshly
+            # re-added channel that second mint can be refused by the live VCF
+            # read even though the persisted session was fine. The read-only
+            # probe is one cheap GET; only a dead session falls through to the
+            # prompt=none SILENT re-authorize (which re-mints from the Auth0 SSO
+            # cookie without touching the OTP path). refresh() raises if the SSO
+            # is dead — then it's a genuine re-add, surfaced as a Repair. It
+            # NEVER calls begin_login, so no OTP-email storm on reload.
             try:
-                await connector.refresh()
+                if (await connector.session_alive()) is not True:
+                    await connector.refresh()
             except AuthProxyUnavailableError as err:
                 # v4.10.0 (#1679/#1313) — the SITE failed, not the session. Do
                 # NOT arm _supplementary_needs_reauth and do not tell anyone to

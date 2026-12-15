@@ -41,6 +41,12 @@ def _conn() -> WebsiteAuthProxyConnector:
     c._should_probe_position = MagicMock(return_value=False)
     c._should_probe_soh = MagicMock(return_value=False)
     c._should_probe_measurements = MagicMock(return_value=False)
+    # The dedicated VCF measurements read is a separate, time-gated core read
+    # (``_measurements_due``, not the experimental probe above). This file tests
+    # the charging/maintenance/fuel guard, not that read, so disable it here —
+    # otherwise it consumes an extra ``_get_json`` the exact side-effect lists
+    # below do not account for.
+    c._measurements_due = MagicMock(return_value=False)
     return c
 
 

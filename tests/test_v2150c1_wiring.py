@@ -79,6 +79,10 @@ class TestArmSupplementary:
         conn = MagicMock()
         conn.import_cookies = MagicMock()
         conn.refresh = AsyncMock()  # prompt=none silent resume succeeds
+        # #2382 — the resume now probes session_alive() first and only falls
+        # back to the silent refresh when the persisted session is dead. Return
+        # False so this test keeps exercising that refresh path.
+        conn.session_alive = AsyncMock(return_value=False)
         conn.begin_login = AsyncMock()
         with patch("aiohttp.ClientSession", return_value=sess), \
              patch(_CONN_PATH, return_value=conn) as ctor:

@@ -279,3 +279,33 @@ def test_export_then_import_round_trip() -> None:
     importer.import_cookies(exported)
     injected = {name for name, _url in dst.updated}
     assert injected == {"sess", "idp"}
+
+
+@pytest.mark.asyncio
+async def test_export_keeps_path_scoped_authproxy_session_cookies() -> None:
+    """The login sets SESSION/salt with Path=/app/authproxy/ — export must keep them.
+
+    A root-only ``filter_cookies(https://www.volkswagen.de/)`` does not match a
+    cookie scoped to the authproxy path, so the persisted list lost the website
+    session and a restart/resume answered 4004 missingUserConsent. aiohttp's
+    filtered morsel carries no path, so the export widens it to ``/``; what
+    matters is that the pair is no longer dropped.
+    """
+    import aiohttp
+    from types import SimpleNamespace
+    from yarl import URL
+
+    jar = aiohttp.CookieJar()
+    jar.update_cookies(
+        {"SESSION": "website-session", "salt": "website-salt"},
+        response_url=URL("https://www.volkswagen.de/app/authproxy/"),
+    )
+    session = SimpleNamespace(cookie_jar=jar)
+    conn = WebsiteAuthProxyConnector(session, "u@x.z", "pw")  # type: ignore[arg-type]
+
+    exported = {c["name"]: c for c in conn.export_cookies()}
+
+    assert "SESSION" in exported
+    assert "salt" in exported
+    assert exported["SESSION"]["domain"] == "www.volkswagen.de"
+    assert exported["salt"]["domain"] == "www.volkswagen.de"
