@@ -18,7 +18,9 @@ gating and additive contracts are in ``test_1712_auth0_additional_channel``):
 * the base client refreshes an ``auth0`` session at Auth0 — not at the IDK
   endpoint — and a passwordless ``auth0`` entry never re-runs the walled
   password login;
-* images are skipped on an ``auth0`` session;
+* an ``auth0`` session tries the AZS image exchange with its id_token and, if
+  that is refused, falls back to fetching the model name only via a
+  renderPictures-free vgql query (#2051, #1712);
 * the config flow routes a brand's browser login to the new step, attaches a
   sign-in for a known account to the existing entry (keeping its password for
   the portal), creates a new entry otherwise, and gives an Audi-capable reauth
@@ -402,25 +404,78 @@ def test_the_auth0_branch_sits_before_the_generic_idk_refresh() -> None:
     assert src.index('strategy == "auth0"') < src.rindex("self._auth.refresh(")
 
 
-def test_images_are_skipped_on_an_auth0_session_without_touching_azs_or_vgql(
+def test_auth0_images_try_the_azs_exchange_with_the_id_token(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Measured live: the AZS proxy refuses the Auth0 token and vgql answers
-    401 for every ``vehicle { … }`` sub-field. So neither is called, the image
-    map is empty, and the reason is logged once — not on every poll."""
+    """#2051 — a browser (Auth0) session now tries the AZS exchange with its
+    ``id_token`` (not the ``access_token`` the walling measurement used). On
+    success the images populate and the attempt is logged once."""
     c = _auth0_client()
     c._tokens = TokenSet(
         access_token="A0", refresh_token="r", id_token=ID_TOKEN, strategy="auth0",
     )
 
-    async def _no_azs() -> str | None:  # pragma: no cover
-        raise AssertionError("the AZS proxy must not be called for an Auth0 session")
+    seen: dict[str, Any] = {}
+
+    async def _azs(token: str | None = None) -> str | None:
+        seen["token"] = token
+        return "AZS-OK"
 
     class _Fetcher:
-        def __init__(self, session: Any) -> None:  # pragma: no cover
-            raise AssertionError("vgql must not be called for an Auth0 session")
+        def __init__(self, session: Any) -> None:
+            pass
 
-    c._exchange_azs_token = _no_azs  # type: ignore[method-assign]
+        async def fetch_image_data(self, *a: Any, **k: Any) -> dict[str, Any]:
+            return {"VIN1": SimpleNamespace()}
+
+    c._exchange_azs_token = _azs  # type: ignore[method-assign]
+    import custom_components.vag_connect.cariad.api.audi as audi_mod
+
+    orig = audi_mod.VehicleImageFetcher
+    audi_mod.VehicleImageFetcher = _Fetcher  # type: ignore[misc]
+    try:
+        with caplog.at_level("INFO"):
+            asyncio.run(c.fetch_images())
+    finally:
+        audi_mod.VehicleImageFetcher = orig  # type: ignore[misc]
+
+    assert seen["token"] == ID_TOKEN, (
+        "the exchange must be tried with the Auth0 id_token, not the access_token"
+    )
+    assert list(c._image_data) == ["VIN1"]
+    assert sum("WAS accepted" in r.message for r in caplog.records) == 1
+
+
+def test_auth0_images_fall_back_to_the_model_name_when_the_id_token_is_refused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#1712 + #2051 — if the AZS exchange refuses the id_token too, render images
+    stay unavailable, but a renderPictures-free (``names_only``) vgql query still
+    fetches the model name with the Auth0 token, so the car shows its model
+    instead of a bare "Audi". The reason is logged once — not per poll."""
+    c = _auth0_client()
+    c._tokens = TokenSet(
+        access_token="A0", refresh_token="r", id_token=ID_TOKEN, strategy="auth0",
+    )
+
+    async def _azs(token: str | None = None) -> str | None:
+        assert token == ID_TOKEN
+        return None
+
+    calls: list[dict[str, Any]] = []
+
+    class _Fetcher:
+        def __init__(self, session: Any) -> None:
+            pass
+
+        async def fetch_image_data(
+            self, access_token: str, brand: str, **kw: Any
+        ) -> dict[str, Any]:
+            calls.append({"access_token": access_token, "brand": brand, **kw})
+            return {"WAUZZZ": SimpleNamespace(long_name="Audi A4 Avant 2.0 TDI", image_urls={})}
+
+    c._exchange_azs_token = _azs  # type: ignore[method-assign]
+    c._mbb_country_from_id_token = lambda: "DE"  # type: ignore[method-assign]
     import custom_components.vag_connect.cariad.api.audi as audi_mod
 
     orig = audi_mod.VehicleImageFetcher
@@ -431,8 +486,48 @@ def test_images_are_skipped_on_an_auth0_session_without_touching_azs_or_vgql(
             asyncio.run(c.fetch_images())
     finally:
         audi_mod.VehicleImageFetcher = orig  # type: ignore[misc]
+
+    # id_token refused → fall back to a names-only vgql fetch so the model name
+    # still shows; called once per poll (two polls → two calls), with the Auth0
+    # access token and the app-api header shape. The reason is logged once.
+    assert len(calls) == 2
+    assert calls[0]["access_token"] == "A0"
+    assert calls[0]["names_only"] is True
+    assert calls[0]["app_api"] is True
+    assert calls[0]["brand"].lower() == "audi"
+    assert c._image_data["WAUZZZ"].long_name == "Audi A4 Avant 2.0 TDI"
+    assert sum(
+        "not accepted for the image token exchange" in r.message
+        for r in caplog.records
+    ) == 1
+
+
+def test_auth0_model_name_falls_back_to_empty_when_backend_returns_no_media() -> None:
+    """Safe-by-construction: if the Auth0 names-only query still returns nothing
+    (the backend gives no media after all), the image map is the same empty map
+    as before — no regression over the old skip."""
+    c = _auth0_client()
+    c._tokens = TokenSet(
+        access_token="A0", refresh_token="r", id_token=ID_TOKEN, strategy="auth0",
+    )
+
+    class _EmptyFetcher:
+        def __init__(self, session: Any) -> None:
+            pass
+
+        async def fetch_image_data(self, *a: Any, **k: Any) -> dict[str, Any]:
+            return {}
+
+    c._mbb_country_from_id_token = lambda: "DE"  # type: ignore[method-assign]
+    import custom_components.vag_connect.cariad.api.audi as audi_mod
+
+    orig = audi_mod.VehicleImageFetcher
+    audi_mod.VehicleImageFetcher = _EmptyFetcher  # type: ignore[misc]
+    try:
+        asyncio.run(c.fetch_images())
+    finally:
+        audi_mod.VehicleImageFetcher = orig  # type: ignore[misc]
     assert c._image_data == {}
-    assert sum("not available on a browser" in r.message for r in caplog.records) == 1
 
 
 def test_qr_signin_live_knows_the_browser_sign_in() -> None:

@@ -630,6 +630,89 @@ def _consent_form_fields(html: str) -> tuple[list[tuple[str, str]], str | None]:
     return parser.pairs, parser.action
 
 
+def _terms_fields_from_model(
+    html: str,
+) -> tuple[list[tuple[str, str]], str | None]:
+    """Rebuild the terms-and-conditions POST body for the CLIENT-RENDERED variant.
+
+    #2399 — on some portal clients the T&C page is rendered by the page's own
+    script (``useClientRendering: true``) with no ``<form>``/``<input>`` in the
+    HTML, so ``_consent_form_fields`` finds nothing and the accept can never
+    proceed. The fields the page's script submits come from the ``templateModel``
+    and the page ``csrf_token`` instead. This mirrors that body exactly: for each
+    legal document (skipping ``importerTermsOfUse``) the seven ordered
+    ``legalDocuments[i].*`` fields — with the three booleans sent as ``"yes"`` /
+    ``"no"`` STRINGS, not ``true``/``false`` — then ``_csrf`` / ``relayState`` /
+    ``hmac``. The form action is ``/signin-service/v1/<clientId>/terms-and-conditions``
+    taken from ``clientLegalEntityModel.clientId``.
+
+    Returns ``([], None)`` when the model carries no legal documents, so the
+    caller still fails loudly (and leaves it to the typed Repair) rather than
+    POSTing an empty body on a page we could not read.
+    """
+    model = _extract_template_model(html)
+    # The templateModel is untrusted page content: a wrong-typed ``legalDocuments``
+    # (not a list) or ``clientLegalEntityModel`` (not a dict) must not crash the
+    # login — guard the types rather than assume them.
+    raw_docs = model.get("legalDocuments")
+    docs = (
+        [
+            d
+            for d in raw_docs
+            if isinstance(d, dict) and d.get("name") != "importerTermsOfUse"
+        ]
+        if isinstance(raw_docs, list)
+        else []
+    )
+    if not docs:
+        return [], None
+
+    def _yn(value: Any) -> str:
+        # The flags arrive as JSON true/false; a firmware that ships them as
+        # strings must not read "false"/"no" as consent (plain truthiness would).
+        if isinstance(value, str):
+            return "yes" if value.strip().lower() in ("true", "yes", "1", "on") else "no"
+        return "yes" if value else "no"
+
+    def _s(value: Any) -> str:
+        # A JSON null on a present key serialises as an empty field, not "None".
+        return "" if value is None else str(value)
+
+    pairs: list[tuple[str, str]] = []
+    for i, doc in enumerate(docs):
+        pairs += [
+            (f"legalDocuments[{i}].name", _s(doc.get("name"))),
+            (f"legalDocuments[{i}].language", _s(doc.get("language"))),
+            (f"legalDocuments[{i}].version", _s(doc.get("version"))),
+            (f"legalDocuments[{i}].updated", _yn(doc.get("updated"))),
+            (f"legalDocuments[{i}].countryCode", _s(doc.get("countryCode"))),
+            (f"legalDocuments[{i}].skippable", _yn(doc.get("skippable"))),
+            (f"legalDocuments[{i}].declinable", _yn(doc.get("declinable"))),
+        ]
+    csrf = _extract_csrf(html)
+    if csrf:
+        pairs.append(("_csrf", csrf))
+    if model.get("relayState"):
+        pairs.append(("relayState", _s(model.get("relayState"))))
+    if model.get("hmac"):
+        pairs.append(("hmac", _s(model.get("hmac"))))
+    cle = model.get("clientLegalEntityModel")
+    client_id = cle.get("clientId") if isinstance(cle, dict) else None
+    # Only a clientId free of URL-control characters may be built into the POST
+    # path — ``/``, ``?``, ``#``, ``\`` or whitespace could reshape the target
+    # (and divert _csrf/hmac/relayState). The real portal client is
+    # ``<uuid>@apps_vw-dilab_com``, which never carries them.
+    if not (isinstance(client_id, str) and client_id
+            and not set(client_id) & set("/?#\\ \t")):
+        client_id = None
+    action = (
+        f"/signin-service/v1/{client_id}/terms-and-conditions"
+        if client_id
+        else None
+    )
+    return pairs, action
+
+
 def _login_error(html: str) -> str | None:
     """Return a human-readable login error from the page, if present."""
     model = _extract_template_model(html)
@@ -7253,6 +7336,15 @@ class EUDataActConnector:
         # this is not an acceptable T&C form and a POST would just 400.
         names = {n for n, _ in pairs}
         if not ({"_csrf", "hmac", "relayState"} & names):
+            # #2399 — a client-rendered T&C page (``useClientRendering: true``)
+            # ships no <form>/<input>, so there is nothing to scrape. Rebuild
+            # the body the page's own script would submit, from the
+            # templateModel + page csrf, and accept it the same way.
+            rebuilt, rebuilt_action = _terms_fields_from_model(terms_html)
+            if rebuilt:
+                pairs, action = rebuilt, rebuilt_action
+                names = {n for n, _ in pairs}
+        if not ({"_csrf", "hmac", "relayState"} & names):
             _LOGGER.debug(
                 "EU Data Act portal: T&C page at %s carried no form fields — "
                 "cannot auto-accept, leaving to classifier",
@@ -7443,12 +7535,17 @@ class EUDataActConnector:
                 headers={**headers, "Referer": signin_url},
             )
         elif "hmac" not in fields:
-            # Neither shape. Keep failing loudly and keep printing the field
-            # names: that list is what let the reporters on #1947 identify the
-            # new page from the outside before anyone had read the code.
-            raise AuthenticationError(
-                "EU Data Act portal: could not parse the sign-in form "
-                f"(fields: {sorted(fields)})"
+            # Neither shape: the FIRST sign-in page is neither the two-step nor
+            # the single-page form. The portal/IDP sign-in form changed (EU Data
+            # Act 2.0.0, planned 2026-12-14, is a known trigger). No credential
+            # has been sent yet, so this is NEVER a wrong password: raise the
+            # non-credential PortalInteractionRequiredError so the UI says the
+            # portal sign-in changed, not "check your password". Keep printing
+            # the field names: that list is what let the reporters on #1947
+            # identify the new page from the outside before anyone read the code.
+            raise PortalInteractionRequiredError(
+                "EU Data Act portal: the sign-in form was not recognised — the "
+                f"portal sign-in flow may have changed (fields: {sorted(fields)})"
             )
         else:
             # 2a. POST email (identifier step).
@@ -7471,9 +7568,19 @@ class EUDataActConnector:
             fields2, action2 = _login_fields(authenticate_html)
             if "hmac" not in fields2:
                 err = _login_error(authenticate_html)
-                raise AuthenticationError(
-                    err or "EU Data Act portal: no password form returned "
-                    "(check email address or the login flow changed)"
+                if err:
+                    # The IDP reported something machine-readable (typically a
+                    # credential problem): keep the credential catch-all.
+                    raise AuthenticationError(err)
+                # No password form and no reported error: the identifier step
+                # came back as a page we do not recognise. A wrong e-mail does
+                # not land here (it re-renders the identifier step WITH its
+                # token, or lands with password_invalid after the password POST);
+                # this is a changed/stuck sign-in flow (EU Data Act 2.0.0, planned
+                # 2026-12-14). Raise the non-credential error, not "check password".
+                raise PortalInteractionRequiredError(
+                    "EU Data Act portal: the identifier step did not return a "
+                    "password form (the portal sign-in flow may have changed)"
                 )
             fields2["email"] = email
             fields2["password"] = password

@@ -820,11 +820,15 @@ class SkodaClient(CariadBaseClient):
             # This is the allowlisted label, not the upstream body or URL.
             self._note_official_read_outcome(vin, str(err))
             return None
-        except AuthenticationError:
+        except AuthenticationError as err:
             # #2284 — this car's key was rejected (expired, or bound to another
             # car). That says nothing about the other keys, so it does not start
             # the channel-wide pause; the car is asked again on the next poll.
-            self._note_official_read_outcome(vin, "401 key rejected")
+            # Surface the precise, PII-free reason when the client supplied one
+            # (SkodaOfficialKeyRejected.label), else the generic fallback.
+            self._note_official_read_outcome(
+                vin, getattr(err, "label", None) or "401 key rejected"
+            )
             return None
         except Exception as err:  # noqa: BLE001
             # #2165 — a rate-limit answer already blocks THIS VIN's key for the

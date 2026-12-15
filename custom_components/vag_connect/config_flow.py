@@ -234,6 +234,20 @@ _LITERS_SELECTOR = NumberSelector(
 _BOOL_SELECTOR = BooleanSelector()
 
 
+def _valid_ipv4_port(value: str) -> bool:
+    """True for an ``IPv4:port`` pairing address (local validation, #968)."""
+    import ipaddress  # noqa: PLC0415
+
+    host, sep, port = value.rpartition(":")
+    if not sep or not host or not port.isdigit():
+        return False
+    try:
+        ipaddress.IPv4Address(host)
+    except ValueError:
+        return False
+    return 1 <= int(port) <= 65535
+
+
 # ── Credential validation ─────────────────────────────────────────────────────
 
 async def _validate_credentials(
@@ -3752,6 +3766,8 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         self._oobd_pending_options: dict[str, Any] = {}
         # Options stashed while the "switch to volkswagen.de only" confirm step runs.
         self._ovo_pending_options: dict[str, Any] = {}
+        # #968 — options stashed while the companion pairing step runs.
+        self._ocp_pending_options: dict[str, Any] = {}
         # Spritmonitor.de charging log: options stashed while its two steps
         # run, plus the token and the logbook tanks the first step read.
         self._osm_pending_options: dict[str, Any] = {}
@@ -3920,6 +3936,9 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
             # is applied right here for the same reason: a sub-flow further
             # down returns early, and the request must not be lost with it.
             _link_obd = bool(user_input.pop("link_obd_source", False))
+            # #968 — companion pairing action switch: popped here so it is never
+            # stored as an option, whatever else the same submit carried.
+            _do_companion_pair = bool(user_input.pop("companion_pair", False))
             # Spritmonitor.de setup switch: popped here, before any branch can
             # return, so it is never stored as an option.
             _setup_spritmonitor = bool(user_input.pop("spritmonitor_setup", False))
@@ -3975,6 +3994,11 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
             if _setup_spritmonitor and self._spritmonitor_possible():
                 self._osm_pending_options = dict(user_input)
                 return await self.async_step_spritmonitor()
+            # #968 — pair the companion phone with the add-on from HA. The pairing
+            # code/address are collected in the sub-step and never stored.
+            if _do_companion_pair and self._companion_addon_entry():
+                self._ocp_pending_options = dict(user_input)
+                return await self.async_step_companion_pair()
             # b11 — OFF-switch for the supplementary channels. Without this a
             # channel could only ever be ADDED (the toggles above route on True),
             # so a stuck/dead/redundant supplementary kept failing every restart
@@ -4353,6 +4377,9 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         # reports finished charging sessions with their energy.
         if self._spritmonitor_possible():
             schema[vol.Optional("spritmonitor_setup", default=False)] = _BOOL_SELECTOR
+        # #968 — pairing action, only for an add-on companion entry.
+        if self._companion_addon_entry():
+            schema[vol.Optional("companion_pair", default=False)] = _BOOL_SELECTOR
         if current_data.get(CONF_DRIVEPULSE_LINKS):
             schema[vol.Optional(
                 "remove_obd_source", default=False,
@@ -5176,6 +5203,90 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                     DeviceSelectorConfig(integration="drivepulse")
                 ),
             }),
+            errors=errors,
+        )
+
+    # ── #968: companion add-on pairing from Home Assistant ──────────────────
+
+    def _companion_addon_entry(self) -> bool:
+        """True for a companion entry that reaches the phone via the add-on."""
+        from .const import (  # noqa: PLC0415
+            CONF_COMPANION_USE_ADDON,
+            is_companion_entry_data,
+        )
+
+        data = self._config_entry.data
+        return bool(
+            is_companion_entry_data(data) and data.get(CONF_COMPANION_USE_ADDON)
+        )
+
+    async def async_step_companion_pair(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Hand a wireless-debugging pairing code to the ADB Bridge add-on.
+
+        #968 — the HA Supervisor writes the add-on's options only at start, so
+        pairing through the add-on's options needs a restart. This forwards the
+        six-digit code (and the pairing IPv4:port when the add-on knows more than
+        one endpoint) straight to the running add-on's /pair, so no restart is
+        needed. The code and address are validated locally, sent once, and NEVER
+        stored in the entry or logged; on accept the user watches the companion
+        status sensor for the outcome.
+        """
+        import asyncio  # noqa: PLC0415
+
+        from .companion.addon_transport import AddOnAdbTransport  # noqa: PLC0415
+        from .companion.transport import CompanionTransportError  # noqa: PLC0415
+        from .const import (  # noqa: PLC0415
+            CONF_ADB_HOST,
+            CONF_ADB_PORT,
+            CONF_COMPANION_ADDON_TOKEN,
+            DEFAULT_COMPANION_ADDON_PORT,
+        )
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            code = (user_input.get("pairing_code") or "").strip()
+            address = (user_input.get("pairing_address") or "").strip()
+            if not (code.isdigit() and len(code) == 6):
+                errors["pairing_code"] = "companion_pair_code_invalid"
+            elif address and not _valid_ipv4_port(address):
+                errors["pairing_address"] = "companion_pair_address_invalid"
+            else:
+                data = self._config_entry.data
+                host = (data.get(CONF_ADB_HOST) or "").strip()
+                port = int(data.get(CONF_ADB_PORT) or DEFAULT_COMPANION_ADDON_PORT)
+                token = data.get(CONF_COMPANION_ADDON_TOKEN) or ""
+                transport = AddOnAdbTransport(host, port, token=token)
+                try:
+                    await transport.pair(code, address)
+                except CompanionTransportError as err:
+                    # Only the exception TYPE is logged — its text can carry an
+                    # IP or serial, and the code/address never go near the log.
+                    _LOGGER.debug(
+                        "Companion pairing request failed (%s)", type(err).__name__
+                    )
+                    errors["base"] = "companion_pair_failed"
+                else:
+                    # Accepted; the add-on pairs in the background. Persist only
+                    # the settings that were in flight — never the code/address.
+                    return self.async_create_entry(
+                        title="", data=self._ocp_pending_options
+                    )
+                finally:
+                    try:
+                        await asyncio.wait_for(transport.close(), timeout=5)
+                    except Exception:  # noqa: BLE001
+                        pass
+
+        return self.async_show_form(
+            step_id="companion_pair",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("pairing_code"): str,
+                    vol.Optional("pairing_address", default=""): str,
+                }
+            ),
             errors=errors,
         )
 

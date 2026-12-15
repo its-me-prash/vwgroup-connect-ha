@@ -325,7 +325,8 @@
           "clear_skoda_official_key": "Gespeicherten offiziellen Škoda-API-Schlüssel löschen (ein neuer wird automatisch erstellt, falls dein Login das unterstützt)",
           "skoda_official_mode": "Škoda Offizielle-API-Quellenmodus",
           "switch_vwde_only": "Diesen Eintrag nur auf Volkswagen.de umstellen (nicht umkehrbar, nur lesen)",
-          "spritmonitor_setup": "Ladelog auf Spritmonitor.de einrichten"
+          "spritmonitor_setup": "Ladelog auf Spritmonitor.de einrichten",
+          "companion_pair": "Companion-Telefon mit dem Add-on koppeln"
         },
         "data_description": {
           "stale_threshold_hours": "Wie alt der Erfassungszeitpunkt des Fahrzeugs werden darf, bevor \"Daten veraltet\" und der Portal-Zustand \"Veraltet\" anspringen. Standard 24 Stunden, Bereich 1 bis 168. Nie weniger als 8 Aktualisierungsintervalle. Die Reparatur-Meldung zu veralteten Daten behält ihre eigene Untergrenze von 72 Stunden, ein kleinerer Wert löst sie also nicht früher aus.",
@@ -443,6 +444,14 @@
         "data_description": {
           "spritmonitor_vehicle": "Es werden nur Fahrzeuge mit Stromtank angezeigt. Trage auf Spritmonitor.de die Batteriekapazität des Fahrzeugs ein (Fahrzeug bearbeiten → Batteriekapazität), sonst werden Ladevorgänge ohne Ladestand gespeichert."
         }
+      },
+      "companion_pair": {
+        "title": "Companion-Telefon koppeln",
+        "description": "Gib den sechsstelligen Kopplungscode vom Telefon ein (Entwickleroptionen → Drahtloses Debugging → Gerät mit Kopplungscode koppeln). Wenn das Add-on mehr als ein Telefon kennt, gib zusätzlich die dort angezeigte Kopplungsadresse als IP:Port an. Nach dem Absenden zeigt der Status-Sensor des Add-ons den Fortschritt. Der Code wird einmal verwendet und nie gespeichert.",
+        "data": {
+          "pairing_code": "Kopplungscode (sechsstellig)",
+          "pairing_address": "Kopplungsadresse (IP:Port, optional)"
+        }
       }
     },
     "error": {
@@ -471,7 +480,10 @@
       "spritmonitor_token_refused": "Spritmonitor.de hat diesen API-Token nicht angenommen.",
       "spritmonitor_app_refused": "Spritmonitor.de hat diese Version von VW Group Connect abgelehnt. Bitte die Integration aktualisieren.",
       "spritmonitor_no_tank": "Dein Spritmonitor.de-Konto hat kein Fahrzeug mit Stromtank. Lege das Fahrzeug dort zuerst mit der Kraftstoffart Strom an.",
-      "spritmonitor_unreachable": "Spritmonitor.de konnte nicht erreicht werden. Bitte erneut versuchen."
+      "spritmonitor_unreachable": "Spritmonitor.de konnte nicht erreicht werden. Bitte erneut versuchen.",
+      "companion_pair_code_invalid": "Der Kopplungscode muss genau sechs Ziffern haben.",
+      "companion_pair_address_invalid": "Die Kopplungsadresse muss eine IPv4-Adresse mit Port sein, zum Beispiel 192.168.1.9:37215.",
+      "companion_pair_failed": "Die Kopplung ist fehlgeschlagen. Stelle sicher, dass der Kopplungsbildschirm des Telefons mit einem neuen Code offen ist, dass kein Telefon bereits verbunden ist und dass das ADB-Bridge-Add-on aktuell ist. Mehr dazu zeigt der Status-Sensor des Add-ons."
     },
     "abort": {
       "not_volkswagen": "Dieser Kanal ist nur für Volkswagen verfügbar.",
@@ -1936,6 +1948,19 @@
       },
       "outside_temp_sensor_status": {
         "name": "Status Außentemperaturfühler"
+      },
+      "companion_addon_status": {
+        "name": "Status des Companion-Add-ons",
+        "state": {
+          "connected": "Telefon verbunden",
+          "pairing": "Kopplung läuft",
+          "needs_address": "Kopplungsadresse nötig",
+          "pairing_failed": "Kopplung fehlgeschlagen",
+          "starting": "Startet",
+          "adb_error": "ADB-Fehler",
+          "waiting_for_phone": "Wartet auf ein Telefon",
+          "unreachable": "Add-on nicht erreichbar"
+        }
       }
     },
     "binary_sensor": {
@@ -2378,6 +2403,18 @@
       },
       "climatisation_switch": {
         "name": "Klimaanlage"
+      },
+      "climate_seat_fl": {
+        "name": "Sitz vorne links"
+      },
+      "climate_seat_fr": {
+        "name": "Sitz vorne rechts"
+      },
+      "climate_seat_rl": {
+        "name": "Sitz hinten links"
+      },
+      "climate_seat_rr": {
+        "name": "Sitz hinten rechts"
       },
       "charging_switch": {
         "name": "Ladevorgang"
