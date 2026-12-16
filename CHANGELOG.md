@@ -58,6 +58,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Behoben / Fixed
 
+- **Škoda: stop the Scout re-filing the battery-temperature object (#2535).** `status.battery.temperature` on the charging endpoint is now registered in the expected-keys table, so the Vehicle Data Scout stops re-filing the container on every poll — it drove the #2305–#2324 wave of duplicate reports. `valueInCelsius` still feeds the battery-temperature sensor (#2306); the COLD/WARM state and the per-field timestamp stay in the raw diagnostics with no new entity, and a genuinely new child still surfaces for discovery. <!-- no-credit: maintainer scout-silence, honouring the #2306 decision -->
 - **EU Data Act: quiet the raw per-ECU CAN signals (#2636).** The 2026-12-15 array dialect mirrors internal ECU mnemonics — odometer, road speed, cabin temperature, terminal 15 — that each duplicate a value an existing sensor already shows. They are now consumed as metadata so the Vehicle Data Scout stops re-filing them on every poll; they stay in the raw diagnostics download. The raw odometer signal is deliberately not fed into the odometer sensor, and an unrelated new `_XIX_` signal still surfaces for discovery. <!-- no-credit: maintainer de-noise from scout diagnostics -->
 
 ## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
