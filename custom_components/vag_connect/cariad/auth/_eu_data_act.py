@@ -2574,6 +2574,11 @@ _IS_SET_METADATA_CONTAINERS: tuple[str, ...] = (
     "acknowledge",
     "battery_level_HV",
     "enginehood",
+    # #2457/#2486/#2512: the primary cruising-range estimate is an already-mapped
+    # range source (see estimatedcruisingrangeprimary.value below) and already
+    # supplies a .state companion (_STATE_COMPANION_CONTAINERS); consume its
+    # .is_set present-flag as metadata too, for the same reason.
+    "estimatedcruisingrangeprimary",
     "hvbatterytemperature",
     "mileage",
     "outdoor_temperature",
@@ -2821,6 +2826,12 @@ def map_dataset_to_vehicle_data(
                 _locks[slot] = locked
             first_idx("doors", index, "safe")
             first_idx("doors", index, "state")
+            # #1816: consume the per-slot present-flag of this already-mapped,
+            # named container as metadata (no entity, no inferred state) so the
+            # Scout stops re-filing it. Named-container only, exactly like the
+            # flat _IS_SET_METADATA_CONTAINERS set — an unidentified container's
+            # is_set still surfaces, per the no-suppression policy.
+            first_idx("doors", index, "is_set")
         if data.doors_individual and data.doors_open is None:
             data.doors_open = any(data.doors_individual.values())
         if data.doors_locked is None and len(_locks) == 4:
@@ -2833,6 +2844,10 @@ def map_dataset_to_vehicle_data(
             if opened is not None and slot not in data.windows_individual:
                 data.windows_individual[slot] = not opened
             first_idx("windows", index, "state")
+            first_idx("windows", index, "is_set")  # #1816: present-flag, as doors above
+            # #1816: the open-percentage companion of this already-mapped window
+            # slot (#2487 ships windows.[*].percent_open); metadata, no entity.
+            first_idx("windows", index, "percent_open")
         if data.windows_individual and data.windows_open is None:
             data.windows_open = any(
                 value is False for value in data.windows_individual.values()
@@ -2907,6 +2922,16 @@ def map_dataset_to_vehicle_data(
                     if data.service_due_at is None:
                         data.service_due_at = data.service_due_in_days
             first_idx("service_maintenances", index, "service_type")
+            # #1816: the unit companion of due_in_time (one of the eight per-car
+            # unit points, see the miles-scaling note above); consume it as
+            # metadata, exactly as the cruising_ranges.[*].unit companion below.
+            first_idx("service_maintenances", index, "due_in_time.unit")
+            # #1816: the restriction-reason companion of due_in_time
+            # (RESTRICTION_REASON_NOT_CALCULATED when the car cannot yet compute
+            # the interval) — metadata beside the already-mapped service item,
+            # same treatment as .unit. Grounded in the 2026-12-15 diagnostics of
+            # #2464, #2470 and #2484.
+            first_idx("service_maintenances", index, "due_in_time.restriction_reason")
 
         # battery_state_report.cruising_ranges.[0] -> range fallback. Only a
         # KM reading; never overwrite an existing value from the old dialect.
@@ -2948,6 +2973,15 @@ def map_dataset_to_vehicle_data(
             if notification_id is None and timestamp is None and history is None:
                 break
             notifications += 1
+            # #1816: consume the two present-flag companions of each counted
+            # notification (the export carries no subject/severity, so they feed
+            # no entity) so the Scout stops re-filing them on every poll.
+            first_idx(
+                "aggregated_driver_notifications", index, "is_active_notification"
+            )
+            first_idx(
+                "aggregated_driver_notifications", index, "is_filtered_notification"
+            )
         if notifications and data.notifications_count is None:
             data.notifications_count = notifications
 
