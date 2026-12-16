@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Latausajan tiedot"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Ilmoitetut moottorien toimintamatkat (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Ilmoitetut latausliittimen tiedot (EU Data Act)"
       },

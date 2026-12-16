@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Laadtijd-details"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Gerapporteerde motoractieradiussen (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Gerapporteerde laadstekkerdetails (EU Data Act)"
       },

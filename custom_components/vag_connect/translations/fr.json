@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Détails du temps de charge"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Autonomies moteur déclarées (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Détails des prises de recharge signalés (EU Data Act)"
       },

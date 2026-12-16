@@ -4147,6 +4147,14 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         entity_registry_enabled_default=False,
     ),
     VagSensorDescription(
+        key="eu_data_act_cruising_ranges",
+        translation_key="eu_data_act_cruising_ranges",
+        data_key="eu_data_act_cruising_ranges",
+        icon="mdi:map-marker-distance",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    VagSensorDescription(
         key="eu_data_act_plug_details",
         translation_key="eu_data_act_plug_details",
         data_key="eu_data_act_plug_details",
@@ -5231,6 +5239,7 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     # plug2 entity; non-EU-Data-Act channels never ship the keys → no phantom.
     "active_target_soc",
     "charge_time_display",
+    "eu_data_act_cruising_ranges",
     "eu_data_act_plug_details",
     "charging_plug1_flap_lock_state",
     "charging_plug1_flap_state",
@@ -5974,6 +5983,10 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             raw = self._vehicle.get("raw_unmapped_fields")
             if isinstance(raw, dict) and raw:
                 return json_safe_dict({"fields": raw})
+        if self.entity_description.key == "eu_data_act_cruising_ranges":
+            ranges = self._vehicle.get("eu_data_act_cruising_ranges")
+            if isinstance(ranges, list) and ranges:
+                return json_safe_dict({"ranges": ranges})
         if self.entity_description.key == "eu_data_act_plug_details":
             plugs = self._vehicle.get("eu_data_act_plug_details")
             if isinstance(plugs, list) and plugs:
@@ -6082,6 +6095,8 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             "eu_data_act_profile_current",
             "eu_data_act_profiles",
         ):
+            return len(val) if isinstance(val, list) and val else None
+        if self.entity_description.key == "eu_data_act_cruising_ranges":
             return len(val) if isinstance(val, list) and val else None
         if self.entity_description.key == "eu_data_act_plug_details":
             return len(val) if isinstance(val, list) and val else None

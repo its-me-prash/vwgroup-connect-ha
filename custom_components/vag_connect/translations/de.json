@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Ladezeit-Details"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Gemeldete Motorreichweiten (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Gemeldete Ladeanschlussdetails (EU Data Act)"
       },
