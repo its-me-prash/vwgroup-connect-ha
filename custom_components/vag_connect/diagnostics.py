@@ -36,6 +36,7 @@ from .cariad._unexpected_keys import (
     _JWT_RE,
     _UUID_RE,
     _VIN_RE,
+    is_integer_encoded_coordinate,
     mask_coordinate_pairs,
 )
 from .cariad._util import mask_vin
@@ -520,6 +521,14 @@ def _scrub(value: Any, *, gps_round: bool = False) -> Any:
                     scrubbed[sk] = round(float(v), 1)
                 else:
                     scrubbed[sk] = "**REDACTED**"
+            elif is_integer_encoded_coordinate(v, k):
+                # #2645 — an integer-microdegree lat/lon under an array-dialect
+                # name _GPS_KEYS does not list (it lands verbatim in
+                # ``raw_unmapped_fields``, which this module emits). The value-
+                # pattern rules below catch only a decimal pair, so redact here.
+                # Scale unknown, so no gps_round variant: a full integer is a
+                # full leak.
+                scrubbed[sk] = "**REDACTED**"
             elif k in (
                 CONF_DATA_ACT_IDENTIFIERS,
                 CONF_DATA_ACT_KICKOFF_TS,

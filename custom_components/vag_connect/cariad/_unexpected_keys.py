@@ -81,6 +81,42 @@ _COORD_PATH_RE = re.compile(
 _LONE_COORD_RE = re.compile(r"(?<![\d.])(-?\d{1,3}\.\d{2,})(?![\d.])")
 _CAMEL_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
+# #2645 (@Olav-G, CUPRA Tavascan, array dialect 2026-12-15) — the portal now
+# ships a position as INTEGER microdegrees (e.g. the string "48123456"), not the
+# decimal pair mask_coordinate_pairs / _LONE_COORD_RE expect. mask_value returned
+# an int verbatim and the lone-decimal rule skipped a dotless integer, so a
+# full-precision location leaked into the public Scout report and the raw
+# diagnostics — the exact case mask_value's own docstring flagged as "belongs
+# here with a test". The scale is unknown, so a coordinate-named field carrying
+# such an integer is REDACTED, not rounded (there is no "~11 km context" without
+# the scale). The magnitude floor keeps a small enum under a position-ish name
+# (e.g. ``seatPosition: 2``) from being mistaken for a coordinate.
+_INTEGER_STR_RE = re.compile(r"^\s*-?\d+\s*$")
+_COORD_INT_FLOOR = 1000
+
+
+def is_integer_encoded_coordinate(value: Any, path_hint: str | None) -> bool:
+    """True when *path_hint* names a coordinate field and *value* is an
+    integer-encoded coordinate (a Python ``int`` or an all-digits string).
+
+    The caller redacts rather than rounds: the microdegree scale is unknown, so
+    the value cannot be coarsened to the decimal path's ~11 km granularity. A
+    ``bool`` is never a coordinate, and a magnitude below ``_COORD_INT_FLOOR``
+    is treated as an enum/index under a position-ish name, not a position."""
+    if not path_hint:
+        return False
+    if not _COORD_PATH_RE.search(_CAMEL_RE.sub("_", path_hint)):
+        return False
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        n = value
+    elif isinstance(value, str) and _INTEGER_STR_RE.match(value):
+        n = int(value.strip())
+    else:
+        return False
+    return abs(n) >= _COORD_INT_FLOOR
+
 
 def _round_coord(value: str) -> str:
     """``"50.123456"`` → ``"50.1"``. Unparseable input comes back unchanged."""
@@ -1487,19 +1523,28 @@ def mask_value(value: Any, *, max_len: int = 80, path_hint: str | None = None) -
     - Numbers / bools / None: stringified (no leak risk)
     - Dicts / lists: shape only (e.g. ``{4 keys}`` or ``[3 items]``)
 
-    Three coordinate shapes are deliberately NOT covered, said here so the next
+    Integer microdegrees under a coordinate-named field ARE covered since #2645
+    (``is_integer_encoded_coordinate``): the array dialect ships them, so such a
+    value is redacted to ``[coordinate]`` — the scale is unknown, so it cannot be
+    rounded to the ~11 km context the decimal path keeps.
+
+    Two coordinate shapes remain deliberately NOT covered, said here so the next
     reader does not assume the rule is total: a lone decimal with no
     ``path_hint`` to identify it (nothing in the value distinguishes a latitude
-    from a consumption figure), a pair that uses the comma as its DECIMAL
+    from a consumption figure), and a pair that uses the comma as its DECIMAL
     separator (indistinguishable from thousands separators, and rounding those
-    would corrupt ordinary numbers), and integer microdegrees (the scale would
-    have to be guessed). None of the three has been observed in a live feed; if
-    one shows up, it belongs here with a test, not in a hand-redaction.
+    would corrupt ordinary numbers). Neither has been observed in a live feed;
+    if one shows up, it belongs here with a test, not in a hand-redaction.
     """
     if value is None:
         return "null"
     if isinstance(value, bool):
         return str(value).lower()
+    # #2645 — an integer-microdegree coordinate under a coordinate-named field.
+    # Caught before the int/str branches below, which would pass it through: an
+    # int is stringified verbatim and _LONE_COORD_RE only matches a decimal.
+    if is_integer_encoded_coordinate(value, path_hint):
+        return "[coordinate]"
     if isinstance(value, (int,)):
         return str(value)
     if isinstance(value, float):
