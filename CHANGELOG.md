@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Geändert / Changed
+
+- **Internal: typed two `no-any-return` sites and unpinned mypy (#2638).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
+
 ## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
 
 ### Changed / Geändert

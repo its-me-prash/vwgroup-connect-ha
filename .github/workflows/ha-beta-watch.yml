@@ -47,7 +47,7 @@ jobs:
           # differently". ruff stays pinned exactly as in ci.yml.
           pip install \
             ruff==0.15.12 \
-            mypy==2.4.1 \
+            mypy \
             pytest \
             pytest-cov \
             pytest-asyncio \
