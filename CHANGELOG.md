@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
+
 ### Changed / Geändert
 
 - **Vehicle Data Scout: the per-timer `timer_uuid` of the 2026-12-15 array dialect no longer raises a repair card (#2556, #2545, #2560, #2544).** Once 5.13.1 consumed the mappable profile and timer fields, this opaque per-timer identifier was the only leftover on an up-to-date car, so every poll filed a "1-2 new field(s)" card. Unlike the `open` leaf, a UUID can never become a sensor, so the card carried no signal a reporter could act on. It is now repair-skipped like the other intentional non-mappings. This supersedes, for this one leaf, the 5.13.1 note that kept `timer_uuid` Scout-visible; the ownerless `open` leaf and a named value off its documented grid stay visible as before. Nothing is hidden: the UUID stays in `raw_unmapped_fields` and diagnostics, tracked in #1816. <!-- no-credit: maintainer follow-up to the 5.13.1 scout work; reporters are auto-scout filers -->
