@@ -198,6 +198,18 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             "status", "status.battery", "status.battery.stateOfChargeInPercent",
             "status.battery.remainingCruisingRangeInMeters",
             "status.battery.carCapturedTimestamp",
+            # #2535 (+ the #2305–#2324 wave) — status.battery.temperature on the
+            # charging endpoint, a {valueInCelsius, state, carCapturedTimestamp}
+            # object. valueInCelsius feeds battery_temp_c (#2306); the COLD/WARM
+            # state and the per-field timestamp are deliberately not wired to an
+            # entity and stay in the raw diagnostics, per #2306. EXPECTED_KEYS
+            # only governs the Scout scan, not the captured raw response, so
+            # declaring them here stops the Scout re-filing the container while
+            # the data stays visible. skoda.py reads valueInCelsius since #2306.
+            "status.battery.temperature",
+            "status.battery.temperature.valueInCelsius",
+            "status.battery.temperature.state",
+            "status.battery.temperature.carCapturedTimestamp",
             "status.state", "status.chargingState",
             "status.chargePowerInKw", "status.chargingRateInKilometersPerHour",
             "status.chargeType", "status.fullyChargedAt",
