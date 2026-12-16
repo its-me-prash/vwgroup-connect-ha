@@ -1,0 +1,39 @@
+name: Scout labeler
+
+# Applies the `auto-scout` label to Vehicle Data Scout reports.
+#
+# WHY THIS EXISTS: the "Learn more" pre-fill in the integration opens
+# issues/new?...&labels=auto-scout, but GitHub only honours ?labels= for a
+# submitter with triage rights. External reporters (Read role) have none, so
+# their Scout reports arrived UNLABELLED (#2560, #2534, … on 2026-12-16) and
+# fell out of the auto-scout filter. The issue-form template does set the label
+# server-side, but the pre-filled flow bypasses the form. A title-based labeller
+# is permission-independent and catches every Scout report however it was filed.
+#
+# SECURITY: the issue title is attacker-controlled. It is read ONLY inside the
+# `if:` GitHub expression (evaluated by the runner, not the shell). The run step
+# interpolates nothing from the title — only the integer issue number and the
+# static label name — so there is no command-injection surface.
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: scout-labeler-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    if: startsWith(github.event.issue.title, '[Vehicle Data Scout]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add auto-scout label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUM: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: gh issue edit "$NUM" --repo "$REPO" --add-label auto-scout

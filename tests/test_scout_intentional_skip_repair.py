@@ -125,3 +125,30 @@ def test_only_the_annotation_at_the_end_counts() -> None:
     assert not _is_scout_repair_skipped(
         _f("eu_data_act.some_new_field", '"(uuid c0bb1348) (uuid deadbeef)"')
     )
+
+
+def test_array_dialect_timer_uuid_is_repair_skipped() -> None:
+    # #2544/#2545/#2556/#2560 — the per-timer opaque UUID of the 2026-12-15 array
+    # dialect. Never a sensor; repair-skipped so it stops filing "1-2 new
+    # field(s)" cards once 5.13.1 consumed the mappable siblings (#2556 and #2545
+    # were nothing BUT this UUID). Still in raw_unmapped_fields (test_1816).
+    assert _is_scout_repair_skipped(
+        _f("eu_data_act.profile_state_report.profiles.[0].timers.[2].timer_uuid",
+           '"a1b2c3d4-...."')
+    )
+
+
+def test_mappable_array_dialect_siblings_still_raise_the_repair() -> None:
+    # The UUID skip must not swallow the fields next to it: target_soc is a real
+    # per-profile charging target, range a real cruising-range leaf, and the
+    # door `open` leaf is deliberately kept Scout-visible (see module docstring
+    # of _reporter_pipeline on the generic `open` leaf).
+    assert not _is_scout_repair_skipped(
+        _f("eu_data_act.profile_state_report.profiles.[0].target_soc", "80")
+    )
+    assert not _is_scout_repair_skipped(
+        _f("eu_data_act.battery_state_report.cruising_ranges.[0].range", "412")
+    )
+    assert not _is_scout_repair_skipped(
+        _f("eu_data_act.doors.[0].open", "true")
+    )
