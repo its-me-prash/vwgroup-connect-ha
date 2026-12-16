@@ -50,6 +50,20 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **EU Data Act: read-only indexed ranges (#2435).** Shows complete, uncontested per-engine slots with a known engine type and KM unit. Keeps the existing headline, electric and combustion range readings unchanged; unsupported or conflicting additional slots remain discoverable. Thanks @krsnak.
 
+### Geändert / Changed
+
+- **Internal: typed two `no-any-return` sites and unpinned mypy (#2638).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
+
+## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
+
+### Changed / Geändert
+
+- **Vehicle Data Scout: the per-timer `timer_uuid` of the 2026-12-15 array dialect no longer raises a repair card (#2556, #2545, #2560, #2544).** Once 5.13.1 consumed the mappable profile and timer fields, this opaque per-timer identifier was the only leftover on an up-to-date car, so every poll filed a "1-2 new field(s)" card. Unlike the `open` leaf, a UUID can never become a sensor, so the card carried no signal a reporter could act on. It is now repair-skipped like the other intentional non-mappings. This supersedes, for this one leaf, the 5.13.1 note that kept `timer_uuid` Scout-visible; the ownerless `open` leaf and a named value off its documented grid stay visible as before. Nothing is hidden: the UUID stays in `raw_unmapped_fields` and diagnostics, tracked in #1816. <!-- no-credit: maintainer follow-up to the 5.13.1 scout work; reporters are auto-scout filers -->
+
+### Behoben / Fixed
+
+- **Vehicle Data Scout reports now get the `auto-scout` label however they are filed (#2560, #2534).** The "Learn more" pre-fill opened the new-issue page with the label as a query parameter, which GitHub ignores for a reporter without triage rights and which also named a label that did not exist (`vehicle-data-scout`), so externally-filed Scout reports arrived unlabelled and dropped out of the `auto-scout` filter. A title-based `scout-labeler` workflow now applies `auto-scout` on every `[Vehicle Data Scout]` issue, however it was filed, and the pre-fill was corrected to the label that actually exists. <!-- no-credit: maintainer fix; reporters are auto-scout filers -->
+
 ## [5.13.1] - 2026-12-16 — "Quiet the Scout / Ruhe für den Scout"
 
 ### Behoben / Fixed

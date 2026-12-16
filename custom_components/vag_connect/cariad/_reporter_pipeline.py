@@ -181,6 +181,20 @@ _SCOUT_REPAIR_SKIP_LEAVES: frozenset[str] = frozenset({
     # paths are published unmasked — an identifier-shaped key would go out
     # verbatim. #2078 stays open as the mapping question.
     "chargingbidirectionalsettings",
+    # #2544/#2545/#2556/#2560 — the per-timer ``timer_uuid`` of the 2026-12-15
+    # array dialect (``profile_state_report.profiles.[*].timers.[*].timer_uuid``).
+    # 5.13.1 deliberately kept it Scout-visible under the no-suppression policy,
+    # but once 5.13.1 consumed its mappable siblings it was all that was left, so
+    # each poll filed a "1-2 new field(s)" card (#2556 and #2545 were NOTHING but
+    # this UUID). It differs from the ``open`` leaf above in the one way that
+    # matters here: ``open`` is an unidentified real opening a reporter could
+    # still place on their car, whereas a timer UUID is an opaque key that can
+    # never become a sensor — so repair-skipping it loses no discoverability.
+    # It stays in raw_unmapped_fields and diagnostics (test_1816), so a value
+    # that ever turns addressable is still found. (``profile_uuid`` needs no
+    # entry: 5.13.0's residual per-profile sweep already consumes it, so it never
+    # reaches the Scout.)
+    "timer_uuid",
 })
 # Substring match on the (masked) sample: #1100's UUID annotation rides in the
 # value as ``... (uuid c0bb1348)``; keying on the UUID (not the eu_data_act.open
@@ -562,7 +576,14 @@ def ensure_unexpected_keys_issue(
     url = github_issue_url(
         f"[Vehicle Data Scout] {len(findings_list)} new field(s) on {brand_model}",
         body,
-        labels=("vehicle-data-scout", brand),
+        # auto-scout is the label that EXISTS (scout_report.yml declares it, and
+        # it is applied server-side when the form is used); the old
+        # "vehicle-data-scout" matched no repo label, and the "Learn more"
+        # pre-fill bypasses the form so the label was never applied. GitHub also
+        # drops ?labels= for reporters without triage rights, so the real
+        # backstop is .github/workflows/scout-labeler.yml (title-based); this
+        # pre-fill just gets it right for maintainers.
+        labels=("auto-scout",),
     )
 
     ir.async_create_issue(

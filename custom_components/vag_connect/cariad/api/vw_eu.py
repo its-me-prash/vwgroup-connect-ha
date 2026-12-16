@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from .._mbb import MbbOperationList
@@ -735,7 +735,7 @@ class VWEUClient(CariadBaseClient):
                     "while to propagate before the car reappears — your login is "
                     "fine, so this is not a credentials problem."
                 )
-            return vins
+            return cast(list[str], vins)
 
         # v2.15.0 — durable MBB strategy: the token-based CARIAD garage is
         # dead/attestation-gated for VW EU, so enumerate VINs via the legacy
