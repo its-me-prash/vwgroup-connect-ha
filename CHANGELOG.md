@@ -56,6 +56,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Internal: typed two `no-any-return` sites and unpinned mypy (#2638).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
 
+### Behoben / Fixed
+
+- **EU Data Act: quiet the raw per-ECU CAN signals (#2636).** The 2026-12-15 array dialect mirrors internal ECU mnemonics — odometer, road speed, cabin temperature, terminal 15 — that each duplicate a value an existing sensor already shows. They are now consumed as metadata so the Vehicle Data Scout stops re-filing them on every poll; they stay in the raw diagnostics download. The raw odometer signal is deliberately not fed into the odometer sensor, and an unrelated new `_XIX_` signal still surfaces for discovery. <!-- no-credit: maintainer de-noise from scout diagnostics -->
+
 ## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
 
 ### Changed / Geändert
