@@ -2958,7 +2958,10 @@ def map_dataset_to_vehicle_data(
         # #2435: keep complete, reported engine-range slots independent of
         # the legacy index-0 fallback and headline/primary/secondary ranges.
         # A slot index is not an engine priority. Accept only the observed KM
-        # unit and engine tokens already used by the integration.
+        # unit and the seven valid indexed engine tokens in the data dictionary
+        # (docs/EU_DATA_ACT_DATA_DICTIONARY.md, cruising_ranges.engine_type).
+        # The JSON catalogue types range as number; preserve fractional values
+        # rather than rounding this observation into a legacy range sensor.
         range_slots: dict[int, dict[str, list[tuple[str, str]]]] = {}
         for key, raw in fields.items():
             match = re.fullmatch(
@@ -2973,9 +2976,10 @@ def map_dataset_to_vehicle_data(
 
         reported_ranges: list[dict[str, int | float | str]] = []
         engine_types = {
-            "ENGINE_TYPE_TYPE_IS_ELECTRIC", "ENGINE_TYPE_ELECTRIC",
-            "ENGINE_TYPE_PETROL_DIESEL", "ENGINE_TYPE_PETROL_GASOLINE",
-            "ENGINE_TYPE_GAS_CNG", "ENGINE_TYPE_HYBRID_ELECTRIC",
+            "ENGINE_TYPE_TYPE_IS_ELECTRIC", "ENGINE_TYPE_TYPE_IS_GAS",
+            "ENGINE_TYPE_TYPE_IS_PETROL", "ENGINE_TYPE_PETROL_DIESEL",
+            "ENGINE_TYPE_PETROL_GASOLINE", "ENGINE_TYPE_GAS_CNG",
+            "ENGINE_TYPE_GAS_LPG",
         }
         for index, leaves in sorted(range_slots.items()):
             if set(leaves) != {"range", "engine_type", "unit"}:
