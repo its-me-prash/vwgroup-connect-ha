@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Szczegóły czasu ładowania"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Zgłoszone zasięgi silników (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Zgłoszone informacje o złączach ładowania (EU Data Act)"
       },

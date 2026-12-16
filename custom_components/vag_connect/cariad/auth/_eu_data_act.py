@@ -2955,6 +2955,60 @@ def map_dataset_to_vehicle_data(
             if data.range_km is None:
                 data.range_km = range_km
 
+        # #2435: keep complete, reported engine-range slots independent of
+        # the legacy index-0 fallback and headline/primary/secondary ranges.
+        # A slot index is not an engine priority. Accept only the observed KM
+        # unit and the seven valid indexed engine tokens in the data dictionary
+        # (docs/EU_DATA_ACT_DATA_DICTIONARY.md, cruising_ranges.engine_type).
+        # The JSON catalogue types range as number; preserve fractional values
+        # rather than rounding this observation into a legacy range sensor.
+        range_slots: dict[int, dict[str, list[tuple[str, str]]]] = {}
+        for key, raw in fields.items():
+            match = re.fullmatch(
+                r"battery_state_report\.cruising_ranges"
+                r"(?:\.\[(0|[1-9][0-9]{0,2})\]|"
+                r"\[(0|[1-9][0-9]{0,2})\]|\.(0|[1-9][0-9]{0,2}))"
+                r"\.(range|engine_type|unit)", key
+            )
+            if match is not None:
+                index = int(next(v for v in match.groups()[:3] if v is not None))
+                range_slots.setdefault(index, {}).setdefault(match[4], []).append((key, raw))
+
+        reported_ranges: list[dict[str, int | float | str]] = []
+        engine_types = {
+            "ENGINE_TYPE_TYPE_IS_ELECTRIC", "ENGINE_TYPE_TYPE_IS_GAS",
+            "ENGINE_TYPE_TYPE_IS_PETROL", "ENGINE_TYPE_PETROL_DIESEL",
+            "ENGINE_TYPE_PETROL_GASOLINE", "ENGINE_TYPE_GAS_CNG",
+            "ENGINE_TYPE_GAS_LPG",
+        }
+        for index, leaves in sorted(range_slots.items()):
+            if set(leaves) != {"range", "engine_type", "unit"}:
+                continue
+            candidates = [pair for pairs in leaves.values() for pair in pairs]
+            if any(contested and len(contested.get(key, set())) > 1 for key, _ in candidates):
+                continue
+            if any(len({raw for _, raw in pairs}) != 1 for pairs in leaves.values()):
+                continue
+            raw_range = leaves["range"][0][1]
+            engine_type = leaves["engine_type"][0][1]
+            unit = leaves["unit"][0][1]
+            distance = _to_float(raw_range)
+            if (
+                unit != "RANGE_UNIT_KM"
+                or engine_type not in engine_types
+                or distance is None
+                or distance < 0
+                or _is_sentinel(leaves["range"][0][0], raw_range)
+            ):
+                continue
+            reported_ranges.append({
+                "range_index": index,
+                "range_km": distance,
+                "engine_type": engine_type,
+            })
+            used.update(key for key, _ in candidates)
+        data.eu_data_act_cruising_ranges = reported_ranges
+
         # aggregated_driver_notifications.[i] -> count only. The export carries
         # no subject/severity, so last_notification_subject stays unset.
         notifications = 0

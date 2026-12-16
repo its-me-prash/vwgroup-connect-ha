@@ -2464,6 +2464,8 @@ class VehicleData:
     charge_time_display: str | None = None
     # Separate EU Data Act indexed plug slots (the index is not a port ID).
     eu_data_act_plug_details: list[dict[str, int | str]] = field(default_factory=list)
+    # Reported per-engine range observations, not the headline range.
+    eu_data_act_cruising_ranges: list[dict[str, int | float | str]] = field(default_factory=list)
     # Charging plug1 (primary port) flap / lock / infrastructure states.
     charging_plug1_flap_lock_state: str | None = None
     charging_plug1_flap_state: str | None = None

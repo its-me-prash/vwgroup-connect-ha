@@ -44,6 +44,9 @@ are recorded here as *observed 2026-12-15*, not as official specification.
 - **Range**: `cruising_ranges.[0]` is a fallback only: KM unit, electric engine
   → `electric_range_km`; a missing value → `range_km`. An existing value from
   the old dialect wins.
+  The separate reported engine ranges diagnostic counts complete indexed slots
+  with known engine tokens and KM units without changing any existing range.
+  Unknown or conflicting additional slots remain visible to the Scout.
 - **Notifications**: `notifications_count` is set from the item count. The
   export has no subject/severity, so `last_notification_*` stays unset.
 - **Read-only, no target yet**: `setup_speed_limits`, `setup_speed_thresholds`

@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Ladetiddetaljer"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Rapporterte motorrekkevidder (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Rapporterte ladekontaktdetaljer (EU Data Act)"
       },

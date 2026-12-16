@@ -1271,6 +1271,9 @@
       "charge_time_display": {
         "name": "Charge time details"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Reported Engine Ranges (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Reported Charging Plug Details (EU Data Act)"
       },
