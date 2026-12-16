@@ -29,7 +29,7 @@ jobs:
         run: |
           pip install \
             ruff==0.15.12 \
-            mypy \
+            mypy==2.4.1 \
             homeassistant
 
       # scripts/ is included deliberately, added 2026-11-06 together with the
