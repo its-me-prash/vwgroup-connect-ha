@@ -3060,6 +3060,28 @@ def map_dataset_to_vehicle_data(
         for index in range(10):
             first_idx("timers", index, "timer_id")
             first_idx("timers", index, "activation_state")
+
+        # #2636: raw per-ECU CAN signals the array dialect mirrors under their
+        # internal mnemonics (``<signal>_XIX_<module>_XIX_<platform>``). Each
+        # duplicates a value an existing sensor already shows -- odometer_km,
+        # current_speed_kmh, cabin_temp, and the clamp/terminal cluster (#2613)
+        # -- so consume them as metadata to stop the Scout re-filing them; they
+        # stay in the raw diagnostics download. Anchored on each mnemonic prefix,
+        # NOT a broad ``_XIX_`` match, so an unrelated new signal still surfaces
+        # for discovery. The odometer one is DELIBERATELY not fed into
+        # odometer_km: a misparsed high value would ratchet a TOTAL_INCREASING
+        # sensor irreversibly, and odometer_km already has a stable
+        # UUID-grounded source (confirmed with two independent model families).
+        _xix_redundant = (
+            "KBI_Kilometerstand_XIX_",  # odometer -> odometer_km
+            "ESP_v_Signal_XIX_",        # road speed -> current_speed_kmh
+            "KL_Innen_Temp_XIX_",       # cabin temperature -> cabin_temp
+            "ZAS_Kl_15_XIX_",           # terminal 15 -> clamp cluster (#2613)
+        )
+        for key in list(fields):
+            if key not in used and any(key.startswith(p) for p in _xix_redundant):
+                used.add(key)
+
         # Top-level aggregate ``open`` is left untouched on purpose: its
         # semantics are not confirmed (it was true while doors_open and
         # windows_open were both false), and the existing Scout policy keeps an
