@@ -1277,6 +1277,9 @@
       "eu_data_act_plug_details": {
         "name": "Gemeldete Ladeanschlussdetails (EU Data Act)"
       },
+      "eu_data_act_consumption_values": {
+        "name": "Gemeldete Verbrauchswerte (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Ladeklappe 1 Verriegelung"
       },

@@ -1277,6 +1277,9 @@
       "eu_data_act_plug_details": {
         "name": "Détails des prises de recharge signalés (EU Data Act)"
       },
+      "eu_data_act_consumption_values": {
+        "name": "Valeurs de consommation signalées (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Verrou trappe de charge 1"
       },

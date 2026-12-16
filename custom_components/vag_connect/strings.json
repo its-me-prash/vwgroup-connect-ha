@@ -1460,6 +1460,9 @@
       "eu_data_act_plug_details": {
         "name": "Reported Charging Plug Details (EU Data Act)"
       },
+      "eu_data_act_consumption_values": {
+        "name": "Reported Consumption Values (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Charge port 1 flap lock"
       },

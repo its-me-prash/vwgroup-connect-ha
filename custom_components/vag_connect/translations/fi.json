@@ -1277,6 +1277,9 @@
       "eu_data_act_plug_details": {
         "name": "Ilmoitetut latausliittimen tiedot (EU Data Act)"
       },
+      "eu_data_act_consumption_values": {
+        "name": "Ilmoitetut kulutusarvot (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Latausportin 1 luukun lukitus"
       },
