@@ -2466,6 +2466,16 @@ class VehicleData:
     eu_data_act_plug_details: list[dict[str, int | str]] = field(default_factory=list)
     # Reported per-engine range observations, not the headline range.
     eu_data_act_cruising_ranges: list[dict[str, int | float | str]] = field(default_factory=list)
+    # EU Data Act consumption_values.[i]: consumption per speed-threshold band,
+    # keyed on the reported speed_threshold_index (the semantic index, not the
+    # array position). The unit of ``consumption`` is undocumented, so no
+    # unit/device_class is derived -- the raw float is surfaced as-is (#2636).
+    eu_data_act_consumption_values: list[dict[str, float | int]] = field(
+        default_factory=list
+    )
+    # consumption_value_type (e.g. CONSUMPTION_VALUE_TYPE_PSD / _REAL) qualifies
+    # the whole consumption_values set; surfaced as context, not its own entity.
+    eu_data_act_consumption_value_type: str | None = None
     # Charging plug1 (primary port) flap / lock / infrastructure states.
     charging_plug1_flap_lock_state: str | None = None
     charging_plug1_flap_state: str | None = None
