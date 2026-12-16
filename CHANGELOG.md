@@ -48,7 +48,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Added
 
-- **EU Data Act (#2435): reported indexed engine ranges, read-only.** Shows complete, uncontested per-engine slots with a known engine type and KM unit. Keeps the existing headline, electric and combustion range readings unchanged; unsupported or conflicting additional slots remain discoverable. Thanks @krsnak.
+- **EU Data Act: read-only indexed ranges (#2435).** Shows complete, uncontested per-engine slots with a known engine type and KM unit. Keeps the existing headline, electric and combustion range readings unchanged; unsupported or conflicting additional slots remain discoverable. Thanks @krsnak.
 
 ## [5.13.1] - 2026-12-16 — "Quiet the Scout / Ruhe für den Scout"
 
