@@ -2909,6 +2909,61 @@ def map_dataset_to_vehicle_data(
             used.update(key for key, _ in candidates)
         data.eu_data_act_plug_details = [details[i] for i in sorted(details)]
 
+        # #2636: consumption_values.[i] -> consumption per speed-threshold band.
+        # Read-only diagnostic keyed on the reported speed_threshold_index (the
+        # semantic index), NOT the array position. The unit of ``consumption`` is
+        # not documented in any dictionary version, so nothing is derived -- the
+        # raw float is surfaced as-is. consumption_value_type (PSD/REAL/...)
+        # qualifies the whole set and is consumed + surfaced as context, not as
+        # its own entity. Grounded in the 2026-12-15 array-dialect diagnostics.
+        cv_raw: dict[int, dict[str, str]] = {}
+        cv_keys: dict[int, set[str]] = {}
+        for key, raw in fields.items():
+            cv_match = re.fullmatch(
+                r"consumption_values(?:\.\[(0|[1-9][0-9]{0,2})\]|"
+                r"\[(0|[1-9][0-9]{0,2})\]|\.(0|[1-9][0-9]{0,2}))"
+                r"\.(consumption|speed_threshold_index)", key
+            )
+            if cv_match is None:
+                continue
+            # A slot reported under disagreeing sources is not trusted.
+            if contested and len(contested.get(key, set())) > 1:
+                continue
+            idx = int(next(v for v in cv_match.groups()[:3] if v is not None))
+            cv_raw.setdefault(idx, {})[cv_match[4]] = raw
+            cv_keys.setdefault(idx, set()).add(key)
+        cv_entries: list[tuple[int, float, set[str]]] = []
+        for idx, cv_leaves in cv_raw.items():
+            threshold = _to_int(cv_leaves.get("speed_threshold_index"))
+            consumption = _to_float(cv_leaves.get("consumption"))
+            if threshold is None or threshold < 1 or consumption is None:
+                continue
+            cv_entries.append((threshold, consumption, cv_keys[idx]))
+        # Two array slots claiming the SAME semantic index are ambiguous; drop
+        # that index rather than pick one arbitrarily (same spirit as the plug
+        # slot consistency gate above).
+        seen = [t for t, _, _ in cv_entries]
+        cv_final: dict[int, tuple[dict[str, float | int], set[str]]] = {}
+        for threshold, consumption, keyset in cv_entries:
+            if seen.count(threshold) != 1:
+                continue
+            cv_final[threshold] = (
+                {"speed_threshold_index": threshold, "consumption": consumption},
+                keyset,
+            )
+        if cv_final:
+            data.eu_data_act_consumption_values = [
+                cv_final[t][0] for t in sorted(cv_final)
+            ]
+            for t in cv_final:
+                used.update(cv_final[t][1])
+            value_type = first(
+                "consumption_value_type",
+                record_as="eu_data_act_consumption_value_type",
+            )
+            if value_type is not None:
+                data.eu_data_act_consumption_value_type = str(value_type)
+
         # service_maintenances.[i] -> due_in_time.current_value / service_type.
         # The two items are filled unevenly; consume both fields on both.
         for index in range(2):
@@ -3060,6 +3115,28 @@ def map_dataset_to_vehicle_data(
         for index in range(10):
             first_idx("timers", index, "timer_id")
             first_idx("timers", index, "activation_state")
+
+        # #2636: raw per-ECU CAN signals the array dialect mirrors under their
+        # internal mnemonics (``<signal>_XIX_<module>_XIX_<platform>``). Each
+        # duplicates a value an existing sensor already shows -- odometer_km,
+        # current_speed_kmh, cabin_temp, and the clamp/terminal cluster (#2613)
+        # -- so consume them as metadata to stop the Scout re-filing them; they
+        # stay in the raw diagnostics download. Anchored on each mnemonic prefix,
+        # NOT a broad ``_XIX_`` match, so an unrelated new signal still surfaces
+        # for discovery. The odometer one is DELIBERATELY not fed into
+        # odometer_km: a misparsed high value would ratchet a TOTAL_INCREASING
+        # sensor irreversibly, and odometer_km already has a stable
+        # UUID-grounded source (confirmed with two independent model families).
+        _xix_redundant = (
+            "KBI_Kilometerstand_XIX_",  # odometer -> odometer_km
+            "ESP_v_Signal_XIX_",        # road speed -> current_speed_kmh
+            "KL_Innen_Temp_XIX_",       # cabin temperature -> cabin_temp
+            "ZAS_Kl_15_XIX_",           # terminal 15 -> clamp cluster (#2613)
+        )
+        for key in list(fields):
+            if key not in used and any(key.startswith(p) for p in _xix_redundant):
+                used.add(key)
+
         # Top-level aggregate ``open`` is left untouched on purpose: its
         # semantics are not confirmed (it was true while doors_open and
         # windows_open were both false), and the existing Scout policy keeps an

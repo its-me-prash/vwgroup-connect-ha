@@ -1277,6 +1277,9 @@
       "eu_data_act_plug_details": {
         "name": "Rapporterade laddkontaktdetaljer (EU Data Act)"
       },
+      "eu_data_act_consumption_values": {
+        "name": "Rapporterade förbrukningsvärden (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Lås laddlucka 1"
       },

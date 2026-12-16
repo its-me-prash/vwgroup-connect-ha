@@ -50,6 +50,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **EU Data Act: read-only indexed ranges (#2435).** Shows complete, uncontested per-engine slots with a known engine type and KM unit. Keeps the existing headline, electric and combustion range readings unchanged; unsupported or conflicting additional slots remain discoverable. Thanks @krsnak.
 
+- **EU Data Act: reported consumption bands (#2636).** Surfaces the per-speed-threshold consumption readings from the 2026-12-15 array dialect as a read-only diagnostic, keyed on the reported `speed_threshold_index` rather than the array position. No unit is derived, because none is documented; the raw per-band values and the `consumption_value_type` are in the sensor attributes. Existing entities, units and state classes are unchanged. <!-- no-credit: maintainer mapping from Vehicle Data Scout diagnostics -->
+
 ### Geändert / Changed
 
 - **Internal: typed two `no-any-return` sites and unpinned mypy (#2638).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
@@ -57,6 +59,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Behoben / Fixed
 
 - **Škoda: stop the Scout re-filing the battery-temperature object (#2535).** `status.battery.temperature` on the charging endpoint is now registered in the expected-keys table, so the Vehicle Data Scout stops re-filing the container on every poll — it drove the #2305–#2324 wave of duplicate reports. `valueInCelsius` still feeds the battery-temperature sensor (#2306); the COLD/WARM state and the per-field timestamp stay in the raw diagnostics with no new entity, and a genuinely new child still surfaces for discovery. <!-- no-credit: maintainer scout-silence, honouring the #2306 decision -->
+- **EU Data Act: quiet the raw per-ECU CAN signals (#2636).** The 2026-12-15 array dialect mirrors internal ECU mnemonics — odometer, road speed, cabin temperature, terminal 15 — that each duplicate a value an existing sensor already shows. They are now consumed as metadata so the Vehicle Data Scout stops re-filing them on every poll; they stay in the raw diagnostics download. The raw odometer signal is deliberately not fed into the odometer sensor, and an unrelated new `_XIX_` signal still surfaces for discovery. <!-- no-credit: maintainer de-noise from scout diagnostics -->
 
 ## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
 
