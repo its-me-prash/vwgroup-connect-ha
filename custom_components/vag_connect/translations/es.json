@@ -1277,6 +1277,9 @@
       "eu_data_act_plug_details": {
         "name": "Detalles de conectores de carga comunicados (EU Data Act)"
       },
+      "eu_data_act_consumption_values": {
+        "name": "Valores de consumo comunicados (EU Data Act)"
+      },
       "charging_plug1_flap_lock_state": {
         "name": "Bloqueo tapa de carga 1"
       },

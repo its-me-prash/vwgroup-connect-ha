@@ -4164,6 +4164,18 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         suggested_display_precision=0,
     ),
     VagSensorDescription(
+        # #2636 — EU Data Act consumption_values.[i]: count of reported
+        # speed-threshold consumption bands. Detail (per-band consumption keyed
+        # on speed_threshold_index, plus consumption_value_type) is in the
+        # attributes. No unit/device_class: the unit is undocumented.
+        key="eu_data_act_consumption_values",
+        translation_key="eu_data_act_consumption_values",
+        data_key="eu_data_act_consumption_values",
+        icon="mdi:chart-bell-curve-cumulative",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    VagSensorDescription(
         key="charging_plug1_flap_lock_state",
         translation_key="charging_plug1_flap_lock_state",
         data_key="charging_plug1_flap_lock_state",
@@ -5241,6 +5253,9 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     "charge_time_display",
     "eu_data_act_cruising_ranges",
     "eu_data_act_plug_details",
+    # #2636 — consumption bands ship only on 2026-12-15 array-dialect cars;
+    # empty list elsewhere → no phantom count entity.
+    "eu_data_act_consumption_values",
     "charging_plug1_flap_lock_state",
     "charging_plug1_flap_state",
     "charging_plug1_infrastructure_state",
@@ -5991,6 +6006,14 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             plugs = self._vehicle.get("eu_data_act_plug_details")
             if isinstance(plugs, list) and plugs:
                 return json_safe_dict({"plugs": plugs})
+        if self.entity_description.key == "eu_data_act_consumption_values":
+            bands = self._vehicle.get("eu_data_act_consumption_values")
+            if isinstance(bands, list) and bands:
+                cv_attrs: dict[str, Any] = {"values": bands}
+                vtype = self._vehicle.get("eu_data_act_consumption_value_type")
+                if isinstance(vtype, str) and vtype:
+                    cv_attrs["value_type"] = vtype
+                return json_safe_dict(cv_attrs)
         # v4.7.11 (mirrors audi_connect_ha #854) — surface the per-capability
         # breakdown [{id, expires_at, status}, ...] as an attribute on the
         # capabilities_count diagnostic sensor (state stays the int count), so a
@@ -6099,6 +6122,8 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         if self.entity_description.key == "eu_data_act_cruising_ranges":
             return len(val) if isinstance(val, list) and val else None
         if self.entity_description.key == "eu_data_act_plug_details":
+            return len(val) if isinstance(val, list) and val else None
+        if self.entity_description.key == "eu_data_act_consumption_values":
             return len(val) if isinstance(val, list) and val else None
         # charging power / rate: the API either omits these when idle (None) OR,
         # on some backends, keeps reporting the last non-zero value for minutes
