@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **A stale EU Data Act oil-service or inspection interval no longer overrides a newer vw.de reading.** The portal's maintenance export freezes until its continuous export catches up, so after a service reset the portal kept showing the old (often "overdue") interval while vw.de already reported the reset. The vw.de maintenance body now stamps its service/oil fields with the car's capture time, and the channel merge treats the interval group as one reset event: the freshest stamped reading wins, so a live vw.de value supersedes the unstamped portal one. EU-DA-only cars are unchanged. (#2628). Thanks to @joergk78 for the report.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added

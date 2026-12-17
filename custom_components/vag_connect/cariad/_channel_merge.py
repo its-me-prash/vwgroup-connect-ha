@@ -158,6 +158,24 @@ _HELD_FILLABLE_FIELDS = frozenset({
 _HELD_SUPERSEDE_FIELDS = frozenset({"fuel_level"})
 _HELD_FRESHNESS_MARGIN_S = 900.0
 
+# #2628 — the maintenance interval group. These share one real-world event (a
+# service, which resets the whole group at once), so they are merged by capture
+# freshness as a unit: the source with the newest per-field stamp wins. The vw.de
+# maintenance body stamps them with its carCapturedTimestamp; the EU-DA portal's
+# flat/dotted maintenance export carries no per-field stamp, so a stamped vw.de
+# reading supersedes an unstamped batch value (which is otherwise frozen until
+# the portal's continuous export catches up — the stale-override @joergk78
+# reported). Among two stamped sources the newer stamp wins; an unstamped
+# challenger never wins.
+_SERVICE_FRESHNESS_FIELDS = frozenset({
+    "service_km",
+    "service_due_in_days",
+    "service_due_at",
+    "oil_service_km",
+    "oil_service_due_in_days",
+    "oil_service_at",
+})
+
 
 def is_held_source(owner: object) -> bool:
     """True when *owner* names a held push source.
@@ -382,6 +400,40 @@ def merge_channels(
                 field_sources[f_name] = nm
                 contributors.add(nm)
                 break
+
+    # #2628 (joergk78, Passat B9) — service/oil intervals: freshest capture wins
+    # per field, treating the group as one reset event. The owner's stamp is the
+    # bar; a source that has the field set AND a strictly-newer stamp takes it.
+    # An unstamped owner (the EU-DA portal export, which stamps none of these)
+    # is beaten by the first stamped reading — a live vw.de maintenance body —
+    # so a stale batch value stops outranking a newer vw.de service reset. An
+    # unstamped challenger cannot win; an EU-DA-only car (no stamped source) keeps
+    # its value. Mirrors the position rule's "a stamp beats no stamp".
+    for f_name in _SERVICE_FRESHNESS_FIELDS:
+        s_owner = field_sources.get(f_name)
+        if s_owner is None:
+            continue
+        s_owner_vd = next((vd for nm, vd in sources if nm == s_owner), None)
+        s_best_ts = _parse_ts(_captured_ts(s_owner_vd, f_name))
+        s_best_nm: str | None = None
+        s_best_val: object = None
+        for nm, vd in sources:
+            if nm == s_owner:
+                continue
+            cand = getattr(vd, f_name, None)
+            if _unset(f_name, cand):
+                continue
+            cand_ts = _parse_ts(_captured_ts(vd, f_name))
+            if cand_ts is None:
+                continue  # an unstamped challenger has no evidence of freshness
+            if s_best_ts is None or cand_ts > s_best_ts:
+                s_best_ts = cand_ts
+                s_best_nm = nm
+                s_best_val = cand
+        if s_best_nm is not None:
+            setattr(merged, f_name, copy.deepcopy(s_best_val))
+            field_sources[f_name] = s_best_nm
+            contributors.add(s_best_nm)
 
     # v4.7.8 (#923/#1378) — position: FRESHEST capture wins, not merge order.
     # The EU-DA batch feed can now carry a pin (``persLocation``), and with the
