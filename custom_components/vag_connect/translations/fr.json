@@ -1574,6 +1574,45 @@
       "cyclic_trip_distance_km": {
         "name": "Distance depuis le plein"
       },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Vitesse moyenne depuis le plein"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Durée depuis le plein"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Compteur au moment du plein"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Conso. carburant moyenne depuis le plein"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Conso. électrique moyenne depuis le plein"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Consommation auxiliaire moyenne depuis le plein"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Consommation de gaz moyenne depuis le plein"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Récupération moyenne depuis le plein"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Autonomie gagnée depuis le plein"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Distance zéro émission depuis le plein"
+      },
+      "terminal_state": {
+        "name": "État des bornes"
+      },
+      "terminal_15_state": {
+        "name": "Borne 15 (contact)"
+      },
+      "terminal_s_state": {
+        "name": "Borne S (accessoires)"
+      },
       "climatisation_duration_raw": {
         "name": "Durée de climatisation (brute)"
       },

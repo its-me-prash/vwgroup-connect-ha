@@ -46,6 +46,14 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Cyclic trip computer + terminal status (EU Data Act portal).** New read-only diagnostic sensors for the cyclic ("since refuelling") trip memory — average speed, driving time, odometer at refuelling, fuel / electric / auxiliary / gas consumption, recuperation, range gained and zero-emission distance — alongside the existing distance-since-refuelling sensor, plus terminal/ignition status (Klemme 15 / S). All disabled by default; units mirror the existing short-term/long-term trip reads. (#2613) Thanks to @Thunderhawk2001 for the full diagnostics export that grounded the field list.
+
+### Behoben / Fixed
+
+- **Flat `eu_data_act.*` fields no longer flood the Vehicle Data Scout.** The continuous export's flat trip-computer, terminal, parking-time and driver-identity leaves (no `.[n]` index) are now consumed, so they stop re-reporting as "new fields" on every poll (the cluster of duplicate Scout reports on 5.13.x). Live position stays redacted-but-surfaced and opaque CAN-signal names stay in discovery. (#2613) Thanks to @Alexander-Wehner, and to the many reporters whose Scout reports surfaced these fields.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added

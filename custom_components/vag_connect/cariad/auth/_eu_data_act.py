@@ -7017,6 +7017,94 @@ def map_dataset_to_vehicle_data(
     # consumed leaf is marked used and stops re-reporting.
     _map_2026_12_array_dialect(d)
 
+    # v5.15.0 (#2613) — the flat ``eu_data_act.*`` leaves (no ``.[n]`` index)
+    # the continuous export still ships on 5.13.x, which flooded the Vehicle
+    # Data Scout (the #2583-#2694 wave). Handled here, right before the Scout
+    # snapshot, so every leaf is marked ``used`` and stops re-filing. Families
+    # per the #2613 hub:
+    #   1. Trip computer ``cycle_data_*`` — the cyclic ("since refuelling")
+    #      memory whose distance (``cycle_data_mileage``) is already mapped
+    #      above; its siblings map onto the ``cyclic_trip_*`` family with the
+    #      SAME scalings as the short_term/long_term reads.
+    #      Terminal/ignition status (``clampstate`` observed ``clamp_S_off``;
+    #      per-terminal ``clamp_15``/``clamp_s`` state) as raw diagnostics.
+    #      ``parking_time`` (an ISO timestamp) is consumed only — its exact
+    #      meaning is unconfirmed and a parking_started_at sensor already exists.
+    #   3. Driver identity/presence — pure identifiers, consumed (never entities).
+    # Both bare and ``eu_data_act.``-prefixed spellings are passed (cars send one
+    # or the other, the #1444 lesson). Position (family 2) and raw CAN names
+    # (family 4) are deliberately NOT touched: position stays redacted-but-
+    # surfaced for #2661, opaque CAN leaves stay in discovery.
+
+    def _euda(*names: str) -> str | None:
+        return first(*[n for raw in names for n in (raw, f"eu_data_act.{raw}")])
+
+    # Family 1 — cyclic trip computer (siblings of cycle_data_mileage above).
+    _cy_spd = _to_float(_euda("cycle_data_average_speed"))
+    if _cy_spd is not None and _cy_spd >= 0 and d.cyclic_trip_avg_speed_kmh is None:
+        d.cyclic_trip_avg_speed_kmh = _cy_spd
+    _cy_tt = _to_int(_euda("cycle_data_travel_time"))
+    if _cy_tt is not None and _cy_tt >= 0 and d.cyclic_trip_duration_min is None:
+        d.cyclic_trip_duration_min = _cy_tt
+    _cy_sm = _to_int(_euda("cycle_data_start_mileage"))
+    if _cy_sm is not None and _cy_sm >= 0 and d.cyclic_trip_start_mileage_km is None:
+        d.cyclic_trip_start_mileage_km = _cy_sm
+    _cy_fuel = _to_float(_euda("cycle_data_average_fuel_consumption"))
+    if _cy_fuel is not None and _cy_fuel >= 0 and d.cyclic_trip_avg_fuel_consumption_l_100km is None:
+        d.cyclic_trip_avg_fuel_consumption_l_100km = _cy_fuel / 10
+    _cy_el = _to_float(_euda("cycle_data_average_electr_engine_consumption"))
+    if _cy_el is not None and _cy_el >= 0 and d.cyclic_trip_avg_electric_consumption_kwh_100km is None:
+        d.cyclic_trip_avg_electric_consumption_kwh_100km = _cy_el / 10
+    _cy_aux = _to_float(_euda("cycle_data_average_aux_consumer_consumption"))
+    if _cy_aux is not None and _cy_aux >= 0 and d.cyclic_trip_avg_aux_consumption_kwh_100km is None:
+        d.cyclic_trip_avg_aux_consumption_kwh_100km = _cy_aux / 10
+    _cy_gas = _to_float(_euda("cycle_data_average_gas_consumption"))
+    if _cy_gas is not None and _cy_gas >= 0 and d.cyclic_trip_avg_gas_consumption_kg_100km is None:
+        d.cyclic_trip_avg_gas_consumption_kg_100km = _cy_gas / 10
+    _cy_rec = _to_float(_euda("cycle_data_average_recuperation"))
+    if _cy_rec is not None and _cy_rec >= 0 and d.cyclic_trip_avg_recuperation_kwh_100km is None:
+        d.cyclic_trip_avg_recuperation_kwh_100km = _cy_rec / 10
+    _cy_rg = _to_float(_euda("cycle_data_range_gain_distance"))
+    if _cy_rg is not None and _cy_rg >= 0 and d.cyclic_trip_range_gain_km is None:
+        d.cyclic_trip_range_gain_km = _cy_rg * 0.1
+    _cy_ze = _to_float(_euda("cycle_data_zero_emission_distance"))
+    if _cy_ze is not None and _cy_ze >= 0 and d.cyclic_trip_zero_emission_km is None:
+        d.cyclic_trip_zero_emission_km = _cy_ze * 0.1
+
+    # short_term average speed fills the existing last-trip speed (the repo
+    # already treats short_term_data as the last trip: mileage/time above).
+    _st_spd = _to_float(_euda("short_term_data_average_speed"))
+    if _st_spd is not None and _st_spd >= 0 and d.last_trip_avg_speed_kmh is None:
+        d.last_trip_avg_speed_kmh = _st_spd
+
+    # Terminal/ignition status (raw diagnostic strings) + parking-start stamp.
+    _clamp = _euda("clampstate")
+    if _clamp is not None and d.terminal_state is None:
+        d.terminal_state = str(_clamp)
+    _c15 = _euda("clamp_15.state")
+    if _c15 is not None and d.terminal_15_state is None:
+        d.terminal_15_state = str(_c15)
+    _cs = _euda("clamp_s.state", "clamp_s.clamp_s.state")
+    if _cs is not None and d.terminal_s_state is None:
+        d.terminal_s_state = str(_cs)
+    # Consume the remaining family-1 twins (redundant / unit-undocumented), the
+    # parking-start timestamp (uncertain semantics; a parking_started_at sensor
+    # already exists and is fed elsewhere), and the family-3 identity leaves so
+    # they leave the Scout. Read-and-discard.
+    _euda(
+        "clamp_15.value", "clamp_s.value", "clamp_s.is_set",
+        "parking_time",
+        "actuation",
+        "drivers_presence", "number_offline_users", "phone_number_list_hash",
+        "profile_state_report.active_profile",
+    )
+    # vehicle_user_lists.[n].{user_id,profile_hash} — indexed identifiers; any
+    # index, either spelling.
+    for _k in list(fields):
+        _bare = _k[len("eu_data_act."):] if _k.startswith("eu_data_act.") else _k
+        if _bare.startswith("vehicle_user_lists"):
+            used.add(_k)
+
     # a12 — surface the long tail: portal fields we did NOT consume this poll.
     # Debug-only, zero behaviour change. Feeds the Vehicle Data Scout and tells
     # us exactly which dictionary entries to add next, from REAL payloads —

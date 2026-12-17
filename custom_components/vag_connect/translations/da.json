@@ -1574,6 +1574,45 @@
       "cyclic_trip_distance_km": {
         "name": "Afstand siden sidste optankning"
       },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Gennemsnitshastighed siden sidste optankning"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Køretid siden sidste optankning"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Kilometerstand ved optankning"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Gennemsnitligt brændstofforbrug siden sidste optankning"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Gennemsnitligt strømforbrug siden sidste optankning"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Gennemsnitligt hjælpeforbrug siden sidste optankning"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Gennemsnitligt gasforbrug siden sidste optankning"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Gennemsnitlig rekuperation siden sidste optankning"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Rækkeviddegevinst siden sidste optankning"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Nulemissionsdistance siden sidste optankning"
+      },
+      "terminal_state": {
+        "name": "Klemmestatus"
+      },
+      "terminal_15_state": {
+        "name": "Klemme 15 (tænding)"
+      },
+      "terminal_s_state": {
+        "name": "Klemme S (tilbehør)"
+      },
       "climatisation_duration_raw": {
         "name": "Klimatiseringsvarighed (rå)"
       },
