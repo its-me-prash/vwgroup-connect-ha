@@ -5302,6 +5302,15 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         if self._config_entry.data.get(CONF_BRAND) not in _VWDE_BRANDS:
             return self.async_abort(reason="not_volkswagen")
 
+        # #2684 (@JvtK8) — a failed OTP step routes back here. Its one-shot login
+        # session is already closed, so re-showing the code form would dead-end on
+        # the next submit (the connector is gone). Carry the reason onto this form
+        # and begin a fresh login, which e-mails a new code.
+        pending = getattr(self, "_ovw_otp_error", None)
+        self._ovw_otp_error = None
+        if pending and user_input is None:
+            errors["base"] = pending
+
         if user_input is not None:
             self._ovw_username = user_input[CONF_USERNAME]
             try:
@@ -5333,15 +5342,19 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
             try:
                 ok = await self._ovw_submit_otp(str(user_input.get("mfa_code", "")).strip())
             except ValueError as err:
-                errors["base"] = _map_error(str(err))
-            else:
-                if ok:
-                    return await self._ovw_finish()
-                # #1843 — the second route to the same wrong verdict. A False
-                # here means the login did not complete after the code was
-                # accepted; it still is not the password, which was checked
-                # before the code was ever sent.
-                errors["base"] = "invalid_otp"
+                # #2684 (@JvtK8) — the submit closed the one-shot session on every
+                # outcome, so this form can no longer be retried. Route the reason
+                # back to the credential step, which starts a fresh login and
+                # e-mails a new code, instead of dead-ending on a dead session.
+                self._ovw_otp_error = _map_error(str(err))
+                return await self.async_step_add_vwde()
+            if ok:
+                return await self._ovw_finish()
+            # #1843 — a False here is a login that did not complete after the
+            # code was accepted; it is not the password. Same closed session, so
+            # route back rather than re-show a form that can no longer submit.
+            self._ovw_otp_error = "invalid_otp"
+            return await self.async_step_add_vwde()
 
         return self.async_show_form(
             step_id="add_vwde_otp",

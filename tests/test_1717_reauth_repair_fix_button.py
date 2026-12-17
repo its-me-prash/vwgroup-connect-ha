@@ -189,9 +189,11 @@ def test_a_wrong_code_keeps_the_issue_open() -> None:
     flow._ovw_submit_otp = AsyncMock(return_value=False)
 
     res = _run(flow.async_step_otp({"mfa_code": "000000"}))
-    assert res["type"] == "form" and res["step_id"] == "otp"
-    # #2158 — the code step, not the password (#1843 removed the password
-    # verdict from the options dialog; the repair now says the same).
+    # #2684 — the one-shot code session is closed after a submit, so a wrong
+    # code routes back to the credential step (a fresh login, a new code) rather
+    # than re-showing a dead code form. It still does not resolve the issue, and
+    # it still blames the code, not the password (#1843/#2158).
+    assert res["type"] == "form" and res["step_id"] == "credentials"
     assert res["errors"]["base"] == "invalid_otp"
     hass.config_entries.async_update_entry.assert_not_called()
 

@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **vw.de sign-in: a failed e-mail-code step no longer dead-ends.** The supplementary volkswagen.de login uses a one-shot session that is closed the moment a code is submitted, so re-showing the code form could never work — the next submit answered "Volkswagen not reachable" without contacting anything. A failed code step now returns to the sign-in step, which begins a fresh login and e-mails a new code, in both the options dialog and the reauth repair. (#2684). Thanks to @JvtK8 for the report and the precise analysis of the dead session.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
