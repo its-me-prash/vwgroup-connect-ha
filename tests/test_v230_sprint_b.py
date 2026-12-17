@@ -245,10 +245,13 @@ class TestScout264NavAwareCharging:
     def test_climate_timer_parser_has_departure_fallback(self) -> None:
         """Newer firmware nests timers under departureTimers — must be reached."""
         src = _VW_EU_PY.read_text(encoding="utf-8")
-        # The fallback walk: when the legacy climatisationTimers.* path
-        # is empty, try the new departureTimers.climatisationTimersStatus
-        # path. Both populate d.climate_timer_enabled_count identically.
-        assert 'v(\n                raw, "departureTimers", "climatisationTimersStatus"' in src
+        # The fallback walk: when the legacy climatisationTimers.* path is empty,
+        # the new departureTimers.climatisationTimersStatus path still feeds the
+        # climate count. #2639 read that path into its own variable and stopped it
+        # from filling the departure fields, so this is now a whitespace-insensitive
+        # presence check rather than a fragile exact-source match.
+        assert '"departureTimers", "climatisationTimersStatus"' in src
+        assert "departure_block_timers" in src
 
     def test_audi_inherits_via_brand_alias(self) -> None:
         """All silencer-adds in volkswagen catalog → Audi inherits."""

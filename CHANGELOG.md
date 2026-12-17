@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Audi Q4 e-tron (MEB): climatisation timers are no longer shown as departure timers.** The #2367 fallback filled the departure-timer fields from any climatisation-timer list, including the legacy `climatisationTimers` block that MEB cars without a `departureTimersStatus` report. Those are climatisation timers, so a 07:00 climate timer appeared as an 08:00 departure. The fallback now fills departure fields only from the departure block (`departureTimers.climatisationTimersStatus`); a legacy climatisation list feeds only the climate-timer count, and absent departure data stays unknown rather than a copy. Read-only; the settable timer entity is unchanged. (#2639). Thanks to @HWE70 for the report and the payload breakdown.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
