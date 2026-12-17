@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **EU Data Act (2026-12-15 array export): doors and windows are no longer reported open while the car is shut and locked.** On some cars (MEB) the portal omits `open=false` for a closed door or window, so a stale `open=true` stuck and every door read open. A `true` is now trusted only when a sibling index reports an explicit `false`, which proves the car sends `false` on that container; without it the slot stays unknown instead of open, and an explicit `false` is always trusted. The old flat dialect still wins where a car sends it. (#2554). Thanks to @GuentherMueller for the report.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
