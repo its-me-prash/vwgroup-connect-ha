@@ -78,44 +78,110 @@ _COORD_PATH_RE = re.compile(
     r"|location|position)(?:[^a-z]|$)",
     re.IGNORECASE,
 )
+# #2661 (GHSA-cffc, @kmich) — coordinate tokens in two tiers.
+# STRONG: a field whose path carries one of these IS a position component
+# (latitude/longitude/altitude/heading) WHEREVER it appears — the live leak was
+# the ANCESTOR in ``location.latitude.value`` — so its value is redacted at any
+# magnitude. WEAK: a coordinate CONTAINER/indicator (location/position/gps/geo/
+# coord) counts only when it is the field's OWN name (the leaf), floor-gated, so
+# ``seatPosition: 2`` stays and a big integer under a ``...location...`` ANCESTOR
+# (an odometer, a timestamp) is not mistaken for a position (crosscheck finding).
+_COORD_STRONG_RE = re.compile(
+    r"(?:^|[^a-z])(?:lat|latitude|lon|lng|longitude|altitude|heading)"
+    r"(?:[^a-z]|$)",
+    re.IGNORECASE,
+)
+_COORD_WEAK_RE = re.compile(
+    r"(?:^|[^a-z])(?:location|position|gps|geo|coord\w*)(?:[^a-z]|$)",
+    re.IGNORECASE,
+)
+# altitude/heading specifically: rounding a decimal to one place (_round_coord) is
+# ~0.1 m / 0.1 deg, not the ~11 km the lat/lon rounding gives, so mask_value
+# REDACTS an altitude/heading decimal instead of rounding it (crosscheck finding).
+_ALTHDG_RE = re.compile(
+    r"(?:^|[^a-z])(?:altitude|heading)(?:[^a-z]|$)", re.IGNORECASE
+)
 _LONE_COORD_RE = re.compile(r"(?<![\d.])(-?\d{1,3}\.\d{2,})(?![\d.])")
 _CAMEL_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
-# #2645 (@Olav-G, CUPRA Tavascan, array dialect 2026-12-15) — the portal now
-# ships a position as INTEGER microdegrees (e.g. the string "48123456"), not the
-# decimal pair mask_coordinate_pairs / _LONE_COORD_RE expect. mask_value returned
-# an int verbatim and the lone-decimal rule skipped a dotless integer, so a
-# full-precision location leaked into the public Scout report and the raw
-# diagnostics — the exact case mask_value's own docstring flagged as "belongs
-# here with a test". The scale is unknown, so a coordinate-named field carrying
-# such an integer is REDACTED, not rounded (there is no "~11 km context" without
-# the scale). The magnitude floor keeps a small enum under a position-ish name
-# (e.g. ``seatPosition: 2``) from being mistaken for a coordinate.
-_INTEGER_STR_RE = re.compile(r"^\s*-?\d+\s*$")
+# #2645 (@Olav-G) and #2661 / GHSA-cffc (@kmich) — the portal ships a position as
+# INTEGER microdegrees (e.g. "48123456"), sometimes with a trailing uuid suffix
+# ("48123456 (uuid ...)"), and also as a decimal. The maskers knew only a decimal
+# PAIR, so a full-precision latitude/longitude/altitude/heading leaked into the
+# public Scout report and both diagnostics sections. A leading-NUMBER match
+# tolerates the uuid suffix and a unit; the scale is unknown, so a coordinate is
+# redacted, not rounded.
+_LEADING_NUM_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)(?:[^\d.].*)?$")
 _COORD_INT_FLOOR = 1000
+
+
+def _coord_leading_number(value: Any) -> tuple[str, bool] | None:
+    """``(number_text, is_decimal)`` for the leading numeric token of *value*,
+    tolerating a trailing non-numeric suffix (a uuid or a unit), else ``None``.
+    ``"48123456 (uuid x)"`` → ``("48123456", False)``; ``"48.12 m"`` →
+    ``("48.12", True)``; a ``bool`` → ``None`` (never a coordinate)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return (str(value), False)
+    if isinstance(value, float):
+        return (repr(value), True)
+    if isinstance(value, str):
+        m = _LEADING_NUM_RE.match(value)
+        if m:
+            tok = m.group(1)
+            return (tok, "." in tok)
+    return None
+
+
+def _coord_kind(path_hint: str | None) -> str | None:
+    """``"strong"`` if *path_hint* names a position component (lat/lon/altitude/
+    heading) anywhere; ``"weak"`` if a coordinate container token (location/
+    position/gps/geo/coord) is the field's own name (the leaf); else ``None``.
+    Weak is leaf-only so a value under a ``...location...`` ANCESTOR whose own
+    name is not a coordinate (an odometer, a timestamp) is not redacted."""
+    if not path_hint:
+        return None
+    norm = _CAMEL_RE.sub("_", path_hint)
+    if _COORD_STRONG_RE.search(norm):
+        return "strong"
+    leaf = norm.rsplit(".", 1)[-1]
+    if _COORD_WEAK_RE.search(leaf):
+        return "weak"
+    return None
 
 
 def is_integer_encoded_coordinate(value: Any, path_hint: str | None) -> bool:
     """True when *path_hint* names a coordinate field and *value* is an
-    integer-encoded coordinate (a Python ``int`` or an all-digits string).
+    INTEGER-encoded coordinate (a Python ``int`` or a string whose leading run is
+    an integer, tolerating a trailing uuid suffix). A decimal is handled by
+    ``is_sensitive_coordinate_value`` (diagnostics) or the rounding path (Scout).
 
-    The caller redacts rather than rounds: the microdegree scale is unknown, so
-    the value cannot be coarsened to the decimal path's ~11 km granularity. A
-    ``bool`` is never a coordinate, and a magnitude below ``_COORD_INT_FLOOR``
-    is treated as an enum/index under a position-ish name, not a position."""
-    if not path_hint:
+    A STRONG token (latitude/longitude/altitude/heading) is always a position and
+    is redacted at any magnitude; a WEAK container token (leaf only) needs the
+    value to clear ``_COORD_INT_FLOOR`` so a small enum/index is not a position."""
+    kind = _coord_kind(path_hint)
+    if kind is None:
         return False
-    if not _COORD_PATH_RE.search(_CAMEL_RE.sub("_", path_hint)):
+    num = _coord_leading_number(value)
+    if num is None or num[1]:  # no number, or a decimal (not integer-encoded)
         return False
-    if isinstance(value, bool):
+    return True if kind == "strong" else abs(int(float(num[0]))) >= _COORD_INT_FLOOR
+
+
+def is_sensitive_coordinate_value(value: Any, path_hint: str | None) -> bool:
+    """Diagnostics-side coordinate test: the integer case above, OR a DECIMAL
+    under any coordinate token. The diagnostics export redacts a decimal position
+    where the Scout sample rounds it, because a raw capture is never rounded
+    (#2661 / GHSA-cffc)."""
+    if is_integer_encoded_coordinate(value, path_hint):
+        return True
+    if not isinstance(value, str):
         return False
-    if isinstance(value, int):
-        n = value
-    elif isinstance(value, str) and _INTEGER_STR_RE.match(value):
-        n = int(value.strip())
-    else:
+    if _coord_kind(path_hint) is None:
         return False
-    return abs(n) >= _COORD_INT_FLOOR
+    num = _coord_leading_number(value)
+    return bool(num and num[1])
 
 
 def _round_coord(value: str) -> str:
@@ -1526,7 +1592,10 @@ def mask_value(value: Any, *, max_len: int = 80, path_hint: str | None = None) -
     Integer microdegrees under a coordinate-named field ARE covered since #2645
     (``is_integer_encoded_coordinate``): the array dialect ships them, so such a
     value is redacted to ``[coordinate]`` — the scale is unknown, so it cannot be
-    rounded to the ~11 km context the decimal path keeps.
+    rounded to the ~11 km context the decimal path keeps. Since #2661 / GHSA-cffc
+    this also covers ``altitude`` and ``heading`` (not only lat/lon), and an
+    integer that carries a trailing uuid suffix (``"48123456 (uuid ...)"``), the
+    shape the live array dialect actually ships.
 
     Two coordinate shapes remain deliberately NOT covered, said here so the next
     reader does not assume the rule is total: a lone decimal with no
@@ -1544,6 +1613,18 @@ def mask_value(value: Any, *, max_len: int = 80, path_hint: str | None = None) -
     # Caught before the int/str branches below, which would pass it through: an
     # int is stringified verbatim and _LONE_COORD_RE only matches a decimal.
     if is_integer_encoded_coordinate(value, path_hint):
+        return "[coordinate]"
+    # #2661 (GHSA-cffc) — an altitude or heading DECIMAL. The lat/lon rounding
+    # below coarsens to one decimal (~11 km), which anonymises a latitude or
+    # longitude but NOT an altitude (0.1 m) or a heading (0.1 deg): rounded,
+    # both stay effectively full precision. So redact them like the integer
+    # case instead of letting them reach the rounding path. lat/lon decimals
+    # still round below.
+    if (
+        path_hint
+        and _ALTHDG_RE.search(_CAMEL_RE.sub("_", path_hint))
+        and _coord_leading_number(value) is not None
+    ):
         return "[coordinate]"
     if isinstance(value, (int,)):
         return str(value)

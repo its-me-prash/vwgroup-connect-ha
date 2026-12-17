@@ -36,7 +36,7 @@ from .cariad._unexpected_keys import (
     _JWT_RE,
     _UUID_RE,
     _VIN_RE,
-    is_integer_encoded_coordinate,
+    is_sensitive_coordinate_value,
     mask_coordinate_pairs,
 )
 from .cariad._util import mask_vin
@@ -413,6 +413,13 @@ _GPS_KEYS = frozenset({
     "longitude",
     "location_lat",
     "location_lon",
+    # #2661 / GHSA-cffc (@kmich) — altitude and heading from the EU Data Act
+    # location block are position data too (home elevation, direction of travel
+    # at the last snapshot). Redacted by name so a nested {altitude:{value:..}}
+    # is caught in both scrubbers; the flat dotted ``location.altitude.value``
+    # key (leaf ``value``) is caught by is_sensitive_coordinate_value instead.
+    "altitude",
+    "heading",
 })
 
 
@@ -521,13 +528,15 @@ def _scrub(value: Any, *, gps_round: bool = False) -> Any:
                     scrubbed[sk] = round(float(v), 1)
                 else:
                     scrubbed[sk] = "**REDACTED**"
-            elif is_integer_encoded_coordinate(v, k):
-                # #2645 — an integer-microdegree lat/lon under an array-dialect
-                # name _GPS_KEYS does not list (it lands verbatim in
-                # ``raw_unmapped_fields``, which this module emits). The value-
-                # pattern rules below catch only a decimal pair, so redact here.
-                # Scale unknown, so no gps_round variant: a full integer is a
-                # full leak.
+            elif is_sensitive_coordinate_value(v, k):
+                # #2645 / #2661 (GHSA-cffc) — a coordinate under an array-dialect
+                # dotted name _GPS_KEYS does not list, where the leaf is ``value``
+                # and the coordinate token (location/latitude/…/altitude/heading)
+                # is in the PARENT. Lands verbatim in ``raw_unmapped_fields``,
+                # which this module emits. Covers the integer microdegree (incl. a
+                # uuid suffix) and a lone decimal under a strong token — the value-
+                # pattern rules below catch only a decimal PAIR. Scale unknown and
+                # a raw capture is never rounded, so no gps_round variant.
                 scrubbed[sk] = "**REDACTED**"
             elif k in (
                 CONF_DATA_ACT_IDENTIFIERS,
@@ -621,6 +630,9 @@ _RAW_REDACT_KEYS = frozenset({
     "mbbuserid", "idkituserid", "relationid",
     "gpscoordinates", "carcapturedgpscoordinates", "coordinates",
     "latitude", "longitude", "lat", "lng", "lon",
+    # #2661 / GHSA-cffc — see the _GPS_KEYS note. altitude + heading are position
+    # data; redact by wire name too (the raw section is not opt-in).
+    "altitude", "heading",
     "licenceplate", "licenseplate", "numberplate", "registrationnumber",
     # #1828 — the bare "nickname" below does not cover the key the wire actually
     # sends. vw.de, the authproxy relations read and SEAT/CUPRA send
@@ -775,6 +787,14 @@ def _scrub_raw(value: Any) -> Any:
                 CONF_DRIVEPULSE_LINKS,
             ):
                 out[sk] = _redact_identifier_map(v)
+            elif is_sensitive_coordinate_value(v, k):
+                # #2661 (GHSA-cffc, @kmich) — the raw EU Data Act snapshot carries
+                # location as integer microdegrees under a flat dotted key whose
+                # leaf is ``value`` (``location.latitude.value``), so no name in
+                # the sets above matches, and the string branch below masks no
+                # lone coordinate. This is where the reported leak actually lived.
+                # Same guard as _scrub; a raw capture is never rounded.
+                out[sk] = "**REDACTED**"
             else:
                 out[sk] = _scrub_raw(v)
         return out
@@ -786,6 +806,11 @@ def _scrub_raw(value: Any) -> Any:
         s = _VIN_RE.sub(lambda m: mask_vin(m.group(0)), s)
         s = _JWT_RE.sub("[token]", s)
         s = _UUID_RE.sub("[uuid]", s)
+        # #2661 — parity with _scrub's string branch: a coordinate PAIR inside a
+        # raw string value (``persLocation`` = ``"[lat, lon]"``) under a name no
+        # set lists. Redact, never round — a raw capture is the most sensitive
+        # thing exported.
+        s = mask_coordinate_pairs(s, mode="redact")
         return s
     return value
 
