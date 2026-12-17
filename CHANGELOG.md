@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
+
 ### Added
 
 - **EU Data Act: read-only indexed ranges (#2435).** Shows complete, uncontested per-engine slots with a known engine type and KM unit. Keeps the existing headline, electric and combustion range readings unchanged; unsupported or conflicting additional slots remain discoverable. Thanks @krsnak.
@@ -54,7 +56,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Geändert / Changed
 
-- **Internal: typed two `no-any-return` sites and unpinned mypy (#2638).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
+- **Internal: typed two `no-any-return` sites and unpinned mypy (#2642).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
 
 ### Behoben / Fixed
 
