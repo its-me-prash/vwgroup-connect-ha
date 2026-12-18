@@ -72,6 +72,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Companion (ADB phone) channel: a phone that is asleep no longer files an error report (#2649).** When `uiautomator` returns no screen dump — the phone asleep, the app backgrounded, the screen secured, the UI mid-animation, or Android killing the dump process — the opt-in, best-effort companion read now backs off quietly (it already retries once and backs off up to six hours) instead of raising a public Error Reporter issue. A genuine fault on that channel, and any other error, is still reported. <!-- no-credit: maintainer fix for an auto-filed Error Reporter issue -->
 
+- **Reauth and setup no longer say "wrong password" when the EU Data Act portal needs a one-time interactive step.** A portal stop for consent, onboarding/region, a changed sign-in or a temporary block raises `PortalInteractionRequiredError`, a non-credential subclass of `AuthenticationError`. The setup/reauth validator caught it only on the generic branch and showed "e-mail or password wrong", so a VW EU owner whose password was correct was sent round the reauth loop. It is now mapped to its own `portal_interaction_required` message, the same one the options-flow validator already used. (#2688 · #465). Thanks to @viewer1974 for the report.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
