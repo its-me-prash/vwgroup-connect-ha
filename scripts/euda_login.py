@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import logging
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 # Defekt - darum noqa mit Grund statt Verschieben.
 
 import aiohttp  # noqa: E402 - nach dem sys.path.insert oben
+from aiohttp.resolver import ThreadedResolver  # noqa: E402
 
 from custom_components.vag_connect.cariad.auth._eu_data_act import (  # noqa: E402
     EUDataActConnector,
@@ -65,7 +67,14 @@ async def _run(
     http_trace: bool,
 ) -> None:
     trace_configs = [_http_trace_config()] if http_trace else []
-    async with aiohttp.ClientSession(trace_configs=trace_configs) as session:
+    # Some machines' aiohttp defaults to the aiodns (c-ares) resolver, which can
+    # report "Could not contact DNS servers"; force the OS getaddrinfo resolver
+    # (IPv4) so this manual check resolves hosts like a normal client. Dev-tool
+    # only — in production the integration uses the session Home Assistant provides.
+    connector = aiohttp.TCPConnector(resolver=ThreadedResolver(), family=socket.AF_INET)
+    async with aiohttp.ClientSession(
+        trace_configs=trace_configs, connector=connector
+    ) as session:
         portal = EUDataActConnector(
             session,
             brand=brand,
