@@ -1574,6 +1574,45 @@
       "cyclic_trip_distance_km": {
         "name": "Vzdálenost od posledního tankování"
       },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Prům. rychlost od posledního tankování"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Doba jízdy od posledního tankování"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Stav tachometru při tankování"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Prům. spotřeba paliva od posledního tankování"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Prům. spotřeba elektřiny od posledního tankování"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Prům. spotřeba pomocných spotřebičů od posledního tankování"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Prům. spotřeba plynu od posledního tankování"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Prům. rekuperace od posledního tankování"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Získaný dojezd od posledního tankování"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Bezemisní vzdálenost od posledního tankování"
+      },
+      "terminal_state": {
+        "name": "Stav svorek"
+      },
+      "terminal_15_state": {
+        "name": "Svorka 15 (zapalování)"
+      },
+      "terminal_s_state": {
+        "name": "Svorka S (příslušenství)"
+      },
       "climatisation_duration_raw": {
         "name": "Doba klimatizace (nezpracovaná)"
       },

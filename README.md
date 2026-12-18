@@ -151,6 +151,8 @@ The portal initially serves only a **slice of fields**, and that slice **widens 
 >
 > **If data never starts on a brand-new car (or in some regions — e.g. UK MIB4):** the automatic request can occasionally fail to register (the portal answers `no_request`, or rejects the submission). If the **Portal feed health** sensor stays empty after a day and no data arrives, open the VW data portal in a browser and **create the Custom Data Request / data packages for that car yourself, once** — the integration then reads it normally on the next poll. ([#1227](https://github.com/its-me-prash/vwgroup-connect-ha/issues/1227))
 
+> **EU Data Act portal 2.0.0 (December 2026) — more continuous data, if your car qualifies.** Volkswagen Group Datahub announced version 2.0.0 of the portal, which makes *more* continuous vehicle data available. The extra data is **not** applied to an existing request on its own, and two conditions must hold. The car must be a **single-user vehicle** — one main user, no additional registered users — and you must **end the existing continuous-data subscription and create a new one** at the [portal](https://eu-data-act.vwgroup-datahub.com/). This affects **Continuous Data**, not Historical Data; a new subscription alone is not enough if the single-user condition is not met. Your existing readings keep working without this — it only unlocks the extra fields. For portal-side questions (a subscription that will not deliver, or data still missing after re-creating it) use the portal's own support. ([#465](https://github.com/its-me-prash/vwgroup-connect-ha/issues/465) · [#2678](https://github.com/its-me-prash/vwgroup-connect-ha/issues/2678))
+
 ---
 
 ## What you get

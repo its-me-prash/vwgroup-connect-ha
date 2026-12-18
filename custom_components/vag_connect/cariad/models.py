@@ -2432,6 +2432,25 @@ class VehicleData:
     # open question (asked in #1578), which is also why its sensor is
     # MEASUREMENT rather than TOTAL_INCREASING — see sensor.py.
     cyclic_trip_distance_km: float | None = None
+    # v5.15.0 (#2613) — the rest of the cyclic ("since refuelling") trip memory:
+    # the ``cycle_data_*`` siblings of ``cycle_data_mileage`` above, with the
+    # same scalings as the short_term/long_term reads (consumption raw÷10,
+    # range/zero-emission distance 100m→km ×0.1, speed km/h and times raw).
+    cyclic_trip_avg_speed_kmh: float | None = None
+    cyclic_trip_duration_min: int | None = None
+    cyclic_trip_start_mileage_km: int | None = None
+    cyclic_trip_avg_fuel_consumption_l_100km: float | None = None
+    cyclic_trip_avg_electric_consumption_kwh_100km: float | None = None
+    cyclic_trip_avg_aux_consumption_kwh_100km: float | None = None
+    cyclic_trip_avg_gas_consumption_kg_100km: float | None = None
+    cyclic_trip_avg_recuperation_kwh_100km: float | None = None
+    cyclic_trip_range_gain_km: float | None = None
+    cyclic_trip_zero_emission_km: float | None = None
+    # v5.15.0 (#2613) — terminal/ignition status (raw diagnostic strings, e.g.
+    # ``clamp_S_off``).
+    terminal_state: str | None = None
+    terminal_15_state: str | None = None
+    terminal_s_state: str | None = None
     # Trigger info about the last battery-charger update (string, e.g. "other").
     # LOW — disabled-by-default. sensor, diagnostic.
     charger_update_trigger: str | None = None

@@ -208,12 +208,21 @@ class TestMaintenanceStatus:
     def test_the_odometer_gets_the_body_stamp(self) -> None:
         d = map_maintenance_to_vehicle_data(MAINTENANCE, VehicleData(vin=VIN))
         assert d.odometer_km == 61234
-        assert d.field_captured_ts == {"odometer_km": MAINT_ISO}
+        # #2628 — the service fields carried by this body are stamped too, so the
+        # merge can rank them against a stale EU-DA batch value.
+        assert d.field_captured_ts == {
+            "odometer_km": MAINT_ISO,
+            "service_km": MAINT_ISO,
+            "service_due_in_days": MAINT_ISO,
+            "service_due_at": MAINT_ISO,
+        }
 
     def test_no_odometer_no_stamp(self) -> None:
         body = {"data": {"carCapturedTimestamp": MAINT_TS, "inspectionDue_km": 18000}}
         d = map_maintenance_to_vehicle_data(body, VehicleData(vin=VIN))
-        assert d.field_captured_ts == {}
+        # No mileage → no odometer stamp; the service distance present is stamped.
+        assert "odometer_km" not in d.field_captured_ts
+        assert d.field_captured_ts == {"service_km": MAINT_ISO}
 
     def test_a_placeholder_mileage_gets_no_value_and_no_stamp(self) -> None:
         # drop_odometer_sentinel: negative or 2,000,000 km and up means "no
@@ -222,13 +231,13 @@ class TestMaintenanceStatus:
             body = {"data": {**MAINTENANCE["data"], "mileage_km": km}}
             d = map_maintenance_to_vehicle_data(body, VehicleData(vin=VIN))
             assert d.odometer_km is None, km
-            assert d.field_captured_ts == {}, km
+            assert "odometer_km" not in d.field_captured_ts, km
 
     def test_the_highest_real_mileage_keeps_value_and_stamp(self) -> None:
         body = {"data": {**MAINTENANCE["data"], "mileage_km": 1_999_999}}
         d = map_maintenance_to_vehicle_data(body, VehicleData(vin=VIN))
         assert d.odometer_km == 1_999_999
-        assert d.field_captured_ts == {"odometer_km": MAINT_ISO}
+        assert d.field_captured_ts["odometer_km"] == MAINT_ISO
 
 
 class TestMerge:
@@ -372,6 +381,10 @@ def test_a_poll_of_an_mbb_bev_dates_its_battery_level() -> None:
         "battery_soc": FUEL_ISO,
         "electric_range_km": FUEL_ISO,
         "odometer_km": MAINT_ISO,
+        # #2628 — the maintenance body's service fields are stamped too.
+        "service_km": MAINT_ISO,
+        "service_due_in_days": MAINT_ISO,
+        "service_due_at": MAINT_ISO,
     }
     # the car-wide anchor is still the newest of all blocks
     assert d.last_seen_at == FUEL_TS

@@ -1574,6 +1574,45 @@
       "cyclic_trip_distance_km": {
         "name": "Dystans od ostatniego tankowania"
       },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Średnia prędkość od ostatniego tankowania"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Czas jazdy od ostatniego tankowania"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Przebieg przy tankowaniu"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Średnie zużycie paliwa od ostatniego tankowania"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Średnie zużycie energii od ostatniego tankowania"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Średnie zużycie odbiorników dod. od ostatniego tankowania"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Średnie zużycie gazu od ostatniego tankowania"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Średnia rekuperacja od ostatniego tankowania"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Uzyskany zasięg od ostatniego tankowania"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Dystans bezemisyjny od ostatniego tankowania"
+      },
+      "terminal_state": {
+        "name": "Stan zacisków"
+      },
+      "terminal_15_state": {
+        "name": "Zacisk 15 (zapłon)"
+      },
+      "terminal_s_state": {
+        "name": "Zacisk S (akcesoria)"
+      },
       "climatisation_duration_raw": {
         "name": "Czas klimatyzacji (surowy)"
       },
