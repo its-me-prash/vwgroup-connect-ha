@@ -2816,11 +2816,12 @@ def map_dataset_to_vehicle_data(
         # doors.[i] -> open/locked/safe/state/position. Index 0 carries no
         # position on the reference car, so the fixed order is the fallback.
         _locks: dict[str, bool] = {}
+        _door_opened: dict[str, bool] = {}
         for index in range(4):
             slot = _slot("doors", index)
             opened = _as_bool(first_idx("doors", index, "open"))
-            if opened is not None and slot not in data.doors_individual:
-                data.doors_individual[slot] = opened
+            if opened is not None:
+                _door_opened[slot] = opened
             locked = _as_bool(first_idx("doors", index, "locked"))
             if locked is not None:
                 _locks[slot] = locked
@@ -2832,22 +2833,47 @@ def map_dataset_to_vehicle_data(
             # flat _IS_SET_METADATA_CONTAINERS set — an unidentified container's
             # is_set still surfaces, per the no-suppression policy.
             first_idx("doors", index, "is_set")
+        # #2554 — on some cars (MEB) the portal never sends ``open=false`` for a
+        # shut door; a stale ``open=true`` then sticks on a locked, parked car.
+        # Trust a ``true`` only when a sibling door reports an explicit ``false``,
+        # proof that this car does send ``false`` here. Without that proof the
+        # slot is left unknown rather than reported open. An explicit ``false`` is
+        # always trusted. (The upstream HA_VAG-EU-Data-Act project reached the
+        # same verdict: a bare ``open=true`` on these payloads is not trustworthy.)
+        _door_false_seen = any(v is False for v in _door_opened.values())
+        for slot, opened in _door_opened.items():
+            if slot in data.doors_individual:
+                continue
+            if opened and not _door_false_seen:
+                continue
+            data.doors_individual[slot] = opened
         if data.doors_individual and data.doors_open is None:
             data.doors_open = any(data.doors_individual.values())
         if data.doors_locked is None and len(_locks) == 4:
             data.doors_locked = all(_locks.values())
 
         # windows.[i] -> open/position/state. True means CLOSED in the model.
+        _window_opened: dict[str, bool] = {}
         for index in range(4):
             slot = _slot("windows", index)
             opened = _as_bool(first_idx("windows", index, "open"))
-            if opened is not None and slot not in data.windows_individual:
-                data.windows_individual[slot] = not opened
+            if opened is not None:
+                _window_opened[slot] = opened
             first_idx("windows", index, "state")
             first_idx("windows", index, "is_set")  # #1816: present-flag, as doors above
             # #1816: the open-percentage companion of this already-mapped window
             # slot (#2487 ships windows.[*].percent_open); metadata, no entity.
             first_idx("windows", index, "percent_open")
+        # #2554 — same stuck-``true`` guard as the doors above: a window
+        # ``open=true`` is trusted only when a sibling reports an explicit
+        # ``open=false``. The model stores ``not opened`` (True == CLOSED).
+        _window_false_seen = any(v is False for v in _window_opened.values())
+        for slot, opened in _window_opened.items():
+            if slot in data.windows_individual:
+                continue
+            if opened and not _window_false_seen:
+                continue
+            data.windows_individual[slot] = not opened
         if data.windows_individual and data.windows_open is None:
             data.windows_open = any(
                 value is False for value in data.windows_individual.values()
