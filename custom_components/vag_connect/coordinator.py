@@ -919,6 +919,23 @@ def _is_selfhealing_poll_error(err: object) -> bool:
     # de-escalate it from the public Error Reporter like a 5xx.
     if isinstance(err, (UpstreamUnavailableError, TokenRefreshRetryError)):
         return True
+
+    # #2649 — the companion (ADB phone) channel is opt-in, best-effort, and reads
+    # a real phone over the network. `uiautomator dump` returning nothing twice —
+    # the phone asleep, the app backgrounded, the screen secured, the UI never
+    # going idle, or Android killing the dump process ("Killed") — is an
+    # environmental, self-recovering condition, not our defect, and the channel
+    # already backs off 30 min doubling to six hours above this. The whole
+    # CompanionTransportError class self-heals: a genuine failure on that channel
+    # is the user's phone or ADB setup, which the public Error Reporter cannot act
+    # on either. A defect in OUR code still raises its own type (ValueError,
+    # KeyError, …), which this guard never touches — and so does a bare
+    # RuntimeError, CompanionTransportError's base, which this does not suppress.
+    from .companion.transport import CompanionTransportError  # noqa: PLC0415
+
+    if isinstance(err, CompanionTransportError):
+        return True
+
     if isinstance(err, APIError):
         status = getattr(err, "status", 0)
         if status >= 500 or status == 429:

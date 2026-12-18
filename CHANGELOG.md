@@ -69,6 +69,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Changed
 
 - **README: how to switch on the EU Data Act portal's 2.0.0 continuous-data subscription.** Documents the December 2026 portal requirement for the expanded continuous data — a single-user vehicle, and ending the old subscription to create a new one — so Volkswagen EU owners can find it from the integration's own docs. ([#465](https://github.com/its-me-prash/vwgroup-connect-ha/issues/465) · [#2678](https://github.com/its-me-prash/vwgroup-connect-ha/issues/2678)) <!-- no-credit: maintainer doc from Volkswagen Group Datahub's published 2.0.0 guidance -->
+### Fixed
+
+- **Companion (ADB phone) channel: a phone that is asleep no longer files an error report (#2649).** When `uiautomator` returns no screen dump — the phone asleep, the app backgrounded, the screen secured, the UI mid-animation, or Android killing the dump process — the opt-in, best-effort companion read now backs off quietly (it already retries once and backs off up to six hours) instead of raising a public Error Reporter issue. A genuine fault on that channel, and any other error, is still reported. <!-- no-credit: maintainer fix for an auto-filed Error Reporter issue -->
 
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
