@@ -279,6 +279,7 @@ async def _validate_credentials(
         NorthAmericaAttestationError,
         PorscheCaptchaRequiredError,
         PorscheLoginWallError,
+        PortalInteractionRequiredError,
         RateLimitError,
         TermsAndConditionsError,
         TwoFactorRequiredError,
@@ -400,6 +401,19 @@ async def _validate_credentials(
             raise ValueError(
                 f"porsche_login_wall:{err.screen}|{err.marker}"
             ) from err
+        except PortalInteractionRequiredError as err:
+            # #2688/#465 — the EU Data Act portal stopped on a one-time
+            # interactive step (consent / onboarding / region / a changed
+            # sign-in / a temporary block), NOT a wrong password. As a subclass
+            # of AuthenticationError this must precede the generic catch, or a
+            # valid-credential VW EU owner is told their password is wrong on
+            # reauth. Mirrors _oportal_test_login (the options-flow validator).
+            _LOGGER.warning(
+                "VW Group Connect (%s): the portal needs a one-time interactive "
+                "step, not a credentials change: %s",
+                brand, err,
+            )
+            raise ValueError("portal_interaction_required") from err
         except AuthenticationError as err:
             _LOGGER.warning("VW Group Connect auth failed (%s): %s", brand, err)
             raise ValueError("invalid_credentials") from err
