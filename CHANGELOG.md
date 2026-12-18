@@ -46,6 +46,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **A volkswagen.de-only entry no longer fails with "invalid_credentials" after a long run without a manual refresh (#2723).** On a sole-mode website-authproxy entry the session cookie jar rotates whenever a mid-poll refresh runs, but the rotated jar was persisted only in setup and the manual refresh, never in the poll loop. A long-uptime instance that never hit a manual refresh therefore replayed the setup-time cookies on the next restart and setup failed even though a live session had just existed. The poll loop now persists the website cookies too, next to the supplementary ones, under the same strict guard (website-authproxy entry, logged-in session, changed jar), so it is a no-op for every other entry. Thanks to @erikbp for the precise diagnosis.
+
+- **MyŠkoda active ventilation: the raw air-conditioning state is now logged when the status is left unknown (#2387).** When neither the dedicated activeVentilation block nor a mapped airConditioning.state resolves, the status is deliberately left unknown rather than faked to off; until now a debug capture could not show which raw value the backend sent at that moment. The parser now logs the raw airConditioning.state and activeVentilation.state at debug level on that fall-through, so a cycle capture shows whether the backend sends OFF, COMPLETED, an off-grid value or nothing. Diagnostic only — no state is changed. Thanks to @driemeier for the five-diagnostic capture.
+
 ## [5.15.0] - 2026-12-18 — "Signed back in / Wieder angemeldet"
 
 ### Hinzugefügt / Added

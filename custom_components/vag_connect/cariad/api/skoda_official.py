@@ -25,6 +25,7 @@ spin)`` signature without a new arg, the VIN(s) ride the ``email`` slot
 """
 from __future__ import annotations
 
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -34,6 +35,8 @@ from aiohttp import ClientSession, ClientTimeout
 from .._util import drop_charge_sentinel, safe_int
 from ..exceptions import APIError, AuthenticationError
 from ..models import VehicleData
+
+_LOGGER = logging.getLogger(__name__)
 
 _BASE = "https://public.api.connect.skoda-auto.cz/api/v1"
 _TIMEOUT = ClientTimeout(total=30)
@@ -592,6 +595,21 @@ class SkodaOfficialClient:
                     "OFF", "COMPLETED", "COOLING", "HEATING", "HEATING_AUXILIARY",
                 ):
                     d.active_ventilation_state = "off"
+            # #2387 — when both the dedicated block and the AC-state fallback
+            # leave the state None, the car sent neither a usable activeVentilation
+            # block nor one of the mapped airing phases at this update (e.g. an
+            # absent or off-grid airConditioning.state). A reporter capturing the
+            # cycle could not see WHICH, because the raw AC state is not surfaced
+            # on this channel. Log it so a debug capture shows whether the backend
+            # sends OFF, COMPLETED, an unmapped value, or nothing at the moment the
+            # entity goes unknown. Diagnostic only — no state is changed.
+            if d.active_ventilation_state is None:
+                _LOGGER.debug(
+                    "#2387 active_ventilation_state left None on %s — raw "
+                    "airConditioning.state=%r, activeVentilation.state=%r "
+                    "(neither mapped to an airing phase)",
+                    vin, ac.get("state"), _vent_state,
+                )
 
         # -- parking position (the GPS the EU-DA channel can't get) ----------
         pos = v.get("parkingPosition") or {}

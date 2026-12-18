@@ -18,7 +18,11 @@ off. The remaining-time countdown is never fabricated: it rides only
 """
 from __future__ import annotations
 
+import logging
+
 from custom_components.vag_connect.cariad.api.skoda_official import SkodaOfficialClient
+
+_LOG = "custom_components.vag_connect.cariad.api.skoda_official"
 
 VIN = "TMBJJ7NX1M0000002"
 
@@ -70,3 +74,24 @@ def test_remaining_time_is_not_fabricated() -> None:
     d = _parse({"airConditioning": {"state": "VENTILATION"}})
     assert d.active_ventilation_state == "ventilation"
     assert d.active_ventilation_remaining_time_min is None
+
+
+def test_fallthrough_logs_the_raw_ac_state(caplog) -> None:
+    # #2387 follow-up — when neither the dedicated block nor a mapped AC state
+    # resolves, the state is deliberately left None; log the raw AC state so a
+    # debug capture shows WHAT the backend sent at the moment the entity goes
+    # unknown (OFF, COMPLETED, an off-grid value, or nothing).
+    with caplog.at_level(logging.DEBUG, logger=_LOG):
+        d = _parse({"airConditioning": {"state": "SOMETHING_ODD"}})
+    assert d.active_ventilation_state is None
+    assert "#2387" in caplog.text
+    assert "SOMETHING_ODD" in caplog.text
+
+
+def test_no_fallthrough_log_when_state_resolves(caplog) -> None:
+    # A cleanly mapped state must NOT emit the diagnostic (it only fires on the
+    # unknown fall-through), so the log stays signal, not noise.
+    with caplog.at_level(logging.DEBUG, logger=_LOG):
+        d = _parse({"airConditioning": {"state": "OFF"}})
+    assert d.active_ventilation_state == "off"
+    assert "#2387" not in caplog.text
