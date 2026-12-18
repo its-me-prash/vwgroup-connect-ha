@@ -379,3 +379,13 @@ class TestMaintenanceRealShape:
         assert d.oil_service_km == 1700
         assert d.oil_service_due_in_days == 17
         assert d.maintenance_report_captured_at == "2026-06-22T18:20:30Z"
+        # #2628 — every maintenance field now carries the block's capture stamp
+        # so the channel merge can rank it against a stale EU-DA batch value, and
+        # the date sensors are filled from the day counters (as the portal does).
+        for f in (
+            "service_km", "service_due_in_days", "service_due_at",
+            "oil_service_km", "oil_service_due_in_days", "oil_service_at",
+        ):
+            assert d.field_captured_ts.get(f), f
+        assert d.service_due_at == 155
+        assert d.oil_service_at == 17

@@ -46,9 +46,29 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Cyclic trip computer + terminal status (EU Data Act portal).** New read-only diagnostic sensors for the cyclic ("since refuelling") trip memory — average speed, driving time, odometer at refuelling, fuel / electric / auxiliary / gas consumption, recuperation, range gained and zero-emission distance — alongside the existing distance-since-refuelling sensor, plus terminal/ignition status (Klemme 15 / S). All disabled by default; units mirror the existing short-term/long-term trip reads. (#2613) Thanks to @Thunderhawk2001 for the full diagnostics export that grounded the field list.
+
+### Geändert / Changed
+
+- **README: how to switch on the EU Data Act portal's 2.0.0 continuous-data subscription.** Documents the December 2026 portal requirement for the expanded continuous data — a single-user vehicle, and ending the old subscription to create a new one — so Volkswagen EU owners can find it from the integration's own docs. ([#465](https://github.com/its-me-prash/vwgroup-connect-ha/issues/465) · [#2678](https://github.com/its-me-prash/vwgroup-connect-ha/issues/2678)) <!-- no-credit: maintainer doc from Volkswagen Group Datahub's published 2.0.0 guidance -->
+
 ### Behoben / Fixed
 
+- **Flat `eu_data_act.*` fields no longer flood the Vehicle Data Scout.** The continuous export's flat trip-computer, terminal, parking-time and driver-identity leaves (no `.[n]` index) are now consumed, so they stop re-reporting as "new fields" on every poll (the cluster of duplicate Scout reports on 5.13.x). Live position stays redacted-but-surfaced and opaque CAN-signal names stay in discovery. (#2613) Thanks to @Alexander-Wehner, and to the many reporters whose Scout reports surfaced these fields.
+
+- **VW e-up! flat EU Data Act export: speed now reads, and its position leaves stop flooding the Scout.** The e-up!'s continuous export spells instantaneous road speed `current_speed` (km/h), which now feeds the speed sensor, and ships position as separate `latitude`/`longitude`/`altitude`/`direction`/`precision` leaves (not the bracketed `persLocation` pair the parser already reads) plus second-row climate-zone flags — these are now consumed so they stop re-reporting as "new fields" on every poll. Surfacing a device_tracker from this flat position form is a follow-up pending the raw export. (#2706). Thanks to @Ozoneor for the field list.
+
 - **vw.de sign-in: a failed e-mail-code step no longer dead-ends.** The supplementary volkswagen.de login uses a one-shot session that is closed the moment a code is submitted, so re-showing the code form could never work — the next submit answered "Volkswagen not reachable" without contacting anything. A failed code step now returns to the sign-in step, which begins a fresh login and e-mails a new code, in both the options dialog and the reauth repair. (#2684). Thanks to @JvtK8 for the report and the precise analysis of the dead session.
+
+- **Audi Q4 e-tron (MEB): climatisation timers are no longer shown as departure timers.** The #2367 fallback filled the departure-timer fields from any climatisation-timer list, including the legacy `climatisationTimers` block that MEB cars without a `departureTimersStatus` report. Those are climatisation timers, so a 07:00 climate timer appeared as an 08:00 departure. The fallback now fills departure fields only from the departure block (`departureTimers.climatisationTimersStatus`); a legacy climatisation list feeds only the climate-timer count, and absent departure data stays unknown rather than a copy. Read-only; the settable timer entity is unchanged. (#2639). Thanks to @HWE70 for the report and the payload breakdown.
+
+- **A stale EU Data Act oil-service or inspection interval no longer overrides a newer vw.de reading.** The portal's maintenance export freezes until its continuous export catches up, so after a service reset the portal kept showing the old (often "overdue") interval while vw.de already reported the reset. The vw.de maintenance body now stamps its service/oil fields with the car's capture time, and the channel merge treats the interval group as one reset event: the freshest stamped reading wins, so a live vw.de value supersedes the unstamped portal one. EU-DA-only cars are unchanged. (#2628). Thanks to @joergk78 for the report.
+
+- **EU Data Act (array export): doors and windows no longer read open on a shut, locked car.** On some cars (MEB) the portal omits `open=false` for a closed door or window, so a stale `open=true` stuck and every door read open. A `true` is now trusted only when a sibling index reports an explicit `false`, which proves the car sends `false` on that container; without it the slot stays unknown instead of open, and an explicit `false` is always trusted. The old flat dialect still wins where a car sends it. (#2554). Thanks to @GuentherMueller for the report.
+
+- **Companion (ADB phone) channel: a phone that is asleep no longer files an error report (#2649).** When `uiautomator` returns no screen dump — the phone asleep, the app backgrounded, the screen secured, the UI mid-animation, or Android killing the dump process — the opt-in, best-effort companion read now backs off quietly (it already retries once and backs off up to six hours) instead of raising a public Error Reporter issue. A genuine fault on that channel, and any other error, is still reported. <!-- no-credit: maintainer fix for an auto-filed Error Reporter issue -->
 
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
@@ -3458,7 +3478,6 @@ Seven more changes land on top of the beta.
   step. That assertion is scoped to its own step now.
   ([#1916](https://github.com/its-me-prash/vwgroup-connect-ha/pull/1916))
 
-
 ## [5.1.0] - 2026-10-20 — Saying what actually happened / Sagen, was wirklich passiert ist
 
 ### Hinzugefügt / Added
@@ -3655,7 +3674,6 @@ Seven more changes land on top of the beta.
   Golf 8 GTE — down to the file, the line and the version boundary, having
   first added that missing log line locally himself — and confirmed the same
   release sets up after upgrading the core ([#1858](https://github.com/its-me-prash/vwgroup-connect-ha/issues/1858)).
-
 
 - **A Škoda account no longer gets rate-limited by this integration's own
   retrying.** @indigomejor measured an account-level lockout and handed over
@@ -4492,7 +4510,6 @@ VW app 4.6.4 is supported (gszigethy/vwgroup-connect-ha#28, gszigethy/vwgroup-co
   is replaced by a note about its kind and size rather than shortened. Reported
   as a new field by @autosklo (#1830); nothing was exposed in that report.
 
-
 ## [4.13.0] - 2026-10-10 — Six reporters' diagnostic readings, and two accounts that read the same car
 
 ### Hinzugefügt / Added
@@ -5234,7 +5251,6 @@ Four more fixes land on top of the betas:
   `cycle_data_mileage` stays unmapped — it isn't in the data dictionary and its unit can't be decoded
   from one sample.)
 
-
 ### Changed
 - **Two portal request-metadata fields no longer flood the Vehicle Data Scout (2026-09-25).** The
   export's `auth_level` (consent level) and `transaction_id` (the export request's id) describe the
@@ -5287,7 +5303,6 @@ Four more fixes land on top of the betas:
   onto the existing fuel-level and oil-service-distance sensors, so a portal-read Škoda fills those
   in instead of leaving them empty. (The VW `energy_contents.*.value_type` and `open` qualifiers stay
   mapped-but-unpromoted by design — they gate other values rather than earning their own sensor.)
-
 
 ### Changed
 - **Repo hygiene.** Two module headers that still read "Apache License 2.0" now match their own AGPL
@@ -6432,7 +6447,6 @@ _Consolidates the 4.4.0b1–b5 betas into one stable release._
 - **Error-reporter links stay submittable even on long reports.** A report with many errors could build a pre-filled GitHub URL too long to send: the cap was on the raw body, but url-encoding a traceback-heavy body inflates it 2–3×. The cap is now on the final encoded URL and trimmed conservatively — the full report is always available under Diagnostics.
 - **The companion agent / add-on tokens are now redacted in the diagnostics download.** The agent-relay endpoint is gated entirely by a per-entry token; neither it nor the ADB-bridge add-on token was on the redaction list, so both would have appeared in clear text in files people attach to public GitHub issues. They now redact by default like every other stored secret.
 - **The volkswagen.de profile block is now redacted in a diagnostics download (D#1231).** The number plate, owner-chosen nickname and render image URLs were written in the clear; they now redact by default like the VIN and address already do. Thanks @Ra72xx.
-
 
 ## [4.3.0] - 2026-08-25 — Audi plug&play OBD dongle, V6.0 dictionary & live-telemetry
 
@@ -8293,9 +8307,7 @@ First release candidate for v2.8.0. Bundles the five action items from the 2026-
 
 ## [2.2.0-rc1] — 2026-05-16 — "Legen — wait for it — dary" (Release Candidate)
 
-
 ## [2.2.0] — 2026-05-17 — "Legen — wait for it — dary" (Final)
-
 
 ## [2.2.1] — 2026-05-17 — Phase 8 "alles parsen statt silencen" + Cross-Brand Expansion
 
@@ -8860,7 +8872,6 @@ First release candidate for v2.8.0. Bundles the five action items from the 2026-
 - 🔒 **Bessere Türschloss-Erkennung** auf neueren Modellen (Kodiaq 2026+) durch
 
 ## [1.8.10] - 2026-04-29 🩹 Hotfix
-
 
 ## [1.8.9] - 2026-04-29 🚗 CUPRA Born Bug-Fix-Bündel
 
