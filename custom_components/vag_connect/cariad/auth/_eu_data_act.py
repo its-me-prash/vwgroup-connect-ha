@@ -6477,7 +6477,10 @@ def map_dataset_to_vehicle_data(
     # newly-observed EU-Data-Act driving-telemetry fields. Types inferred from
     # the Scout samples; we do NOT invent enum values or units beyond speed's
     # documented km/h. All surface disabled-by-default.
-    _speed = _to_float(first("speed"))
+    # #2706 (@Ozoneor, VW e-up!) — the 2026-12 flat export spells instantaneous
+    # road speed ``current_speed`` (km/h, reporter-confirmed), prefixed
+    # ``eu_data_act.`` on that dialect. Same datum as ``speed``.
+    _speed = _to_float(first("speed", "current_speed", "eu_data_act.current_speed"))
     if _speed is not None:
         d.current_speed_kmh = _speed
     _ign = first("ignition")
@@ -7091,12 +7094,24 @@ def map_dataset_to_vehicle_data(
     # parking-start timestamp (uncertain semantics; a parking_started_at sensor
     # already exists and is fed elsewhere), and the family-3 identity leaves so
     # they leave the Scout. Read-and-discard.
+    #
+    # #2706 (@Ozoneor, VW e-up!) — the same flat export ships live position as
+    # separate ``latitude``/``longitude``/``altitude``/``direction``/``precision``
+    # leaves (not the bracketed ``persLocation`` pair this parser already reads).
+    # Consume them so the Scout stops re-filing; surfacing a device_tracker from
+    # this form needs the raw export to confirm the coordinate encoding and the
+    # #2661 redaction wiring, tracked as a follow-up. ``setting_zone_enabled_*
+    # _second_`` are second-row climate-zone flags distinct from the mapped
+    # ``setting_zone_enabled_rear_{left,right}`` — consumed, semantics unconfirmed.
     _euda(
         "clamp_15.value", "clamp_s.value", "clamp_s.is_set",
         "parking_time",
         "actuation",
         "drivers_presence", "number_offline_users", "phone_number_list_hash",
         "profile_state_report.active_profile",
+        "latitude", "longitude", "altitude", "direction", "precision",
+        "setting_zone_enabled_rear_left_second_",
+        "setting_zone_enabled_rear_right_second",
     )
     # vehicle_user_lists.[n].{user_id,profile_hash} — indexed identifiers; any
     # index, either spelling.

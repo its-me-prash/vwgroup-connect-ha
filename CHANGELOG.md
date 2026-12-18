@@ -54,6 +54,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Flat `eu_data_act.*` fields no longer flood the Vehicle Data Scout.** The continuous export's flat trip-computer, terminal, parking-time and driver-identity leaves (no `.[n]` index) are now consumed, so they stop re-reporting as "new fields" on every poll (the cluster of duplicate Scout reports on 5.13.x). Live position stays redacted-but-surfaced and opaque CAN-signal names stay in discovery. (#2613) Thanks to @Alexander-Wehner, and to the many reporters whose Scout reports surfaced these fields.
 
+- **VW e-up! flat EU Data Act export: speed now reads, and its position leaves stop flooding the Scout.** The e-up!'s continuous export spells instantaneous road speed `current_speed` (km/h), which now feeds the speed sensor, and ships position as separate `latitude`/`longitude`/`altitude`/`direction`/`precision` leaves (not the bracketed `persLocation` pair the parser already reads) plus second-row climate-zone flags — these are now consumed so they stop re-reporting as "new fields" on every poll. Surfacing a device_tracker from this flat position form is a follow-up pending the raw export. (#2706). Thanks to @Ozoneor for the field list.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added

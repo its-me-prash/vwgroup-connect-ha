@@ -93,6 +93,36 @@ def test_terminals_map_and_parking_consumed() -> None:
         assert leaf not in ru
 
 
+def test_2706_current_speed_maps_and_flat_position_is_consumed() -> None:
+    # #2706 (@Ozoneor, VW e-up!): the flat export spells instantaneous speed
+    # ``current_speed`` and ships position as separate lat/long/altitude/
+    # direction/precision leaves, plus second-row climate-zone flags.
+    d = _parse(
+        _point("current_speed", "0"),
+        _point("latitude", "52.5200"),
+        _point("longitude", "13.4050"),
+        _point("altitude", "134"),
+        _point("direction", "176"),
+        _point("precision", "6"),
+        _point("setting_zone_enabled_rear_left_second_", "true"),
+        _point("setting_zone_enabled_rear_right_second", "false"),
+    )
+    # current_speed is the same datum as speed -> km/h
+    assert d.current_speed_kmh == 0.0
+    # flat position + second-row zone flags are consumed (gone from the Scout)
+    ru = _ru(d)
+    for leaf in (
+        "latitude", "longitude", "altitude", "direction", "precision",
+        "setting_zone_enabled_rear_left_second_",
+        "setting_zone_enabled_rear_right_second",
+    ):
+        assert leaf not in ru, leaf
+        assert f"eu_data_act.{leaf}" not in ru, leaf
+    # position is NOT surfaced from this flat form (device_tracker is a follow-up)
+    assert d.latitude is None
+    assert d.longitude is None
+
+
 def test_family3_identity_and_held_leaves_consumed() -> None:
     d = _parse(
         _point("drivers_presence", "true"),
