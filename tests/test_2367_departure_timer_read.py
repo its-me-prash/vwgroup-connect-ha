@@ -9,8 +9,11 @@ Newer PPE/MEB firmwares report departure timers only under
 * @janborc (Audi Q6 e-tron) — ``departureTimers.climatisationTimersStatus`` with
   a recurringTimer (local ``targetTime``) and a singleTimer (UTC ``...Z``), ids
   1 and 3 (not contiguous).
-* @bzykcar (Audi RS e-tron GT) — ``climatisationTimers.climatisationTimersStatus``
-  with singleTimers in local ``*Local`` form.
+* @bzykcar (Audi RS e-tron GT) — a list under the LEGACY
+  ``climatisationTimers.climatisationTimersStatus``. #2639 established that this
+  block is climatisation, not departure: it no longer fills the departure fields
+  (only the departure block ``departureTimers.climatisationTimersStatus`` does),
+  so the RS e-tron GT's two timers now feed only the climate count.
 
 READ-ONLY: this only populates the diagnostic sensor; no car write, and the
 settable timer entity is untouched.
@@ -83,9 +86,16 @@ def test_q6_noncontiguous_ids_leave_timer_2_null(_berlin: None) -> None:
     assert d.departure_timer_3_time == "07:30"
 
 
-# ── @bzykcar RS e-tron GT: climatisationTimers parent, *Local single ─────────
+# ── #2639: the LEGACY climatisationTimers block is climate, not departure ────
+#
+# Before, a list under the legacy ``climatisationTimers`` parent filled the
+# departure fields — the mislabel @HWE70 reported on the Q4 e-tron. That block
+# carries climatisation timers, so it now feeds only the climate count; the
+# departure fields stay null unless the departure block provides them. The RS
+# e-tron GT's two timers match the climatisation shape; @bzykcar's confirmation
+# is sought before the release ships.
 
-def test_rsetron_single_local(_berlin: None) -> None:
+def test_legacy_climatisation_timers_do_not_fill_departure(_berlin: None) -> None:
     raw = _env("climatisationTimers", [
         {"id": 1, "enabled": False, "singleTimer": {
             "startDateTimeLocal": "2026-12-14T07:30:00",
@@ -95,9 +105,45 @@ def test_rsetron_single_local(_berlin: None) -> None:
             "targetDateTimeLocal": "2026-12-03T12:00:00"}},
     ])
     d = _parse(raw)
-    assert d.departure_timer_1_time == "07:30"
-    assert d.departure_timer_2_time == "12:00"
-    assert d.departure_timer_2_enabled is True
+    assert d.departure_timer_1_time is None
+    assert d.departure_timer_2_time is None
+    # the climatisation count still reflects the climate timers
+    assert d.climate_timer_enabled_count == 1
+
+
+def test_q4_meb_climate_timers_not_shown_as_departure(_berlin: None) -> None:
+    """The #2639 shape: a legacy climatisation list, no departureTimersStatus and
+    no departure-block climatisation sub-status. @HWE70's Q4 e-tron showed its
+    climate timers (07:00Z/23:00Z) as 08:00/00:00 departures."""
+    raw = _env("climatisationTimers", [
+        {"id": 1, "enabled": True, "singleTimer": {
+            "startDateTime": "2026-12-14T06:00:00Z",
+            "targetDateTime": "2026-12-14T07:00:00Z"}},
+        {"id": 2, "enabled": True, "singleTimer": {
+            "targetDateTime": "2026-12-14T23:00:00Z"}},
+    ])
+    d = _parse(raw)
+    assert d.departure_timer_1_time is None
+    assert d.departure_timer_2_time is None
+    assert d.departure_timer_3_time is None
+    assert d.climate_timer_enabled_count == 2
+
+
+def test_departure_block_fills_even_when_legacy_climate_present(_berlin: None) -> None:
+    """Both lists present, no departureTimersStatus: the departure fields come
+    from the departure block (#2367), the climate count from the legacy list."""
+    raw = {
+        "climatisationTimers": {"climatisationTimersStatus": {"value": {"timers": [
+            {"id": 1, "enabled": True, "singleTimer": {
+                "targetDateTimeLocal": "2026-12-14T09:00:00"}},
+        ]}}},
+        "departureTimers": {"climatisationTimersStatus": {"value": {"timers": [
+            {"id": 1, "enabled": True, "recurringTimer": {"targetTime": "06:15"}},
+        ]}}},
+    }
+    d = _parse(raw)
+    assert d.departure_timer_1_time == "06:15"   # from the departure block
+    assert d.climate_timer_enabled_count == 1    # from the legacy climate list
 
 
 # ── the legacy shape still wins when present ─────────────────────────────────
