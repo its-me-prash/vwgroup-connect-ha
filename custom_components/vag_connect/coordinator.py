@@ -6807,6 +6807,17 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 # hits a manual refresh still carries a CURRENT session across a
                 # restart, not the aging setup-time snapshot. Idempotent: the
                 # equality guard makes it a no-op unless the jar actually moved.
+                #
+                # #2723 — the SOLE-mode website-authproxy jar rotates the same way
+                # on a mid-poll maybe_roll(), but _persist_website_cookies ran only
+                # in async_setup and the manual refresh, never here. A vw.de-only
+                # entry that never hit a manual refresh therefore replayed the
+                # setup-time cookies on the next restart and failed with
+                # "invalid_credentials". Persist the rotated website cookies in the
+                # poll loop too, exactly as the manual refresh already does. Same
+                # strict guard (website-authproxy entry, logged-in, changed jar),
+                # so it is a no-op for every other entry.
+                self._persist_website_cookies()
                 self._persist_supplementary_cookies()
                 # v2.26.0 (ckomma #21) — persist the companion rate-limit backoff
                 # if it moved this poll. No-op for non-companion entries.
