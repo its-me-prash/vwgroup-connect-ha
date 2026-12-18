@@ -221,5 +221,9 @@ def test_repair_code_step_shows_the_sign_in_failure() -> None:
 
     res = _run(flow.async_step_otp({"mfa_code": "123456"}))
 
-    assert res["type"] == "form" and res["step_id"] == "otp"
+    # #2684 — the code step's one-shot session is already closed, so it now
+    # routes back to the credential step (a fresh login, a new code) rather than
+    # re-showing a code form that cannot submit. The sign-in-failure message is
+    # still surfaced, just on the step the user can actually act on.
+    assert res["type"] == "form" and res["step_id"] == "credentials"
     assert res["errors"]["base"] == "website_login_failed"

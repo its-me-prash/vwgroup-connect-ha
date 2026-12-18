@@ -236,7 +236,10 @@ def test_repair_code_step_names_the_consent_page() -> None:
 
     res = _run(flow.async_step_otp({"mfa_code": "123456"}))
 
-    assert res["type"] == "form" and res["step_id"] == "otp"
+    # #2684 — the code step's one-shot session is closed, so it routes back to
+    # the credential step instead of re-showing a form that cannot submit. The
+    # consent-page message is still surfaced, on the step the user can act on.
+    assert res["type"] == "form" and res["step_id"] == "credentials"
     assert res["errors"]["base"] == "website_consent_required"
 
 

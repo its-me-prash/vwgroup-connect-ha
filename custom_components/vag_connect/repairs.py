@@ -1087,6 +1087,13 @@ class _SupplementaryReauthRepairFlow(VwDeReauthMixin, RepairsFlow):
         self._config_entry = entry
 
         errors: dict[str, str] = {}
+        # #2684 (@JvtK8) — a failed OTP step routes back here; its one-shot session
+        # is closed, so re-showing the code form would dead-end. Carry the reason
+        # and begin a fresh login, which e-mails a new code.
+        pending = getattr(self, "_ovw_otp_error", None)
+        self._ovw_otp_error = None
+        if pending and user_input is None:
+            errors["base"] = pending
         if user_input is not None:
             self._ovw_username = str(user_input.get(CONF_USERNAME, ""))
             try:
@@ -1123,14 +1130,17 @@ class _SupplementaryReauthRepairFlow(VwDeReauthMixin, RepairsFlow):
                     str(user_input.get("mfa_code", "")).strip()
                 )
             except ValueError as err:
-                errors["base"] = str(err) or "cannot_connect"
-            else:
-                if ok:
-                    return await self._async_resolve()
-                # #2158 — the same verdict #1843 removed from the options dialog:
-                # a False here means the login did not complete after the code
-                # step; the password was checked before the code was ever sent.
-                errors["base"] = "invalid_otp"
+                # #2684 (@JvtK8) — the submit closed the one-shot session, so this
+                # form cannot be retried. Route the reason back to the credential
+                # step, which starts a fresh login and e-mails a new code.
+                self._ovw_otp_error = str(err) or "cannot_connect"
+                return await self.async_step_credentials()
+            if ok:
+                return await self._async_resolve()
+            # #2158 — a False here is a login that did not complete after the
+            # code step; not the password. Same closed session, so route back.
+            self._ovw_otp_error = "invalid_otp"
+            return await self.async_step_credentials()
 
         return self.async_show_form(
             step_id="otp",
