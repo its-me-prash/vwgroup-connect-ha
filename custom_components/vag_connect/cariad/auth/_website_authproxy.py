@@ -827,19 +827,36 @@ def map_maintenance_to_vehicle_data(payload: Any, d: VehicleData) -> VehicleData
         if d.odometer_km is not None:
             _stamp_captured(d, ts, "odometer_km")
 
+    # #2628 — stamp every maintenance field with the block's carCapturedTimestamp
+    # (as odometer_km above already is), so the channel merge can tell a fresh
+    # vw.de reading from a stale EU-DA batch value and stop the batch from
+    # outranking a newer vw.de service reset.
     insp_km = _to_int(node.get("inspectionDue_km"))
     if insp_km is not None:
         d.service_km = insp_km
+        _stamp_captured(d, ts, "service_km")
     insp_days = _to_int(node.get("inspectionDue_days"))
     if insp_days is not None:
         d.service_due_in_days = insp_days
+        _stamp_captured(d, ts, "service_due_in_days")
+        # Feed and stamp the "due on" date sensor too, as the portal mapper does,
+        # so a vw.de supersede carries the date with the day counter. Additive:
+        # fill only when empty, never clobber a value another path set.
+        if d.service_due_at is None:
+            d.service_due_at = insp_days
+            _stamp_captured(d, ts, "service_due_at")
 
     oil_km = _to_int(node.get("oilServiceDue_km"))
     if oil_km is not None:
         d.oil_service_km = oil_km
+        _stamp_captured(d, ts, "oil_service_km")
     oil_days = _to_int(node.get("oilServiceDue_days"))
     if oil_days is not None:
         d.oil_service_due_in_days = oil_days
+        _stamp_captured(d, ts, "oil_service_due_in_days")
+        if d.oil_service_at is None:
+            d.oil_service_at = oil_days
+            _stamp_captured(d, ts, "oil_service_at")
 
     # b1 — capture the freshness anchor the real authproxy maintenance body
     # carries (verified live on a Golf GTE: data.carCapturedTimestamp). Feeds

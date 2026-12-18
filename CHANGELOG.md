@@ -60,6 +60,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Behoben / Fixed
 
 - **Audi Q4 e-tron (MEB): climatisation timers are no longer shown as departure timers.** The #2367 fallback filled the departure-timer fields from any climatisation-timer list, including the legacy `climatisationTimers` block that MEB cars without a `departureTimersStatus` report. Those are climatisation timers, so a 07:00 climate timer appeared as an 08:00 departure. The fallback now fills departure fields only from the departure block (`departureTimers.climatisationTimersStatus`); a legacy climatisation list feeds only the climate-timer count, and absent departure data stays unknown rather than a copy. Read-only; the settable timer entity is unchanged. (#2639). Thanks to @HWE70 for the report and the payload breakdown.
+### Behoben / Fixed
+
+- **A stale EU Data Act oil-service or inspection interval no longer overrides a newer vw.de reading.** The portal's maintenance export freezes until its continuous export catches up, so after a service reset the portal kept showing the old (often "overdue") interval while vw.de already reported the reset. The vw.de maintenance body now stamps its service/oil fields with the car's capture time, and the channel merge treats the interval group as one reset event: the freshest stamped reading wins, so a live vw.de value supersedes the unstamped portal one. EU-DA-only cars are unchanged. (#2628). Thanks to @joergk78 for the report.
 
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
