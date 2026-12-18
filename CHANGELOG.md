@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Changed
+
+- **README: how to switch on the EU Data Act portal's 2.0.0 continuous-data subscription.** Documents the December 2026 portal requirement for the expanded continuous data — a single-user vehicle, and ending the old subscription to create a new one — so Volkswagen EU owners can find it from the integration's own docs. ([#465](https://github.com/its-me-prash/vwgroup-connect-ha/issues/465) · [#2678](https://github.com/its-me-prash/vwgroup-connect-ha/issues/2678)) <!-- no-credit: maintainer doc from Volkswagen Group Datahub's published 2.0.0 guidance -->
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
