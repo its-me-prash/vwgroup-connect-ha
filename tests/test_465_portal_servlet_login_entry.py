@@ -171,7 +171,8 @@ def _conn(routes: list[tuple[Any, Any]], brand: str = "audi") -> tuple[EUDataAct
 
 
 def test_portal_authorize_url_returns_the_servlet_authorize_and_sends_method_login() -> None:
-    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
     conn, sess = _conn(
         [(is_servlet, _Resp(status=302, headers={"Location": _NEW_AUTHORIZE}))]
     )
@@ -185,7 +186,8 @@ def test_portal_authorize_url_returns_the_servlet_authorize_and_sends_method_log
 
 
 def test_portal_authorize_url_is_none_when_the_servlet_does_not_redirect() -> None:
-    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
     conn, _sess = _conn([(is_servlet, _Resp(status=200, headers={}))])
     assert asyncio.run(conn._portal_authorize_url({"User-Agent": "x"})) is None
 
@@ -193,7 +195,8 @@ def test_portal_authorize_url_is_none_when_the_servlet_does_not_redirect() -> No
 def test_portal_authorize_url_is_none_on_a_network_error_for_an_unmigrated_brand() -> None:
     # A non-migrated brand's self-built URL still works, so a transient servlet
     # failure degrades to None and the caller falls back.
-    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
     conn, _sess = _conn(
         [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand="volkswagen"
     )
@@ -205,7 +208,8 @@ def test_portal_authorize_url_raises_transient_on_a_network_error_for_a_migrated
     # (no login_nonce), so swallowing a servlet timeout into None sent it down a
     # doomed login that raised a permanent-looking error. It must surface as the
     # transient it is (UpstreamUnavailableError → retried, not error-reported).
-    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
     for brand in ("audi", "skoda", "bentley"):
         conn, _sess = _conn(
             [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand=brand
@@ -221,9 +225,12 @@ def test_login_impl_uses_the_servlet_authorize_url() -> None:
     authorize URL and NEVER the self-built one. The sign-in page is left
     unparseable on purpose so the flow raises early — we assert the entry, not
     the downstream classification (covered elsewhere)."""
-    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
-    is_new_authorize = lambda u: u == _NEW_AUTHORIZE
-    is_self_built = lambda u: u.startswith(_eu_data_act._AUTHORIZE_URL)
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
+    def is_new_authorize(u: str) -> bool:
+        return u == _NEW_AUTHORIZE
+    def is_self_built(u: str) -> bool:
+        return u.startswith(_eu_data_act._AUTHORIZE_URL)
     conn, sess = _conn(
         [
             (is_servlet, _Resp(status=302, headers={"Location": _NEW_AUTHORIZE})),
@@ -244,8 +251,10 @@ def test_the_email_identifier_step_refuses_an_off_host_post() -> None:
     host-guarded like the password step. A sign-in page whose step-1 form posts
     off the identity host must raise AuthenticationError BEFORE the e-mail is
     sent anywhere."""
-    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
-    is_new_authorize = lambda u: u == _NEW_AUTHORIZE
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
+    def is_new_authorize(u: str) -> bool:
+        return u == _NEW_AUTHORIZE
     signin = f"{_NEW}/u/login"
     # a two-step page (has ``hmac``, no password field) whose form posts off-host
     two_step_offhost = (
