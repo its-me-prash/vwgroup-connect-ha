@@ -4,59 +4,59 @@
     "seat": {
       "last_version_name": "3.1.1",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:38.775093+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:38.775093+00:00",
+      "last_checked_at": "2026-12-15T23:54:03.985260+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:03.985260+00:00",
       "last_status": "ok"
     },
     "cupra": {
       "last_version_name": "3.1.1",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:38.992710+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:38.992710+00:00",
+      "last_checked_at": "2026-12-15T23:54:04.150704+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:04.150704+00:00",
       "last_status": "ok"
     },
     "volkswagen": {
       "last_version_name": "4.12.3",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:39.180468+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:39.180468+00:00",
+      "last_checked_at": "2026-12-15T23:54:04.290749+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:04.290749+00:00",
       "last_status": "ok"
     },
     "audi": {
       "last_version_name": "5.10.1",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:39.394964+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:39.394964+00:00",
+      "last_checked_at": "2026-12-15T23:54:04.406065+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:04.406065+00:00",
       "last_status": "ok"
     },
     "skoda": {
       "last_version_name": "8.19.0",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:39.599923+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:39.599923+00:00",
+      "last_checked_at": "2026-12-15T23:54:04.745077+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:04.745077+00:00",
       "last_status": "ok"
     },
     "volkswagen_na": {
-      "last_version_name": "2026.9.29-9674",
+      "last_version_name": "2026.12.9-10111",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:39.777897+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:39.777897+00:00",
+      "last_checked_at": "2026-12-15T23:54:04.851579+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:04.851579+00:00",
       "last_status": "ok"
     },
     "porsche": {
-      "last_version_name": "21.26.48-pcna+197861",
+      "last_version_name": "22.26.51-pcna+200612",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:40.008729+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:40.008729+00:00",
+      "last_checked_at": "2026-12-15T23:54:04.984480+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:04.984480+00:00",
       "last_status": "ok"
     },
     "porsche_row": {
-      "last_version_name": "21.26.48-row+197861",
+      "last_version_name": "22.26.51-row+200612",
       "last_source": "google_play",
-      "last_checked_at": "2026-12-11T20:13:40.219005+00:00",
-      "last_confirmed_at": "2026-12-11T20:13:40.219005+00:00",
+      "last_checked_at": "2026-12-15T23:54:05.109090+00:00",
+      "last_confirmed_at": "2026-12-15T23:54:05.109090+00:00",
       "last_status": "ok"
     }
   },
-  "_last_updated": "2026-12-11T20:13:40.219096+00:00"
+  "_last_updated": "2026-12-15T23:54:05.109246+00:00"
 }

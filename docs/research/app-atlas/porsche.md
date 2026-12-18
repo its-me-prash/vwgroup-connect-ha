@@ -1,7 +1,7 @@
 # App Atlas — Porsche (My Porsche, North America)
 
 > **Auto-generated** by `.github/workflows/app-atlas-builder.yml` ·
-> Last refreshed: 2026-12-11
+> Last refreshed: 2026-12-15
 
 ## Identity
 
@@ -38,10 +38,10 @@ passing unnoticed behind a single row.
 
 | | |
 |---|---|
-| Latest version-name | `21.26.48-pcna+197861` |
+| Latest version-name | `22.26.51-pcna+200612` |
 | Source that responded | `google_play` |
 | Previously cached version | `21.26.48-pcna+197861` |
-| Changed since last run? | No |
+| Changed since last run? | **YES** |
 
 
 ## Discovered via APK extraction (Phase A.2)

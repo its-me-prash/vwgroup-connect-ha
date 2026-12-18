@@ -1,6 +1,6 @@
 # App Atlas — Cross-Brand Summary
 
-> Auto-generated · Last refreshed: 2026-12-11 20:13 UTC
+> Auto-generated · Last refreshed: 2026-12-15 23:54 UTC
 
 | Brand | Android package | Latest version | Source | Expected backend | OLA enforced? |
 |---|---|---|---|---|---|
@@ -9,9 +9,9 @@
 | **Volkswagen EU (We Connect ID)** | `com.volkswagen.weconnect` | `4.12.3` | `google_play` | `cariad_bff` |  |
 | **Audi (myAudi)** | `de.myaudi.mobile.assistant` | `5.10.1` | `google_play` | `cariad_bff` |  |
 | **Škoda (MyŠkoda)** | `cz.skodaauto.myskoda` | `8.19.0` | `google_play` | `mysmob` |  |
-| **Volkswagen US/CA (myVW)** | `com.vw.carnet.release` | `2026.9.29-9674` | `google_play` | `con_veh_net` |  |
-| **Porsche (My Porsche, North America)** | `com.porsche.one` | `21.26.48-pcna+197861` | `google_play` | `ppa` |  |
-| **Porsche (My Porsche, rest-of-world)** | `de.porsche.one` | `21.26.48-row+197861` | `google_play` | `ppa` |  |
+| **Volkswagen US/CA (myVW)** | `com.vw.carnet.release` | `2026.12.9-10111` | `google_play` | `con_veh_net` |  |
+| **Porsche (My Porsche, North America)** | `com.porsche.one` | `22.26.51-pcna+200612` | `google_play` | `ppa` |  |
+| **Porsche (My Porsche, rest-of-world)** | `de.porsche.one` | `22.26.51-row+200612` | `google_play` | `ppa` |  |
 
 ## Methodology
 

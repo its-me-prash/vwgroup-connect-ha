@@ -1,7 +1,7 @@
 # App Atlas — Volkswagen US/CA (myVW)
 
 > **Auto-generated** by `.github/workflows/app-atlas-builder.yml` ·
-> Last refreshed: 2026-12-11
+> Last refreshed: 2026-12-15
 
 ## Identity
 
@@ -21,10 +21,10 @@
 
 | | |
 |---|---|
-| Latest version-name | `2026.9.29-9674` |
+| Latest version-name | `2026.12.9-10111` |
 | Source that responded | `google_play` |
 | Previously cached version | `2026.9.29-9674` |
-| Changed since last run? | No |
+| Changed since last run? | **YES** |
 
 
 ## Discovered via APK extraction (Phase A.2)
