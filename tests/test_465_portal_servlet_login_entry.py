@@ -133,6 +133,15 @@ def test_an_empty_location_is_refused() -> None:
     assert _authorize_url_from_redirect("") is None
 
 
+def test_a_malformed_location_is_refused_not_raised() -> None:
+    # #465 crosscheck — a malformed, portal-controlled Location (invalid IPv6
+    # host) makes urljoin/urlparse raise ValueError. The validator must degrade
+    # to None (caller falls back), never let the ValueError escape the login.
+    assert _authorize_url_from_redirect("https://[invalid") is None
+    # also when the portal forwarder's ?redirect= target is the malformed one
+    assert _authorize_url_from_redirect(f"{_PORTAL}/x?redirect=https://[bad") is None
+
+
 # ── _require_idp_post_host (F4: the password only ever goes to the IdP) ────────
 
 def test_a_credential_post_to_the_old_idp_is_allowed() -> None:
@@ -181,12 +190,28 @@ def test_portal_authorize_url_is_none_when_the_servlet_does_not_redirect() -> No
     assert asyncio.run(conn._portal_authorize_url({"User-Agent": "x"})) is None
 
 
-def test_portal_authorize_url_is_none_on_a_network_error() -> None:
+def test_portal_authorize_url_is_none_on_a_network_error_for_an_unmigrated_brand() -> None:
+    # A non-migrated brand's self-built URL still works, so a transient servlet
+    # failure degrades to None and the caller falls back.
     is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
     conn, _sess = _conn(
-        [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))]
+        [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand="volkswagen"
     )
     assert asyncio.run(conn._portal_authorize_url({"User-Agent": "x"})) is None
+
+
+def test_portal_authorize_url_raises_transient_on_a_network_error_for_a_migrated_brand() -> None:
+    # #465 crosscheck — a migrated brand cannot complete via the self-built URL
+    # (no login_nonce), so swallowing a servlet timeout into None sent it down a
+    # doomed login that raised a permanent-looking error. It must surface as the
+    # transient it is (UpstreamUnavailableError → retried, not error-reported).
+    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
+    for brand in ("audi", "skoda", "bentley"):
+        conn, _sess = _conn(
+            [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand=brand
+        )
+        with pytest.raises(_eu_data_act.UpstreamUnavailableError):
+            asyncio.run(conn._portal_authorize_url({"User-Agent": "x"}))
 
 
 # ── entry wiring: _login_impl fetches the SERVLET authorize, not the self-built ──
@@ -212,3 +237,28 @@ def test_login_impl_uses_the_servlet_authorize_url() -> None:
     fetched = [g["url"] for g in sess.gets]
     assert any(is_new_authorize(u) for u in fetched), "servlet authorize was not used"
     assert not any(is_self_built(u) for u in fetched), "fell back to the self-built URL"
+
+
+def test_the_email_identifier_step_refuses_an_off_host_post() -> None:
+    """#465 crosscheck — the two-step sign-in's e-mail (identifier) POST must be
+    host-guarded like the password step. A sign-in page whose step-1 form posts
+    off the identity host must raise AuthenticationError BEFORE the e-mail is
+    sent anywhere."""
+    is_servlet = lambda u: _eu_data_act._AUTH_START_PATH in u
+    is_new_authorize = lambda u: u == _NEW_AUTHORIZE
+    signin = f"{_NEW}/u/login"
+    # a two-step page (has ``hmac``, no password field) whose form posts off-host
+    two_step_offhost = (
+        '<form action="https://evil.example/steal">'
+        '<input name="hmac" value="tok"><input name="email"></form>'
+    )
+    conn, sess = _conn(
+        [
+            (is_servlet, _Resp(status=302, headers={"Location": _NEW_AUTHORIZE})),
+            (is_new_authorize, _Resp(status=200, url=signin, html=two_step_offhost)),
+        ]
+    )
+    with pytest.raises(_eu_data_act.AuthenticationError):
+        asyncio.run(conn._login_impl("user@example.com", "secret"))
+    # the e-mail was never POSTed to the off-host target
+    assert not any("evil.example" in p["url"] for p in sess.posts)

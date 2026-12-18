@@ -161,6 +161,15 @@ _EUDA_BRANDS: dict[str, dict[str, str]] = {
     "bentley": {**_EUDA_VW, "client_id": _EUDA_BENTLEY_CLIENT_ID, "state_brand": "BENTLEY"},
 }
 
+# #465 — brands the portal migrated to group.identity.vwgroup.io. Their login
+# MUST start at the servlet (it sets the ``login_nonce`` the migrated callback
+# checks); the self-built fallback cannot complete for them. So a TRANSIENT
+# servlet failure for these must surface as transient (retried) rather than be
+# swallowed into a doomed login that raises a permanent-looking error (#465
+# crosscheck). Keyed on the brand label (``brand.lower()``); a brand NOT listed
+# keeps the working self-built fallback, so a future migration degrades safely.
+_MIGRATED_BRANDS: frozenset[str] = frozenset({"audi", "skoda", "bentley"})
+
 _VEHICLES_PATH = "/proxy_api/consent/me/vehicles"
 _RELATION_PATH = "/proxy_api/vum/v2/users/me/relations/{vin}"
 _METADATA_PATH = "/proxy_api/euda-apim/datarequest/vehicles/{vin}/metadata/partial"
@@ -302,16 +311,27 @@ def _authorize_url_from_redirect(location: str) -> str | None:
     """
     if not location:
         return None
-    parsed = urlparse(location)
-    target = location
-    if (parsed.netloc or "").lower() == (urlparse(_PORTAL_BASE).netloc or "").lower():
-        target = (parse_qs(parsed.query).get("redirect") or [""])[0]
-    if not target:
+    try:
+        absolute = urljoin(_PORTAL_BASE, location)
+        parsed = urlparse(absolute)
+        target = absolute
+        if (parsed.netloc or "").lower() == (urlparse(_PORTAL_BASE).netloc or "").lower():
+            target = (parse_qs(parsed.query).get("redirect") or [""])[0]
+        if not target:
+            return None
+        t = urlparse(target)
+        scheme = t.scheme
+        netloc = (t.netloc or "").lower()
+        has_userinfo = bool(t.username or t.password)
+    except ValueError:
+        # #465 crosscheck — a malformed, portal-controlled Location (e.g. an
+        # invalid IPv6 host) makes urljoin/urlparse raise ``ValueError``. That
+        # must degrade to the documented None so the caller falls back to the
+        # self-built URL, never escape the login as an unexpected crash.
         return None
-    t = urlparse(target)
-    if t.scheme != "https" or t.username or t.password:
+    if scheme != "https" or has_userinfo:
         return None
-    if (t.netloc or "").lower() not in _IDENTITY_HOSTS:
+    if netloc not in _IDENTITY_HOSTS:
         return None
     return target
 
@@ -7412,7 +7432,20 @@ class EUDataActConnector:
                 location = resp.headers.get("Location", "")
         except (TimeoutError, ClientConnectionError) as err:
             # Transient portal/network trouble starting the flow — not an auth
-            # problem. Fall back to the self-built URL rather than fail here.
+            # problem. For a MIGRATED brand (#465 crosscheck) the self-built
+            # fallback cannot set login_nonce, so swallowing this would turn a
+            # transient blip into a permanent-looking auth/interaction error;
+            # raise it as the transient it is so the coordinator retries. For a
+            # non-migrated brand the self-built URL still works — fall back.
+            if self._brand_label in _MIGRATED_BRANDS:
+                _LOGGER.debug(
+                    "EU Data Act portal: brand-login servlet request failed (%s) "
+                    "for migrated brand %s; treating as a transient outage",
+                    type(err).__name__, self._brand_label,
+                )
+                raise UpstreamUnavailableError(
+                    504, brand=self._brand_label
+                ) from err
             _LOGGER.debug(
                 "EU Data Act portal: brand-login servlet request failed (%s); "
                 "falling back to the self-built authorize URL",
@@ -7426,7 +7459,7 @@ class EUDataActConnector:
                 status,
             )
             return None
-        authorize_url = _authorize_url_from_redirect(urljoin(_PORTAL_BASE, location))
+        authorize_url = _authorize_url_from_redirect(location)
         if authorize_url is None:
             _LOGGER.debug(
                 "EU Data Act portal: brand-login servlet redirect was not a "
@@ -8216,6 +8249,12 @@ class EUDataActConnector:
             # 2a. POST email (identifier step).
             fields["email"] = email
             identifier_action = _resolve_action(signin_url, action)
+            # #465 crosscheck — the e-mail is a credential-class value, so guard
+            # its POST host exactly as the password step (below) and the single-
+            # page form (above) do. This is a direct session.post, so without
+            # this it is the one credential POST with NEITHER _require_idp_post_host
+            # NOR the per-hop _is_login_host of _follow_login_redirects.
+            _require_idp_post_host(identifier_action)
             async with self._session.post(
                 identifier_action, data=fields,
                 headers={**headers, "Referer": signin_url},
