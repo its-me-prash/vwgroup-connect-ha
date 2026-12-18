@@ -43,7 +43,7 @@ import zipfile
 from collections.abc import Callable
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 from aiohttp import ClientConnectionError, ClientSession, ClientTimeout
 
@@ -74,8 +74,28 @@ _PORTAL_BASE = "https://eu-data-act.vwgroup-datahub.com"
 # 2026-11-16; kept only as an exact allowlist entry (see ``_LOGIN_HOSTS``).
 _LEGACY_PORTAL_HOST = "eu-data-act.drivesomethinggreater.com"
 _IDENTITY_BASE = "https://identity.vwgroup.io"
+# #465 — the migrated brands' identity provider since the 2026-12 portal
+# "IDK 2.0" migration (Audi/Škoda/Bentley moved here; the rest stay on
+# _IDENTITY_BASE). The portal's brand-login servlet routes each brand to the
+# right one, and a migrated brand's authorize + sign-in + OAuth-resume hops all
+# run here — so this host MUST be a login host (see ``_LOGIN_HOSTS``) or the
+# redirect-follow would refuse the whole migrated chain.
+_IDENTITY_NEW_BASE = "https://group.identity.vwgroup.io"
 _AUTHORIZE_URL = f"{_IDENTITY_BASE}/oidc/v1/authorize"
 _PORTAL_REDIRECT_URI = f"{_PORTAL_BASE}/login"
+# The portal's brand-login servlet. With ``brand=<ENUM>&method=login`` it 302s
+# to the per-brand authorize URL (the portal picks old vs migrated IdP) AND sets
+# the ``login_nonce`` cookie the migrated callback later checks (#465). This is
+# the login entry point since the migration; the self-built _AUTHORIZE_URL above
+# is the fallback for when the servlet does not answer.
+_AUTH_START_PATH = "/services/redirect/authentication"
+# The two identity-provider hosts, old and migrated. Used to validate the
+# servlet's authorize URL, to allow the credential POST (IdP only), and (below)
+# as login-redirect hosts.
+_IDENTITY_HOSTS: frozenset[str] = frozenset({
+    (urlparse(_IDENTITY_BASE).netloc or "").lower(),
+    (urlparse(_IDENTITY_NEW_BASE).netloc or "").lower(),
+})
 
 # v2.12.0 — per-brand EU Data Act portal OAuth config. The portal serves
 # the whole VW Group, but the OAuth client + the brand suffix in the
@@ -140,6 +160,15 @@ _EUDA_BRANDS: dict[str, dict[str, str]] = {
     "audi": {**_EUDA_VW, "client_id": _EUDA_AUDI_CLIENT_ID, "state_brand": "AUDI"},
     "bentley": {**_EUDA_VW, "client_id": _EUDA_BENTLEY_CLIENT_ID, "state_brand": "BENTLEY"},
 }
+
+# #465 — brands the portal migrated to group.identity.vwgroup.io. Their login
+# MUST start at the servlet (it sets the ``login_nonce`` the migrated callback
+# checks); the self-built fallback cannot complete for them. So a TRANSIENT
+# servlet failure for these must surface as transient (retried) rather than be
+# swallowed into a doomed login that raises a permanent-looking error (#465
+# crosscheck). Keyed on the brand label (``brand.lower()``); a brand NOT listed
+# keeps the working self-built fallback, so a future migration degrades safely.
+_MIGRATED_BRANDS: frozenset[str] = frozenset({"audi", "skoda", "bentley"})
 
 _VEHICLES_PATH = "/proxy_api/consent/me/vehicles"
 _RELATION_PATH = "/proxy_api/vum/v2/users/me/relations/{vin}"
@@ -232,14 +261,16 @@ _MAX_LOGIN_REDIRECTS = 10
 # case-folded, which is what Go's ``strings.EqualFold(u.Host, …)`` does: a URL
 # carrying an explicit ``:443`` is a different Host there too, and matching the
 # reference matters more than being clever about it.
-_LOGIN_HOSTS: frozenset[str] = frozenset({
-    (urlparse(_IDENTITY_BASE).netloc or "").lower(),
+_LOGIN_HOSTS: frozenset[str] = _IDENTITY_HOSTS | frozenset({
     (urlparse(_PORTAL_BASE).netloc or "").lower(),
     # The old portal host 301s to the new one since 2026-11-16. Kept as an
     # exact entry (no wildcard, no suffix match) for the transition: a hop to
     # it receives nothing it did not receive before.
     _LEGACY_PORTAL_HOST,
 })
+# _IDENTITY_HOSTS covers BOTH identity.vwgroup.io and the migrated
+# group.identity.vwgroup.io (#465): a migrated brand's chain hops through the
+# new host, and without it here the follow below would refuse the login.
 
 # The portal's authenticated landing page. The reference pins this shape in a
 # table (``TestIsUserPage``) and the lookalikes it rejects are the point:
@@ -266,6 +297,61 @@ def _is_login_host(netloc: str) -> bool:
     contacted — see the note above ``_LOGIN_HOSTS``.
     """
     return (netloc or "").lower() in _LOGIN_HOSTS
+
+
+def _authorize_url_from_redirect(location: str) -> str | None:
+    """Return the per-brand authorize URL from the portal login servlet's 302.
+
+    The servlet either 302s straight to the identity provider's authorize URL,
+    or to its own ``…redirect.html?redirect=<authorize URL>`` forwarder. Either
+    way the real target must be https, carry no userinfo and sit on one of the
+    two identity-provider hosts — the Location is portal-controlled and we then
+    GET it with the login headers, so an off-host or non-TLS target is refused
+    (None), and the caller falls back to the self-built URL. (#465)
+    """
+    if not location:
+        return None
+    try:
+        absolute = urljoin(_PORTAL_BASE, location)
+        parsed = urlparse(absolute)
+        target = absolute
+        if (parsed.netloc or "").lower() == (urlparse(_PORTAL_BASE).netloc or "").lower():
+            target = (parse_qs(parsed.query).get("redirect") or [""])[0]
+        if not target:
+            return None
+        t = urlparse(target)
+        scheme = t.scheme
+        netloc = (t.netloc or "").lower()
+        has_userinfo = bool(t.username or t.password)
+    except ValueError:
+        # #465 crosscheck — a malformed, portal-controlled Location (e.g. an
+        # invalid IPv6 host) makes urljoin/urlparse raise ``ValueError``. That
+        # must degrade to the documented None so the caller falls back to the
+        # self-built URL, never escape the login as an unexpected crash.
+        return None
+    if scheme != "https" or has_userinfo:
+        return None
+    if netloc not in _IDENTITY_HOSTS:
+        return None
+    return target
+
+
+def _require_idp_post_host(action_url: str) -> None:
+    """Refuse to POST credentials anywhere but the identity provider (#465).
+
+    The password is only ever posted to the IdP sign-in endpoint; the portal
+    never receives it (its callback is a GET with the code in the URL — grounded
+    in the live redirect trace). This is least-privilege for the one request
+    that carries the password, and the defence the per-hop ``_is_login_host``
+    guard in ``_follow_login_redirects`` does not give the FIRST request. Uses
+    ``AuthenticationError`` to match that guard's refused-host behaviour.
+    """
+    parsed = urlparse(action_url)
+    if parsed.scheme != "https" or (parsed.netloc or "").lower() not in _IDENTITY_HOSTS:
+        raise AuthenticationError(
+            "EU Data Act portal: refusing to send credentials to a non-identity "
+            f"host ({(parsed.netloc or '?').lower()})"
+        )
 
 
 def _is_user_page(url: str) -> bool:
@@ -2574,6 +2660,11 @@ _IS_SET_METADATA_CONTAINERS: tuple[str, ...] = (
     "acknowledge",
     "battery_level_HV",
     "enginehood",
+    # #2457/#2486/#2512: the primary cruising-range estimate is an already-mapped
+    # range source (see estimatedcruisingrangeprimary.value below) and already
+    # supplies a .state companion (_STATE_COMPANION_CONTAINERS); consume its
+    # .is_set present-flag as metadata too, for the same reason.
+    "estimatedcruisingrangeprimary",
     "hvbatterytemperature",
     "mileage",
     "outdoor_temperature",
@@ -2811,28 +2902,64 @@ def map_dataset_to_vehicle_data(
         # doors.[i] -> open/locked/safe/state/position. Index 0 carries no
         # position on the reference car, so the fixed order is the fallback.
         _locks: dict[str, bool] = {}
+        _door_opened: dict[str, bool] = {}
         for index in range(4):
             slot = _slot("doors", index)
             opened = _as_bool(first_idx("doors", index, "open"))
-            if opened is not None and slot not in data.doors_individual:
-                data.doors_individual[slot] = opened
+            if opened is not None:
+                _door_opened[slot] = opened
             locked = _as_bool(first_idx("doors", index, "locked"))
             if locked is not None:
                 _locks[slot] = locked
             first_idx("doors", index, "safe")
             first_idx("doors", index, "state")
+            # #1816: consume the per-slot present-flag of this already-mapped,
+            # named container as metadata (no entity, no inferred state) so the
+            # Scout stops re-filing it. Named-container only, exactly like the
+            # flat _IS_SET_METADATA_CONTAINERS set — an unidentified container's
+            # is_set still surfaces, per the no-suppression policy.
+            first_idx("doors", index, "is_set")
+        # #2554 — on some cars (MEB) the portal never sends ``open=false`` for a
+        # shut door; a stale ``open=true`` then sticks on a locked, parked car.
+        # Trust a ``true`` only when a sibling door reports an explicit ``false``,
+        # proof that this car does send ``false`` here. Without that proof the
+        # slot is left unknown rather than reported open. An explicit ``false`` is
+        # always trusted. (The upstream HA_VAG-EU-Data-Act project reached the
+        # same verdict: a bare ``open=true`` on these payloads is not trustworthy.)
+        _door_false_seen = any(v is False for v in _door_opened.values())
+        for slot, opened in _door_opened.items():
+            if slot in data.doors_individual:
+                continue
+            if opened and not _door_false_seen:
+                continue
+            data.doors_individual[slot] = opened
         if data.doors_individual and data.doors_open is None:
             data.doors_open = any(data.doors_individual.values())
         if data.doors_locked is None and len(_locks) == 4:
             data.doors_locked = all(_locks.values())
 
         # windows.[i] -> open/position/state. True means CLOSED in the model.
+        _window_opened: dict[str, bool] = {}
         for index in range(4):
             slot = _slot("windows", index)
             opened = _as_bool(first_idx("windows", index, "open"))
-            if opened is not None and slot not in data.windows_individual:
-                data.windows_individual[slot] = not opened
+            if opened is not None:
+                _window_opened[slot] = opened
             first_idx("windows", index, "state")
+            first_idx("windows", index, "is_set")  # #1816: present-flag, as doors above
+            # #1816: the open-percentage companion of this already-mapped window
+            # slot (#2487 ships windows.[*].percent_open); metadata, no entity.
+            first_idx("windows", index, "percent_open")
+        # #2554 — same stuck-``true`` guard as the doors above: a window
+        # ``open=true`` is trusted only when a sibling reports an explicit
+        # ``open=false``. The model stores ``not opened`` (True == CLOSED).
+        _window_false_seen = any(v is False for v in _window_opened.values())
+        for slot, opened in _window_opened.items():
+            if slot in data.windows_individual:
+                continue
+            if opened and not _window_false_seen:
+                continue
+            data.windows_individual[slot] = not opened
         if data.windows_individual and data.windows_open is None:
             data.windows_open = any(
                 value is False for value in data.windows_individual.values()
@@ -2894,6 +3021,61 @@ def map_dataset_to_vehicle_data(
             used.update(key for key, _ in candidates)
         data.eu_data_act_plug_details = [details[i] for i in sorted(details)]
 
+        # #2636: consumption_values.[i] -> consumption per speed-threshold band.
+        # Read-only diagnostic keyed on the reported speed_threshold_index (the
+        # semantic index), NOT the array position. The unit of ``consumption`` is
+        # not documented in any dictionary version, so nothing is derived -- the
+        # raw float is surfaced as-is. consumption_value_type (PSD/REAL/...)
+        # qualifies the whole set and is consumed + surfaced as context, not as
+        # its own entity. Grounded in the 2026-12-15 array-dialect diagnostics.
+        cv_raw: dict[int, dict[str, str]] = {}
+        cv_keys: dict[int, set[str]] = {}
+        for key, raw in fields.items():
+            cv_match = re.fullmatch(
+                r"consumption_values(?:\.\[(0|[1-9][0-9]{0,2})\]|"
+                r"\[(0|[1-9][0-9]{0,2})\]|\.(0|[1-9][0-9]{0,2}))"
+                r"\.(consumption|speed_threshold_index)", key
+            )
+            if cv_match is None:
+                continue
+            # A slot reported under disagreeing sources is not trusted.
+            if contested and len(contested.get(key, set())) > 1:
+                continue
+            idx = int(next(v for v in cv_match.groups()[:3] if v is not None))
+            cv_raw.setdefault(idx, {})[cv_match[4]] = raw
+            cv_keys.setdefault(idx, set()).add(key)
+        cv_entries: list[tuple[int, float, set[str]]] = []
+        for idx, cv_leaves in cv_raw.items():
+            threshold = _to_int(cv_leaves.get("speed_threshold_index"))
+            consumption = _to_float(cv_leaves.get("consumption"))
+            if threshold is None or threshold < 1 or consumption is None:
+                continue
+            cv_entries.append((threshold, consumption, cv_keys[idx]))
+        # Two array slots claiming the SAME semantic index are ambiguous; drop
+        # that index rather than pick one arbitrarily (same spirit as the plug
+        # slot consistency gate above).
+        seen = [t for t, _, _ in cv_entries]
+        cv_final: dict[int, tuple[dict[str, float | int], set[str]]] = {}
+        for threshold, consumption, keyset in cv_entries:
+            if seen.count(threshold) != 1:
+                continue
+            cv_final[threshold] = (
+                {"speed_threshold_index": threshold, "consumption": consumption},
+                keyset,
+            )
+        if cv_final:
+            data.eu_data_act_consumption_values = [
+                cv_final[t][0] for t in sorted(cv_final)
+            ]
+            for t in cv_final:
+                used.update(cv_final[t][1])
+            value_type = first(
+                "consumption_value_type",
+                record_as="eu_data_act_consumption_value_type",
+            )
+            if value_type is not None:
+                data.eu_data_act_consumption_value_type = str(value_type)
+
         # service_maintenances.[i] -> due_in_time.current_value / service_type.
         # The two items are filled unevenly; consume both fields on both.
         for index in range(2):
@@ -2907,6 +3089,16 @@ def map_dataset_to_vehicle_data(
                     if data.service_due_at is None:
                         data.service_due_at = data.service_due_in_days
             first_idx("service_maintenances", index, "service_type")
+            # #1816: the unit companion of due_in_time (one of the eight per-car
+            # unit points, see the miles-scaling note above); consume it as
+            # metadata, exactly as the cruising_ranges.[*].unit companion below.
+            first_idx("service_maintenances", index, "due_in_time.unit")
+            # #1816: the restriction-reason companion of due_in_time
+            # (RESTRICTION_REASON_NOT_CALCULATED when the car cannot yet compute
+            # the interval) — metadata beside the already-mapped service item,
+            # same treatment as .unit. Grounded in the 2026-12-15 diagnostics of
+            # #2464, #2470 and #2484.
+            first_idx("service_maintenances", index, "due_in_time.restriction_reason")
 
         # battery_state_report.cruising_ranges.[0] -> range fallback. Only a
         # KM reading; never overwrite an existing value from the old dialect.
@@ -2930,6 +3122,60 @@ def map_dataset_to_vehicle_data(
             if data.range_km is None:
                 data.range_km = range_km
 
+        # #2435: keep complete, reported engine-range slots independent of
+        # the legacy index-0 fallback and headline/primary/secondary ranges.
+        # A slot index is not an engine priority. Accept only the observed KM
+        # unit and the seven valid indexed engine tokens in the data dictionary
+        # (docs/EU_DATA_ACT_DATA_DICTIONARY.md, cruising_ranges.engine_type).
+        # The JSON catalogue types range as number; preserve fractional values
+        # rather than rounding this observation into a legacy range sensor.
+        range_slots: dict[int, dict[str, list[tuple[str, str]]]] = {}
+        for key, raw in fields.items():
+            match = re.fullmatch(
+                r"battery_state_report\.cruising_ranges"
+                r"(?:\.\[(0|[1-9][0-9]{0,2})\]|"
+                r"\[(0|[1-9][0-9]{0,2})\]|\.(0|[1-9][0-9]{0,2}))"
+                r"\.(range|engine_type|unit)", key
+            )
+            if match is not None:
+                index = int(next(v for v in match.groups()[:3] if v is not None))
+                range_slots.setdefault(index, {}).setdefault(match[4], []).append((key, raw))
+
+        reported_ranges: list[dict[str, int | float | str]] = []
+        engine_types = {
+            "ENGINE_TYPE_TYPE_IS_ELECTRIC", "ENGINE_TYPE_TYPE_IS_GAS",
+            "ENGINE_TYPE_TYPE_IS_PETROL", "ENGINE_TYPE_PETROL_DIESEL",
+            "ENGINE_TYPE_PETROL_GASOLINE", "ENGINE_TYPE_GAS_CNG",
+            "ENGINE_TYPE_GAS_LPG",
+        }
+        for index, leaves in sorted(range_slots.items()):
+            if set(leaves) != {"range", "engine_type", "unit"}:
+                continue
+            candidates = [pair for pairs in leaves.values() for pair in pairs]
+            if any(contested and len(contested.get(key, set())) > 1 for key, _ in candidates):
+                continue
+            if any(len({raw for _, raw in pairs}) != 1 for pairs in leaves.values()):
+                continue
+            raw_range = leaves["range"][0][1]
+            engine_type = leaves["engine_type"][0][1]
+            unit = leaves["unit"][0][1]
+            distance = _to_float(raw_range)
+            if (
+                unit != "RANGE_UNIT_KM"
+                or engine_type not in engine_types
+                or distance is None
+                or distance < 0
+                or _is_sentinel(leaves["range"][0][0], raw_range)
+            ):
+                continue
+            reported_ranges.append({
+                "range_index": index,
+                "range_km": distance,
+                "engine_type": engine_type,
+            })
+            used.update(key for key, _ in candidates)
+        data.eu_data_act_cruising_ranges = reported_ranges
+
         # aggregated_driver_notifications.[i] -> count only. The export carries
         # no subject/severity, so last_notification_subject stays unset.
         notifications = 0
@@ -2948,6 +3194,15 @@ def map_dataset_to_vehicle_data(
             if notification_id is None and timestamp is None and history is None:
                 break
             notifications += 1
+            # #1816: consume the two present-flag companions of each counted
+            # notification (the export carries no subject/severity, so they feed
+            # no entity) so the Scout stops re-filing them on every poll.
+            first_idx(
+                "aggregated_driver_notifications", index, "is_active_notification"
+            )
+            first_idx(
+                "aggregated_driver_notifications", index, "is_filtered_notification"
+            )
         if notifications and data.notifications_count is None:
             data.notifications_count = notifications
 
@@ -2972,6 +3227,28 @@ def map_dataset_to_vehicle_data(
         for index in range(10):
             first_idx("timers", index, "timer_id")
             first_idx("timers", index, "activation_state")
+
+        # #2636: raw per-ECU CAN signals the array dialect mirrors under their
+        # internal mnemonics (``<signal>_XIX_<module>_XIX_<platform>``). Each
+        # duplicates a value an existing sensor already shows -- odometer_km,
+        # current_speed_kmh, cabin_temp, and the clamp/terminal cluster (#2613)
+        # -- so consume them as metadata to stop the Scout re-filing them; they
+        # stay in the raw diagnostics download. Anchored on each mnemonic prefix,
+        # NOT a broad ``_XIX_`` match, so an unrelated new signal still surfaces
+        # for discovery. The odometer one is DELIBERATELY not fed into
+        # odometer_km: a misparsed high value would ratchet a TOTAL_INCREASING
+        # sensor irreversibly, and odometer_km already has a stable
+        # UUID-grounded source (confirmed with two independent model families).
+        _xix_redundant = (
+            "KBI_Kilometerstand_XIX_",  # odometer -> odometer_km
+            "ESP_v_Signal_XIX_",        # road speed -> current_speed_kmh
+            "KL_Innen_Temp_XIX_",       # cabin temperature -> cabin_temp
+            "ZAS_Kl_15_XIX_",           # terminal 15 -> clamp cluster (#2613)
+        )
+        for key in list(fields):
+            if key not in used and any(key.startswith(p) for p in _xix_redundant):
+                used.add(key)
+
         # Top-level aggregate ``open`` is left untouched on purpose: its
         # semantics are not confirmed (it was true while doors_open and
         # windows_open were both false), and the existing Scout policy keeps an
@@ -6312,7 +6589,10 @@ def map_dataset_to_vehicle_data(
     # newly-observed EU-Data-Act driving-telemetry fields. Types inferred from
     # the Scout samples; we do NOT invent enum values or units beyond speed's
     # documented km/h. All surface disabled-by-default.
-    _speed = _to_float(first("speed"))
+    # #2706 (@Ozoneor, VW e-up!) — the 2026-12 flat export spells instantaneous
+    # road speed ``current_speed`` (km/h, reporter-confirmed), prefixed
+    # ``eu_data_act.`` on that dialect. Same datum as ``speed``.
+    _speed = _to_float(first("speed", "current_speed", "eu_data_act.current_speed"))
     if _speed is not None:
         d.current_speed_kmh = _speed
     _ign = first("ignition")
@@ -6852,6 +7132,106 @@ def map_dataset_to_vehicle_data(
     # consumed leaf is marked used and stops re-reporting.
     _map_2026_12_array_dialect(d)
 
+    # v5.15.0 (#2613) — the flat ``eu_data_act.*`` leaves (no ``.[n]`` index)
+    # the continuous export still ships on 5.13.x, which flooded the Vehicle
+    # Data Scout (the #2583-#2694 wave). Handled here, right before the Scout
+    # snapshot, so every leaf is marked ``used`` and stops re-filing. Families
+    # per the #2613 hub:
+    #   1. Trip computer ``cycle_data_*`` — the cyclic ("since refuelling")
+    #      memory whose distance (``cycle_data_mileage``) is already mapped
+    #      above; its siblings map onto the ``cyclic_trip_*`` family with the
+    #      SAME scalings as the short_term/long_term reads.
+    #      Terminal/ignition status (``clampstate`` observed ``clamp_S_off``;
+    #      per-terminal ``clamp_15``/``clamp_s`` state) as raw diagnostics.
+    #      ``parking_time`` (an ISO timestamp) is consumed only — its exact
+    #      meaning is unconfirmed and a parking_started_at sensor already exists.
+    #   3. Driver identity/presence — pure identifiers, consumed (never entities).
+    # Both bare and ``eu_data_act.``-prefixed spellings are passed (cars send one
+    # or the other, the #1444 lesson). Position (family 2) and raw CAN names
+    # (family 4) are deliberately NOT touched: position stays redacted-but-
+    # surfaced for #2661, opaque CAN leaves stay in discovery.
+
+    def _euda(*names: str) -> str | None:
+        return first(*[n for raw in names for n in (raw, f"eu_data_act.{raw}")])
+
+    # Family 1 — cyclic trip computer (siblings of cycle_data_mileage above).
+    _cy_spd = _to_float(_euda("cycle_data_average_speed"))
+    if _cy_spd is not None and _cy_spd >= 0 and d.cyclic_trip_avg_speed_kmh is None:
+        d.cyclic_trip_avg_speed_kmh = _cy_spd
+    _cy_tt = _to_int(_euda("cycle_data_travel_time"))
+    if _cy_tt is not None and _cy_tt >= 0 and d.cyclic_trip_duration_min is None:
+        d.cyclic_trip_duration_min = _cy_tt
+    _cy_sm = _to_int(_euda("cycle_data_start_mileage"))
+    if _cy_sm is not None and _cy_sm >= 0 and d.cyclic_trip_start_mileage_km is None:
+        d.cyclic_trip_start_mileage_km = _cy_sm
+    _cy_fuel = _to_float(_euda("cycle_data_average_fuel_consumption"))
+    if _cy_fuel is not None and _cy_fuel >= 0 and d.cyclic_trip_avg_fuel_consumption_l_100km is None:
+        d.cyclic_trip_avg_fuel_consumption_l_100km = _cy_fuel / 10
+    _cy_el = _to_float(_euda("cycle_data_average_electr_engine_consumption"))
+    if _cy_el is not None and _cy_el >= 0 and d.cyclic_trip_avg_electric_consumption_kwh_100km is None:
+        d.cyclic_trip_avg_electric_consumption_kwh_100km = _cy_el / 10
+    _cy_aux = _to_float(_euda("cycle_data_average_aux_consumer_consumption"))
+    if _cy_aux is not None and _cy_aux >= 0 and d.cyclic_trip_avg_aux_consumption_kwh_100km is None:
+        d.cyclic_trip_avg_aux_consumption_kwh_100km = _cy_aux / 10
+    _cy_gas = _to_float(_euda("cycle_data_average_gas_consumption"))
+    if _cy_gas is not None and _cy_gas >= 0 and d.cyclic_trip_avg_gas_consumption_kg_100km is None:
+        d.cyclic_trip_avg_gas_consumption_kg_100km = _cy_gas / 10
+    _cy_rec = _to_float(_euda("cycle_data_average_recuperation"))
+    if _cy_rec is not None and _cy_rec >= 0 and d.cyclic_trip_avg_recuperation_kwh_100km is None:
+        d.cyclic_trip_avg_recuperation_kwh_100km = _cy_rec / 10
+    _cy_rg = _to_float(_euda("cycle_data_range_gain_distance"))
+    if _cy_rg is not None and _cy_rg >= 0 and d.cyclic_trip_range_gain_km is None:
+        d.cyclic_trip_range_gain_km = _cy_rg * 0.1
+    _cy_ze = _to_float(_euda("cycle_data_zero_emission_distance"))
+    if _cy_ze is not None and _cy_ze >= 0 and d.cyclic_trip_zero_emission_km is None:
+        d.cyclic_trip_zero_emission_km = _cy_ze * 0.1
+
+    # short_term average speed fills the existing last-trip speed (the repo
+    # already treats short_term_data as the last trip: mileage/time above).
+    _st_spd = _to_float(_euda("short_term_data_average_speed"))
+    if _st_spd is not None and _st_spd >= 0 and d.last_trip_avg_speed_kmh is None:
+        d.last_trip_avg_speed_kmh = _st_spd
+
+    # Terminal/ignition status (raw diagnostic strings) + parking-start stamp.
+    _clamp = _euda("clampstate")
+    if _clamp is not None and d.terminal_state is None:
+        d.terminal_state = str(_clamp)
+    _c15 = _euda("clamp_15.state")
+    if _c15 is not None and d.terminal_15_state is None:
+        d.terminal_15_state = str(_c15)
+    _cs = _euda("clamp_s.state", "clamp_s.clamp_s.state")
+    if _cs is not None and d.terminal_s_state is None:
+        d.terminal_s_state = str(_cs)
+    # Consume the remaining family-1 twins (redundant / unit-undocumented), the
+    # parking-start timestamp (uncertain semantics; a parking_started_at sensor
+    # already exists and is fed elsewhere), and the family-3 identity leaves so
+    # they leave the Scout. Read-and-discard.
+    #
+    # #2706 (@Ozoneor, VW e-up!) — the same flat export ships live position as
+    # separate ``latitude``/``longitude``/``altitude``/``direction``/``precision``
+    # leaves (not the bracketed ``persLocation`` pair this parser already reads).
+    # Consume them so the Scout stops re-filing; surfacing a device_tracker from
+    # this form needs the raw export to confirm the coordinate encoding and the
+    # #2661 redaction wiring, tracked as a follow-up. ``setting_zone_enabled_*
+    # _second_`` are second-row climate-zone flags distinct from the mapped
+    # ``setting_zone_enabled_rear_{left,right}`` — consumed, semantics unconfirmed.
+    _euda(
+        "clamp_15.value", "clamp_s.value", "clamp_s.is_set",
+        "parking_time",
+        "actuation",
+        "drivers_presence", "number_offline_users", "phone_number_list_hash",
+        "profile_state_report.active_profile",
+        "latitude", "longitude", "altitude", "direction", "precision",
+        "setting_zone_enabled_rear_left_second_",
+        "setting_zone_enabled_rear_right_second",
+    )
+    # vehicle_user_lists.[n].{user_id,profile_hash} — indexed identifiers; any
+    # index, either spelling.
+    for _k in list(fields):
+        _bare = _k[len("eu_data_act."):] if _k.startswith("eu_data_act.") else _k
+        if _bare.startswith("vehicle_user_lists"):
+            used.add(_k)
+
     # a12 — surface the long tail: portal fields we did NOT consume this poll.
     # Debug-only, zero behaviour change. Feeds the Vehicle Data Scout and tells
     # us exactly which dictionary entries to add next, from REAL payloads —
@@ -6989,6 +7369,12 @@ class EUDataActConnector:
         self._client_id = cfg["client_id"]
         self._scope = cfg["scope"]
         self._state = f"{country}__{language}__{cfg['state_brand']}"
+        # #465 — the brand ENUM for the portal brand-login servlet's ``brand=``
+        # param, and the locale for its Referer. Stored so _portal_authorize_url
+        # can ask the servlet which IdP this brand uses (old vs migrated).
+        self._state_brand = cfg["state_brand"]
+        self._country = country
+        self._language = language
         self.logged_in = False
         # v2.12.2 — last per-poll data outcome, read by the coordinator to
         # raise/clear the "no vehicle data" repair issue:
@@ -7147,6 +7533,68 @@ class EUDataActConnector:
         self._bearer = token
         self.logged_in = True
         self.last_login_interaction = ""
+
+    async def _portal_authorize_url(self, headers: dict[str, str]) -> str | None:
+        """Ask the portal's brand-login servlet for this brand's authorize URL.
+
+        Mirrors the portal login button (#465): GET
+        ``/services/redirect/authentication?brand=<ENUM>&method=login`` with
+        redirects OFF and read the 302 ``Location``. That response sets the
+        ``login_nonce`` (migrated brands) + ``affinity`` cookies in the jar, and
+        the Location names the per-brand authorize URL on the right identity
+        host — new (group.identity) for Audi/Škoda/Bentley, old for the rest.
+        Returns the validated authorize URL, or None when the servlet does not
+        answer with a usable one (transient failure, non-redirect, or an
+        off-host Location); the caller then falls back to the self-built URL.
+        Only the status/exception is logged — never the URL, nonce or cookies.
+        """
+        query = urlencode({"brand": self._state_brand, "method": "login"})
+        referer = f"{_PORTAL_BASE}/{self._country}/{self._language}/login.html"
+        try:
+            async with self._session.get(
+                f"{_PORTAL_BASE}{_AUTH_START_PATH}?{query}",
+                headers={**headers, "Referer": referer},
+                allow_redirects=False,
+                timeout=ClientTimeout(total=_TIMEOUT_S),
+            ) as resp:
+                status = resp.status
+                location = resp.headers.get("Location", "")
+        except (TimeoutError, ClientConnectionError) as err:
+            # Transient portal/network trouble starting the flow — not an auth
+            # problem. For a MIGRATED brand (#465 crosscheck) the self-built
+            # fallback cannot set login_nonce, so swallowing this would turn a
+            # transient blip into a permanent-looking auth/interaction error;
+            # raise it as the transient it is so the coordinator retries. For a
+            # non-migrated brand the self-built URL still works — fall back.
+            if self._brand_label in _MIGRATED_BRANDS:
+                _LOGGER.debug(
+                    "EU Data Act portal: brand-login servlet request failed (%s) "
+                    "for migrated brand %s; treating as a transient outage",
+                    type(err).__name__, self._brand_label,
+                )
+                raise UpstreamUnavailableError(
+                    504, brand=self._brand_label
+                ) from err
+            _LOGGER.debug(
+                "EU Data Act portal: brand-login servlet request failed (%s); "
+                "falling back to the self-built authorize URL",
+                type(err).__name__,
+            )
+            return None
+        if status not in _REDIRECT_STATUSES or not location:
+            _LOGGER.debug(
+                "EU Data Act portal: brand-login servlet did not redirect "
+                "(HTTP %s); falling back to the self-built authorize URL",
+                status,
+            )
+            return None
+        authorize_url = _authorize_url_from_redirect(location)
+        if authorize_url is None:
+            _LOGGER.debug(
+                "EU Data Act portal: brand-login servlet redirect was not a "
+                "usable authorize URL; falling back to the self-built one"
+            )
+        return authorize_url
 
     async def _follow_login_redirects(
         self,
@@ -7832,19 +8280,45 @@ class EUDataActConnector:
 
         headers = {"User-Agent": _USER_AGENT}
 
-        # 1. Start OIDC directly at the IDP (portal's own servlet 500s for
-        #    non-browser clients). response_type=code; portal does the
-        #    confidential exchange itself.
-        authorize_params = {
-            "client_id": self._client_id,
-            "response_type": "code",
-            "scope": self._scope,
-            "state": self._state,
-            "redirect_uri": _PORTAL_REDIRECT_URI,
-            "prompt": "login",
-        }
+        # 1. Start the login the way the portal's own login button does: ask its
+        #    brand-login servlet for the authorize URL (#465). Since the 2026-12
+        #    "IDK 2.0" migration the servlet routes each brand to the right IdP —
+        #    migrated brands (Audi/Škoda/Bentley) to group.identity.vwgroup.io
+        #    with a ``nonce`` bound to a ``login_nonce`` cookie the portal
+        #    callback checks, the rest to the classic identity.vwgroup.io. The
+        #    servlet serves EVERY brand (measured: VW gets the old-host authorize,
+        #    Audi the new), so this one entry is migration-proof. Self-building
+        #    the authorize URL (the pre-migration path) skips the login_nonce
+        #    cookie, so the migrated callback then refuses the code — kept below
+        #    ONLY as a fallback for when the servlet does not answer.
+        authorize_url = await self._portal_authorize_url(headers)
+        authorize_params: dict[str, str] | None = None
+        if authorize_url is None:
+            # No usable servlet answer. Fall back to the self-built classic
+            # authorize: it works for the non-migrated brands; for a migrated
+            # brand it cannot set login_nonce, so the chain lands without a
+            # session and the classifier below raises the non-credential
+            # PortalInteractionRequiredError — never "wrong password".
+            _LOGGER.warning(
+                "EU Data Act portal: brand-login servlet returned no authorize "
+                "URL; falling back to the self-built identity URL"
+            )
+            authorize_url = _AUTHORIZE_URL
+            authorize_params = {
+                "client_id": self._client_id,
+                "response_type": "code",
+                "scope": self._scope,
+                "state": self._state,
+                "redirect_uri": _PORTAL_REDIRECT_URI,
+                "prompt": "login",
+            }
+        # The authorize chain does NOT reach the portal callback, so aiohttp may
+        # follow it with the library redirect follower, same as before the servlet
+        # entry; the six credential/callback-reaching hops still use the manual
+        # _follow_login_redirects. (Keep the kwarg below a literal: the source
+        # guard in test_1740 counts exactly two library-follow hops.)
         async with self._session.get(
-            _AUTHORIZE_URL, params=authorize_params, headers=headers,
+            authorize_url, params=authorize_params, headers=headers,
             allow_redirects=True, timeout=ClientTimeout(total=_TIMEOUT_S),
         ) as resp:
             signin_url = str(resp.url)
@@ -7879,9 +8353,11 @@ class EUDataActConnector:
                 "field %r); posting both credentials in one step",
                 identifier_key,
             )
+            single_action = _resolve_action(signin_url, action)
+            _require_idp_post_host(single_action)
             landing, landing_html, status = await self._follow_login_redirects(
                 "POST",
-                _resolve_action(signin_url, action),
+                single_action,
                 data=fields,
                 headers={**headers, "Referer": signin_url},
             )
@@ -7902,6 +8378,12 @@ class EUDataActConnector:
             # 2a. POST email (identifier step).
             fields["email"] = email
             identifier_action = _resolve_action(signin_url, action)
+            # #465 crosscheck — the e-mail is a credential-class value, so guard
+            # its POST host exactly as the password step (below) and the single-
+            # page form (above) do. This is a direct session.post, so without
+            # this it is the one credential POST with NEITHER _require_idp_post_host
+            # NOR the per-hop _is_login_host of _follow_login_redirects.
+            _require_idp_post_host(identifier_action)
             async with self._session.post(
                 identifier_action, data=fields,
                 headers={**headers, "Referer": signin_url},
@@ -7940,6 +8422,7 @@ class EUDataActConnector:
             # param and the IDP rejects it with HTTP 400. _resolve_action
             # strips the query AND guards the doubled-/login/login/ trap.
             authenticate_action = _resolve_action(authenticate_url, action2)
+            _require_idp_post_host(authenticate_action)
             landing, landing_html, status = await self._follow_login_redirects(
                 "POST",
                 authenticate_action,

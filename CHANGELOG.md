@@ -46,15 +46,82 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.15.0] - 2026-12-18 — "Signed back in / Wieder angemeldet"
+
+### Hinzugefügt / Added
+
+- **Cyclic trip computer + terminal status (EU Data Act portal).** New read-only diagnostic sensors for the cyclic ("since refuelling") trip memory — average speed, driving time, odometer at refuelling, fuel / electric / auxiliary / gas consumption, recuperation, range gained and zero-emission distance — alongside the existing distance-since-refuelling sensor, plus terminal/ignition status (Klemme 15 / S). All disabled by default; units mirror the existing short-term/long-term trip reads. (#2613) Thanks to @Thunderhawk2001 for the full diagnostics export that grounded the field list.
+
+### Geändert / Changed
+
+- **README: how to switch on the EU Data Act portal's 2.0.0 continuous-data subscription.** Documents the December 2026 portal requirement for the expanded continuous data — a single-user vehicle, and ending the old subscription to create a new one — so Volkswagen EU owners can find it from the integration's own docs. ([#465](https://github.com/its-me-prash/vwgroup-connect-ha/issues/465) · [#2678](https://github.com/its-me-prash/vwgroup-connect-ha/issues/2678)) <!-- no-credit: maintainer doc from Volkswagen Group Datahub's published 2.0.0 guidance -->
+
+- **VW's official v2.0.0 continuous-data catalog is now the documented field source.** On 2026-12-18 VW Group Datahub published a machine-readable catalog of the continuous export (1569 UUID-keyed data points, source CSV dated 2026-12-17, 529 marked single-user-vehicle-only) in its official `VWGroupDatahubOrg/EUDA` repository. The research notes now point to it as the authoritative source for the field UUIDs the integration aliases. The field consumption in this release is unchanged; re-grounding the existing UUID aliases against the catalog is tracked as follow-up work. ([#465](https://github.com/its-me-prash/vwgroup-connect-ha/issues/465)) <!-- no-credit: maintainer doc note from VW Group Datahub's published 2.0.0 catalog -->
+
+### Behoben / Fixed
+
+- **EU Data Act portal: headless sign-in works again after the 2.0.0 IDK change (#465).** The portal's own brand-login servlet now starts the sign-in for every brand, so the one-time login nonce and the session cookie are kept and the read-only portal keeps working without a browser. Migrated brands reach the new `group.identity.vwgroup.io` identity host; the others keep the classic two-step. Stored credentials and entity IDs are unchanged, so there is no re-setup, and a credential POST only ever goes to a Volkswagen identity host. <!-- no-credit: maintainer fix for VW's 2.0.0 IDK portal auth migration -->
+
+- **Flat `eu_data_act.*` fields no longer flood the Vehicle Data Scout.** The continuous export's flat trip-computer, terminal, parking-time and driver-identity leaves (no `.[n]` index) are now consumed, so they stop re-reporting as "new fields" on every poll (the cluster of duplicate Scout reports on 5.13.x). Live position stays redacted-but-surfaced and opaque CAN-signal names stay in discovery. (#2613) Thanks to @Alexander-Wehner, and to the many reporters whose Scout reports surfaced these fields.
+
+- **VW e-up! flat EU Data Act export: speed now reads, and its position leaves stop flooding the Scout.** The e-up!'s continuous export spells instantaneous road speed `current_speed` (km/h), which now feeds the speed sensor, and ships position as separate `latitude`/`longitude`/`altitude`/`direction`/`precision` leaves (not the bracketed `persLocation` pair the parser already reads) plus second-row climate-zone flags — these are now consumed so they stop re-reporting as "new fields" on every poll. Surfacing a device_tracker from this flat position form is a follow-up pending the raw export. (#2706). Thanks to @Ozoneor for the field list.
+
+- **vw.de sign-in: a failed e-mail-code step no longer dead-ends.** The supplementary volkswagen.de login uses a one-shot session that is closed the moment a code is submitted, so re-showing the code form could never work — the next submit answered "Volkswagen not reachable" without contacting anything. A failed code step now returns to the sign-in step, which begins a fresh login and e-mails a new code, in both the options dialog and the reauth repair. (#2684). Thanks to @JvtK8 for the report and the precise analysis of the dead session.
+
+- **Audi Q4 e-tron (MEB): climatisation timers are no longer shown as departure timers.** The #2367 fallback filled the departure-timer fields from any climatisation-timer list, including the legacy `climatisationTimers` block that MEB cars without a `departureTimersStatus` report. Those are climatisation timers, so a 07:00 climate timer appeared as an 08:00 departure. The fallback now fills departure fields only from the departure block (`departureTimers.climatisationTimersStatus`); a legacy climatisation list feeds only the climate-timer count, and absent departure data stays unknown rather than a copy. Read-only; the settable timer entity is unchanged. (#2639). Thanks to @HWE70 for the report and the payload breakdown.
+
+- **A stale EU Data Act oil-service or inspection interval no longer overrides a newer vw.de reading.** The portal's maintenance export freezes until its continuous export catches up, so after a service reset the portal kept showing the old (often "overdue") interval while vw.de already reported the reset. The vw.de maintenance body now stamps its service/oil fields with the car's capture time, and the channel merge treats the interval group as one reset event: the freshest stamped reading wins, so a live vw.de value supersedes the unstamped portal one. EU-DA-only cars are unchanged. (#2628). Thanks to @joergk78 for the report.
+
+- **EU Data Act (array export): doors and windows no longer read open on a shut, locked car.** On some cars (MEB) the portal omits `open=false` for a closed door or window, so a stale `open=true` stuck and every door read open. A `true` is now trusted only when a sibling index reports an explicit `false`, which proves the car sends `false` on that container; without it the slot stays unknown instead of open, and an explicit `false` is always trusted. The old flat dialect still wins where a car sends it. (#2554). Thanks to @GuentherMueller for the report.
+
+- **Companion (ADB phone) channel: a phone that is asleep no longer files an error report (#2649).** When `uiautomator` returns no screen dump — the phone asleep, the app backgrounded, the screen secured, the UI mid-animation, or Android killing the dump process — the opt-in, best-effort companion read now backs off quietly (it already retries once and backs off up to six hours) instead of raising a public Error Reporter issue. A genuine fault on that channel, and any other error, is still reported. <!-- no-credit: maintainer fix for an auto-filed Error Reporter issue -->
+
+- **Reauth and setup no longer say "wrong password" when the EU Data Act portal needs a one-time interactive step.** A portal stop for consent, onboarding/region, a changed sign-in or a temporary block raises `PortalInteractionRequiredError`, a non-credential subclass of `AuthenticationError`. The setup/reauth validator caught it only on the generic branch and showed "e-mail or password wrong", so a VW EU owner whose password was correct was sent round the reauth loop. It is now mapped to its own `portal_interaction_required` message, the same one the options-flow validator already used. (#2688 · #465). Thanks to @viewer1974 for the report.
+
+## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
+
+### Added
+
+- **EU Data Act: read-only indexed ranges (#2435).** Shows complete, uncontested per-engine slots with a known engine type and KM unit. Keeps the existing headline, electric and combustion range readings unchanged; unsupported or conflicting additional slots remain discoverable. Thanks @krsnak.
+
+- **EU Data Act: reported consumption bands (#2636).** Surfaces the per-speed-threshold consumption readings from the 2026-12-15 array dialect as a read-only diagnostic, keyed on the reported `speed_threshold_index` rather than the array position. No unit is derived, because none is documented; the raw per-band values and the `consumption_value_type` are in the sensor attributes. Existing entities, units and state classes are unchanged. <!-- no-credit: maintainer mapping from Vehicle Data Scout diagnostics -->
+
+### Geändert / Changed
+
+- **Internal: typed two `no-any-return` sites and unpinned mypy (#2642).** mypy 2.5.0, published the same day as 5.13.2, flagged two long-standing returns that pass a value through an untyped dependency — `companion/transport.py`'s `shell()` (the adb-shell call) and the portal VIN enumeration in `cariad/api/vw_eu.py` — which mypy 2.4.1 had accepted. 5.13.2 pinned `mypy==2.4.1` to land the release; both returns are now annotated with an explicit `cast` to their declared type (no runtime change) and the pin is removed so the lint job tracks the current mypy again. <!-- no-credit: internal CI/type maintenance -->
+
+### Behoben / Fixed
+
+- **Škoda: stop the Scout re-filing the battery-temperature object (#2535).** `status.battery.temperature` on the charging endpoint is now registered in the expected-keys table, so the Vehicle Data Scout stops re-filing the container on every poll — it drove the #2305–#2324 wave of duplicate reports. `valueInCelsius` still feeds the battery-temperature sensor (#2306); the COLD/WARM state and the per-field timestamp stay in the raw diagnostics with no new entity, and a genuinely new child still surfaces for discovery. <!-- no-credit: maintainer scout-silence, honouring the #2306 decision -->
+- **EU Data Act: quiet the raw per-ECU CAN signals (#2636).** The 2026-12-15 array dialect mirrors internal ECU mnemonics — odometer, road speed, cabin temperature, terminal 15 — that each duplicate a value an existing sensor already shows. They are now consumed as metadata so the Vehicle Data Scout stops re-filing them on every poll; they stay in the raw diagnostics download. The raw odometer signal is deliberately not fed into the odometer sensor, and an unrelated new `_XIX_` signal still surfaces for discovery. <!-- no-credit: maintainer de-noise from scout diagnostics -->
+
+- **Privacy: redact integer-encoded GPS coordinates across the Scout report and both diagnostics sections (#2645).** The 2026-12-15 array dialect ships a position as integer microdegrees (e.g. `48123456`), sometimes with a trailing uuid suffix, under `location.{latitude,longitude,altitude,heading}.value` — a form the coordinate maskers did not know. `mask_value` returned the integer verbatim, and the name-keyed diagnostics scrubbers knew only `latitude`/`longitude`, so `altitude`, `heading` and the flat dotted keys slipped through into the public Scout report (`unexpected_findings`) and both diagnostics sections (`raw_unmapped_fields` and the raw `raw_responses` snapshot). Latitude, longitude, altitude and heading are now redacted wherever they appear — a bare integer, an integer with a uuid suffix, or a lone decimal, by field name or by dotted path — and never rounded, since the microdegree scale is unknown; a coordinate pair inside a raw string value is redacted too. The Scout sample still rounds a plain decimal to the existing ~11 km context (#1378). Thanks @Olav-G.
+
+## [5.13.2] - 2026-12-16 — "Named and quiet / Benannt und ruhig"
+
+### Changed / Geändert
+
+- **Vehicle Data Scout: the per-timer `timer_uuid` of the 2026-12-15 array dialect no longer raises a repair card (#2556, #2545, #2560, #2544).** Once 5.13.1 consumed the mappable profile and timer fields, this opaque per-timer identifier was the only leftover on an up-to-date car, so every poll filed a "1-2 new field(s)" card. Unlike the `open` leaf, a UUID can never become a sensor, so the card carried no signal a reporter could act on. It is now repair-skipped like the other intentional non-mappings. This supersedes, for this one leaf, the 5.13.1 note that kept `timer_uuid` Scout-visible; the ownerless `open` leaf and a named value off its documented grid stay visible as before. Nothing is hidden: the UUID stays in `raw_unmapped_fields` and diagnostics, tracked in #1816. <!-- no-credit: maintainer follow-up to the 5.13.1 scout work; reporters are auto-scout filers -->
+
+### Behoben / Fixed
+
+- **Vehicle Data Scout reports now get the `auto-scout` label however they are filed (#2560, #2534).** The "Learn more" pre-fill opened the new-issue page with the label as a query parameter, which GitHub ignores for a reporter without triage rights and which also named a label that did not exist (`vehicle-data-scout`), so externally-filed Scout reports arrived unlabelled and dropped out of the `auto-scout` filter. A title-based `scout-labeler` workflow now applies `auto-scout` on every `[Vehicle Data Scout]` issue, however it was filed, and the pre-fill was corrected to the label that actually exists. <!-- no-credit: maintainer fix; reporters are auto-scout filers -->
+
+## [5.13.1] - 2026-12-16 — "Quiet the Scout / Ruhe für den Scout"
+
+### Behoben / Fixed
+
+- **EU Data Act: consume the last residual array-dialect metadata companions so the Vehicle Data Scout stops re-filing them (#1816).** Grounding the whole 2026-12-15 scout flood against 60+ reporters' full diagnostics exports (not the truncated issue tables) found a short tail of per-slot metadata leaves that still re-reported on every poll, all on containers 5.12.0 and 5.13.0 already map: the `is_set` present-flag on `doors.[n]` and `windows.[n]`, the `is_active`/`is_filtered` companions of each counted driver notification, the `unit` and `restriction_reason` companions of a service item's `due_in_time`, the `percent_open` companion of a window slot, and the primary cruising-range estimate's `is_set` present-flag. They feed no entity and are consumed as metadata, exactly like the existing container present-flags. Nothing new is suppressed: the ownerless `open` leaf, the per-timer `timer_uuid`, and a named value off its documented grid (such as a `minimum_soc` of 25) stay Scout-visible on purpose — the no-suppression policy keeps an unidentified or out-of-spec value discoverable (all tracked in #1816). <!-- no-credit: maintainer follow-up to the #2434/#2435 array-dialect work -->
+
 ## [5.13.0] - 2026-12-16 — "Full picture / Vollständiges Bild"
 
 ### Added
 
-- **EU Data Act (#2435):** report the indexed charging profiles' MAX or REDUCED current modes in a separate read-only diagnostic sensor, without inferring amperage, an active profile, or modifying global charging settings. Unknown or contested values remain discoverable. Thanks to @krsnak.
-- **EU Data Act (#2435):** read-only diagnostic sensor for reported vehicle timers, profile timers and preferred charging windows. Exposes only documented observations, preserving profile and slot indices separately from timer IDs; never infers an active profile or changes the live departure timers. Thanks to @krsnak.
-- **EU Data Act (#2435):** read-only diagnostic sensor for reported indexed charging plug positions, flap lock states and infrastructure states. Keeps array slots separate from primary/secondary port numbering and existing connection and lock fields. Invalid, unknown and conflicting observations remain discoverable. Thanks to @krsnak.
-- **EU Data Act (#2435):** read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable. Thanks to @krsnak.
-- **EU Data Act (#2435):** a residual read-only diagnostic sensor that sweeps up the remaining per-profile leaves (profile type, per-profile options and uuid) the named EU Data Act profile sensors above do not claim, so the Vehicle Data Scout stops re-filing them. Observation only: it never aliases the global charging target or current, leaves each named family (SoC, current mode, timers, windows) to its own sensor, and keeps invalid or contested values discoverable. <!-- no-credit: maintainer follow-up consolidating the #2435 profile sensors -->
+- **EU Data Act (#2435): charging-profile current mode (MAX/REDUCED), read-only.** Reports the indexed charging profiles' MAX or REDUCED current modes in a separate read-only diagnostic sensor, without inferring amperage, an active profile, or modifying global charging settings. Unknown or contested values remain discoverable. Thanks to @krsnak.
+- **EU Data Act (#2435): reported timers and preferred charging windows, read-only.** Read-only diagnostic sensor for reported vehicle timers, profile timers and preferred charging windows. Exposes only documented observations, preserving profile and slot indices separately from timer IDs; never infers an active profile or changes the live departure timers. Thanks to @krsnak.
+- **EU Data Act (#2435): indexed charging-plug positions, flap locks and infrastructure states, read-only.** Read-only diagnostic sensor for reported indexed charging plug positions, flap lock states and infrastructure states. Keeps array slots separate from primary/secondary port numbering and existing connection and lock fields. Invalid, unknown and conflicting observations remain discoverable. Thanks to @krsnak.
+- **EU Data Act (#2435): indexed charging-profile SoC limits, read-only.** Read-only diagnostic sensor for the indexed charging-profile SoC limits actually delivered by the portal. The state counts reported slots, and attributes expose the per-slot minimum and target percentages. It does not infer a registered profile count or active profile and never changes the global charging target. Unrecognized or invalid values remain discoverable. Thanks to @krsnak.
+- **EU Data Act (#2435): remaining per-profile leaves swept into one read-only sensor.** A residual read-only diagnostic sensor that sweeps up the remaining per-profile leaves (profile type, per-profile options and uuid) the named EU Data Act profile sensors above do not claim, so the Vehicle Data Scout stops re-filing them. Observation only: it never aliases the global charging target or current, leaves each named family (SoC, current mode, timers, windows) to its own sensor, and keeps invalid or contested values discoverable. <!-- no-credit: maintainer follow-up consolidating the #2435 profile sensors -->
 
 ### Behoben / Fixed
 
@@ -3419,7 +3486,6 @@ Seven more changes land on top of the beta.
   step. That assertion is scoped to its own step now.
   ([#1916](https://github.com/its-me-prash/vwgroup-connect-ha/pull/1916))
 
-
 ## [5.1.0] - 2026-10-20 — Saying what actually happened / Sagen, was wirklich passiert ist
 
 ### Hinzugefügt / Added
@@ -3616,7 +3682,6 @@ Seven more changes land on top of the beta.
   Golf 8 GTE — down to the file, the line and the version boundary, having
   first added that missing log line locally himself — and confirmed the same
   release sets up after upgrading the core ([#1858](https://github.com/its-me-prash/vwgroup-connect-ha/issues/1858)).
-
 
 - **A Škoda account no longer gets rate-limited by this integration's own
   retrying.** @indigomejor measured an account-level lockout and handed over
@@ -4453,7 +4518,6 @@ VW app 4.6.4 is supported (gszigethy/vwgroup-connect-ha#28, gszigethy/vwgroup-co
   is replaced by a note about its kind and size rather than shortened. Reported
   as a new field by @autosklo (#1830); nothing was exposed in that report.
 
-
 ## [4.13.0] - 2026-10-10 — Six reporters' diagnostic readings, and two accounts that read the same car
 
 ### Hinzugefügt / Added
@@ -5195,7 +5259,6 @@ Four more fixes land on top of the betas:
   `cycle_data_mileage` stays unmapped — it isn't in the data dictionary and its unit can't be decoded
   from one sample.)
 
-
 ### Changed
 - **Two portal request-metadata fields no longer flood the Vehicle Data Scout (2026-09-25).** The
   export's `auth_level` (consent level) and `transaction_id` (the export request's id) describe the
@@ -5248,7 +5311,6 @@ Four more fixes land on top of the betas:
   onto the existing fuel-level and oil-service-distance sensors, so a portal-read Škoda fills those
   in instead of leaving them empty. (The VW `energy_contents.*.value_type` and `open` qualifiers stay
   mapped-but-unpromoted by design — they gate other values rather than earning their own sensor.)
-
 
 ### Changed
 - **Repo hygiene.** Two module headers that still read "Apache License 2.0" now match their own AGPL
@@ -6393,7 +6455,6 @@ _Consolidates the 4.4.0b1–b5 betas into one stable release._
 - **Error-reporter links stay submittable even on long reports.** A report with many errors could build a pre-filled GitHub URL too long to send: the cap was on the raw body, but url-encoding a traceback-heavy body inflates it 2–3×. The cap is now on the final encoded URL and trimmed conservatively — the full report is always available under Diagnostics.
 - **The companion agent / add-on tokens are now redacted in the diagnostics download.** The agent-relay endpoint is gated entirely by a per-entry token; neither it nor the ADB-bridge add-on token was on the redaction list, so both would have appeared in clear text in files people attach to public GitHub issues. They now redact by default like every other stored secret.
 - **The volkswagen.de profile block is now redacted in a diagnostics download (D#1231).** The number plate, owner-chosen nickname and render image URLs were written in the clear; they now redact by default like the VIN and address already do. Thanks @Ra72xx.
-
 
 ## [4.3.0] - 2026-08-25 — Audi plug&play OBD dongle, V6.0 dictionary & live-telemetry
 
@@ -8254,9 +8315,7 @@ First release candidate for v2.8.0. Bundles the five action items from the 2026-
 
 ## [2.2.0-rc1] — 2026-05-16 — "Legen — wait for it — dary" (Release Candidate)
 
-
 ## [2.2.0] — 2026-05-17 — "Legen — wait for it — dary" (Final)
-
 
 ## [2.2.1] — 2026-05-17 — Phase 8 "alles parsen statt silencen" + Cross-Brand Expansion
 
@@ -8821,7 +8880,6 @@ First release candidate for v2.8.0. Bundles the five action items from the 2026-
 - 🔒 **Bessere Türschloss-Erkennung** auf neueren Modellen (Kodiaq 2026+) durch
 
 ## [1.8.10] - 2026-04-29 🩹 Hotfix
-
 
 ## [1.8.9] - 2026-04-29 🚗 CUPRA Born Bug-Fix-Bündel
 

@@ -3652,6 +3652,155 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         icon="mdi:counter",
         suggested_display_precision=0,
     ),
+    # v5.15.0 (#2613) — the rest of the cyclic ("since refuelling") trip memory.
+    # Siblings of cyclic_trip_distance_km above; same units as the last_trip_* /
+    # lifetime_* reads. Diagnostic + disabled-by-default (opt-in secondary data).
+    VagSensorDescription(
+        key="cyclic_trip_avg_speed_kmh",
+        translation_key="cyclic_trip_avg_speed_kmh",
+        data_key="cyclic_trip_avg_speed_kmh",
+        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        device_class=SensorDeviceClass.SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:speedometer",
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_duration_min",
+        translation_key="cyclic_trip_duration_min",
+        data_key="cyclic_trip_duration_min",
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:map-clock-outline",
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_start_mileage_km",
+        translation_key="cyclic_trip_start_mileage_km",
+        data_key="cyclic_trip_start_mileage_km",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:counter",
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_avg_fuel_consumption_l_100km",
+        translation_key="cyclic_trip_avg_fuel_consumption_l_100km",
+        data_key="cyclic_trip_avg_fuel_consumption_l_100km",
+        native_unit_of_measurement="L/100 km",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:gas-station",
+        suggested_display_precision=1,
+        condition="combustion",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_avg_electric_consumption_kwh_100km",
+        translation_key="cyclic_trip_avg_electric_consumption_kwh_100km",
+        data_key="cyclic_trip_avg_electric_consumption_kwh_100km",
+        native_unit_of_measurement="kWh/100 km",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:lightning-bolt",
+        suggested_display_precision=1,
+        condition="electric",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_avg_aux_consumption_kwh_100km",
+        translation_key="cyclic_trip_avg_aux_consumption_kwh_100km",
+        data_key="cyclic_trip_avg_aux_consumption_kwh_100km",
+        native_unit_of_measurement="kWh/100 km",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        suggested_display_precision=1,
+        condition="electric",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_avg_gas_consumption_kg_100km",
+        translation_key="cyclic_trip_avg_gas_consumption_kg_100km",
+        data_key="cyclic_trip_avg_gas_consumption_kg_100km",
+        native_unit_of_measurement="kg/100 km",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:gas-cylinder",
+        suggested_display_precision=1,
+        condition="combustion",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_avg_recuperation_kwh_100km",
+        translation_key="cyclic_trip_avg_recuperation_kwh_100km",
+        data_key="cyclic_trip_avg_recuperation_kwh_100km",
+        native_unit_of_measurement="kWh/100 km",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:battery-plus-variant",
+        suggested_display_precision=1,
+        condition="electric",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_range_gain_km",
+        translation_key="cyclic_trip_range_gain_km",
+        data_key="cyclic_trip_range_gain_km",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:map-marker-distance",
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_zero_emission_km",
+        translation_key="cyclic_trip_zero_emission_km",
+        data_key="cyclic_trip_zero_emission_km",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:leaf",
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    # #2613 — terminal/ignition status (raw diagnostic strings; no fixed enum
+    # set, so plain string sensors) and the parking-start timestamp.
+    VagSensorDescription(
+        key="terminal_state",
+        translation_key="terminal_state",
+        data_key="terminal_state",
+        icon="mdi:car-key",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="terminal_15_state",
+        translation_key="terminal_15_state",
+        data_key="terminal_15_state",
+        icon="mdi:key-variant",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="terminal_s_state",
+        translation_key="terminal_s_state",
+        data_key="terminal_s_state",
+        icon="mdi:power-standby",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
     # LOW — odometer at window start. Disabled-by-default.
     VagSensorDescription(
         key="lifetime_trip_start_odometer_km",
@@ -4147,11 +4296,31 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         entity_registry_enabled_default=False,
     ),
     VagSensorDescription(
+        key="eu_data_act_cruising_ranges",
+        translation_key="eu_data_act_cruising_ranges",
+        data_key="eu_data_act_cruising_ranges",
+        icon="mdi:map-marker-distance",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    VagSensorDescription(
         key="eu_data_act_plug_details",
         translation_key="eu_data_act_plug_details",
         data_key="eu_data_act_plug_details",
         icon="mdi:ev-plug-type2",
         condition="electric",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    VagSensorDescription(
+        # #2636 — EU Data Act consumption_values.[i]: count of reported
+        # speed-threshold consumption bands. Detail (per-band consumption keyed
+        # on speed_threshold_index, plus consumption_value_type) is in the
+        # attributes. No unit/device_class: the unit is undocumented.
+        key="eu_data_act_consumption_values",
+        translation_key="eu_data_act_consumption_values",
+        data_key="eu_data_act_consumption_values",
+        icon="mdi:chart-bell-curve-cumulative",
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=0,
     ),
@@ -5226,12 +5395,30 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     # no phantom entity.
     "climatisation_duration_raw",
     "cyclic_trip_distance_km",
+    # #2613 — cyclic ("since refuelling") trip siblings + terminal status.
+    "cyclic_trip_avg_speed_kmh",
+    "cyclic_trip_duration_min",
+    "cyclic_trip_start_mileage_km",
+    "cyclic_trip_avg_fuel_consumption_l_100km",
+    "cyclic_trip_avg_electric_consumption_kwh_100km",
+    "cyclic_trip_avg_aux_consumption_kwh_100km",
+    "cyclic_trip_avg_gas_consumption_kg_100km",
+    "cyclic_trip_avg_recuperation_kwh_100km",
+    "cyclic_trip_range_gain_km",
+    "cyclic_trip_zero_emission_km",
+    "terminal_state",
+    "terminal_15_state",
+    "terminal_s_state",
     # v2.15.3 (#518) — EU-Data-Act charging-detail string family. Junk
     # sentinels dropped to None at the parser → single-port cars never get a
     # plug2 entity; non-EU-Data-Act channels never ship the keys → no phantom.
     "active_target_soc",
     "charge_time_display",
+    "eu_data_act_cruising_ranges",
     "eu_data_act_plug_details",
+    # #2636 — consumption bands ship only on 2026-12-15 array-dialect cars;
+    # empty list elsewhere → no phantom count entity.
+    "eu_data_act_consumption_values",
     "charging_plug1_flap_lock_state",
     "charging_plug1_flap_state",
     "charging_plug1_infrastructure_state",
@@ -5974,10 +6161,22 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             raw = self._vehicle.get("raw_unmapped_fields")
             if isinstance(raw, dict) and raw:
                 return json_safe_dict({"fields": raw})
+        if self.entity_description.key == "eu_data_act_cruising_ranges":
+            ranges = self._vehicle.get("eu_data_act_cruising_ranges")
+            if isinstance(ranges, list) and ranges:
+                return json_safe_dict({"ranges": ranges})
         if self.entity_description.key == "eu_data_act_plug_details":
             plugs = self._vehicle.get("eu_data_act_plug_details")
             if isinstance(plugs, list) and plugs:
                 return json_safe_dict({"plugs": plugs})
+        if self.entity_description.key == "eu_data_act_consumption_values":
+            bands = self._vehicle.get("eu_data_act_consumption_values")
+            if isinstance(bands, list) and bands:
+                cv_attrs: dict[str, Any] = {"values": bands}
+                vtype = self._vehicle.get("eu_data_act_consumption_value_type")
+                if isinstance(vtype, str) and vtype:
+                    cv_attrs["value_type"] = vtype
+                return json_safe_dict(cv_attrs)
         # v4.7.11 (mirrors audi_connect_ha #854) — surface the per-capability
         # breakdown [{id, expires_at, status}, ...] as an attribute on the
         # capabilities_count diagnostic sensor (state stays the int count), so a
@@ -6083,7 +6282,11 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             "eu_data_act_profiles",
         ):
             return len(val) if isinstance(val, list) and val else None
+        if self.entity_description.key == "eu_data_act_cruising_ranges":
+            return len(val) if isinstance(val, list) and val else None
         if self.entity_description.key == "eu_data_act_plug_details":
+            return len(val) if isinstance(val, list) and val else None
+        if self.entity_description.key == "eu_data_act_consumption_values":
             return len(val) if isinstance(val, list) and val else None
         # charging power / rate: the API either omits these when idle (None) OR,
         # on some backends, keeps reporting the last non-zero value for minutes

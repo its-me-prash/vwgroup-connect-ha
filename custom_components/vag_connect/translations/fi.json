@@ -1271,8 +1271,14 @@
       "charge_time_display": {
         "name": "Latausajan tiedot"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Ilmoitetut moottorien toimintamatkat (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Ilmoitetut latausliittimen tiedot (EU Data Act)"
+      },
+      "eu_data_act_consumption_values": {
+        "name": "Ilmoitetut kulutusarvot (EU Data Act)"
       },
       "charging_plug1_flap_lock_state": {
         "name": "Latausportin 1 luukun lukitus"
@@ -1567,6 +1573,45 @@
       },
       "cyclic_trip_distance_km": {
         "name": "Matka viime tankkauksesta"
+      },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Keskinopeus viime tankkauksesta"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Ajoaika viime tankkauksesta"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Matkamittari tankattaessa"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Keskimääräinen polttoaineenkulutus viime tankkauksesta"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Keskimääräinen sähkönkulutus viime tankkauksesta"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Keskimääräinen lisäkulutus viime tankkauksesta"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Keskimääräinen kaasunkulutus viime tankkauksesta"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Keskimääräinen talteenotto viime tankkauksesta"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Toimintamatkan lisäys viime tankkauksesta"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Päästötön matka viime tankkauksesta"
+      },
+      "terminal_state": {
+        "name": "Liittimen tila"
+      },
+      "terminal_15_state": {
+        "name": "Liitin 15 (sytytysvirta)"
+      },
+      "terminal_s_state": {
+        "name": "Liitin S (lisälaitteet)"
       },
       "climatisation_duration_raw": {
         "name": "Ilmastoinnin kesto (raaka)"

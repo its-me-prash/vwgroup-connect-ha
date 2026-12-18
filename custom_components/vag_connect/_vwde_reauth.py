@@ -44,6 +44,9 @@ class VwDeReauthMixin:
         self._ovw_connector: Any = None
         self._ovw_cookies: list[dict[str, Any]] = []
         self._ovw_username: str = ""
+        # #2684 — a failed OTP step carries its reason to the credential step it
+        # routes back to, since its one-shot session is already closed.
+        self._ovw_otp_error: str | None = None
 
     async def _ovw_persist(self) -> None:
         """Write the captured cookies onto the entry and reload it.

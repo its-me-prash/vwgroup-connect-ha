@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from .._mbb import MbbOperationList
@@ -735,7 +735,7 @@ class VWEUClient(CariadBaseClient):
                     "while to propagate before the car reappears — your login is "
                     "fine, so this is not a credentials problem."
                 )
-            return vins
+            return cast(list[str], vins)
 
         # v2.15.0 — durable MBB strategy: the token-based CARIAD garage is
         # dead/attestation-gated for VW EU, so enumerate VINs via the legacy
@@ -6330,47 +6330,53 @@ class VWEUClient(CariadBaseClient):
             raw, "climatisationTimers", "climatisationTimersStatus",
             "value", "timers",
         ) or []
-        # v2.3.0 — scout #264 (Audi moltke69 2026-05-19): newer
-        # Cariad-BFF firmware restructured the timers under a unified
-        # ``departureTimers`` parent block with separate ``charging``
-        # and ``climatisation`` sub-statuses. moltke69's scout shows
-        # ``departureTimers.climatisationTimersStatus.value.timers``
-        # with ``[1 items]`` — same shape as the older
-        # ``climatisationTimers.*`` path, just relocated. Try the new
-        # location as fallback when the legacy path is empty so users
-        # on newer firmware still get a populated count.
+        # v2.3.0 — scout #264 (Audi moltke69 2026-05-19): newer Cariad-BFF
+        # firmware moved the timers under a unified ``departureTimers`` parent
+        # block with separate ``charging`` and ``climatisation`` sub-statuses.
+        # Read that block on its own, so its list can feed the departure fields
+        # (#2367) without the LEGACY climatisation list ever doing so (#2639).
+        departure_block_timers: list[dict[str, Any]] = v(
+            raw, "departureTimers", "climatisationTimersStatus",
+            "value", "timers",
+        ) or []
+        # The climate COUNT may still come from either climatisation list — the
+        # legacy path first, else the departure block's climatisation sub-status
+        # (both are climatisation semantics for the count).
         if not clim_timers:
-            clim_timers = v(
-                raw, "departureTimers", "climatisationTimersStatus",
-                "value", "timers",
-            ) or []
+            clim_timers = departure_block_timers
         if clim_timers:
             d.climate_timer_enabled_count = sum(
                 1 for t in clim_timers
                 if isinstance(t, dict) and t.get("enabled") is True
             )
-            # #2367 — on newer PPE/MEB firmwares (Audi Q6 e-tron, RS e-tron GT)
-            # the departure timers live ONLY here, so the legacy
-            # departureTimersStatus loop above left departure_timer_N_time null.
-            # When that loop found nothing, fill the per-timer enabled/time from
-            # this list, keyed by each timer's own id (ids need not be 1..3
-            # contiguous — @janborc's Q6 reports 1 and 3). READ-ONLY: no car
-            # write; the settable departure-timer entity stays capability-gated
-            # as before (the write re-route is tracked separately in #2367).
-            if not timers:
-                for timer in clim_timers:
-                    if not isinstance(timer, dict):
-                        continue
-                    tid = timer.get("id")
-                    if tid not in (1, 2, 3):
-                        continue
-                    setattr(
-                        d, f"departure_timer_{tid}_enabled",
-                        bool(timer.get("enabled", False)),
-                    )
-                    tod = _departure_timer_time_of_day(timer)
-                    if tod is not None:
-                        setattr(d, f"departure_timer_{tid}_time", tod)
+        # #2367 — on PPE/MEB firmwares (Audi Q6 e-tron) the departure timers can
+        # live ONLY under ``departureTimers.climatisationTimersStatus``, so the
+        # departureTimersStatus loop above left departure_timer_N null. Fill them
+        # from THAT block, keyed by each timer's own id (ids need not be 1..3
+        # contiguous — @janborc's Q6 reports 1 and 3).
+        #
+        # #2639 — but ONLY from the departure block, NEVER from the legacy
+        # ``climatisationTimers.*`` list, which carries climatisation timers, not
+        # departure timers. On MEB cars without a departureTimersStatus (Audi Q4
+        # e-tron, @HWE70) the legacy list is present and was being mislabelled
+        # into the departure fields (a 07:00Z climate timer shown as an 08:00
+        # departure). A legacy-path list is climate; absent departure data stays
+        # None, never a copy. READ-ONLY: no car write; the settable
+        # departure-timer entity stays capability-gated as before.
+        if not timers and departure_block_timers:
+            for timer in departure_block_timers:
+                if not isinstance(timer, dict):
+                    continue
+                tid = timer.get("id")
+                if tid not in (1, 2, 3):
+                    continue
+                setattr(
+                    d, f"departure_timer_{tid}_enabled",
+                    bool(timer.get("enabled", False)),
+                )
+                tod = _departure_timer_time_of_day(timer)
+                if tod is not None:
+                    setattr(d, f"departure_timer_{tid}_time", tod)
 
         # ── Parking position ──────────────────────────────────────────────────
         # v1.27.1 hotfix: Cariad-BFF ``/vehicle/v1/vehicles/{vin}/parkingposition``

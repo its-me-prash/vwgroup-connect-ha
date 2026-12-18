@@ -1271,8 +1271,14 @@
       "charge_time_display": {
         "name": "Ladezeit-Details"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Gemeldete Motorreichweiten (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Gemeldete Ladeanschlussdetails (EU Data Act)"
+      },
+      "eu_data_act_consumption_values": {
+        "name": "Gemeldete Verbrauchswerte (EU Data Act)"
       },
       "charging_plug1_flap_lock_state": {
         "name": "Ladeklappe 1 Verriegelung"
@@ -1567,6 +1573,45 @@
       },
       "cyclic_trip_distance_km": {
         "name": "Strecke seit dem Tanken"
+      },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Ø Geschwindigkeit seit dem Tanken"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Fahrzeit seit dem Tanken"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Kilometerstand beim Tanken"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Ø Kraftstoffverbrauch seit dem Tanken"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Ø Stromverbrauch seit dem Tanken"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Ø Nebenverbraucher seit dem Tanken"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Ø Gasverbrauch seit dem Tanken"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Ø Rekuperation seit dem Tanken"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Reichweitengewinn seit dem Tanken"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Emissionsfreie Strecke seit dem Tanken"
+      },
+      "terminal_state": {
+        "name": "Klemmenstatus"
+      },
+      "terminal_15_state": {
+        "name": "Klemme 15 (Zündung)"
+      },
+      "terminal_s_state": {
+        "name": "Klemme S (Zubehör)"
       },
       "climatisation_duration_raw": {
         "name": "Klimatisierungsdauer (Rohwert)"

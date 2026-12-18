@@ -1271,8 +1271,14 @@
       "charge_time_display": {
         "name": "Laadtijd-details"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Gerapporteerde motoractieradiussen (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Gerapporteerde laadstekkerdetails (EU Data Act)"
+      },
+      "eu_data_act_consumption_values": {
+        "name": "Gerapporteerde verbruikswaarden (EU Data Act)"
       },
       "charging_plug1_flap_lock_state": {
         "name": "Laadklep 1 vergrendeling"
@@ -1567,6 +1573,45 @@
       },
       "cyclic_trip_distance_km": {
         "name": "Afstand sinds tanken"
+      },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Gem. snelheid sinds tanken"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Rijtijd sinds tanken"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Kilometerstand bij tanken"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Gem. brandstofverbruik sinds tanken"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Gem. elektrisch verbruik sinds tanken"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Gem. verbruik nevenverbruikers sinds tanken"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Gem. gasverbruik sinds tanken"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Gem. recuperatie sinds tanken"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Gewonnen actieradius sinds tanken"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Emissievrije afstand sinds tanken"
+      },
+      "terminal_state": {
+        "name": "Klemstatus"
+      },
+      "terminal_15_state": {
+        "name": "Klem 15 (contact)"
+      },
+      "terminal_s_state": {
+        "name": "Klem S (accessoires)"
       },
       "climatisation_duration_raw": {
         "name": "Klimaatregelingsduur (ruw)"

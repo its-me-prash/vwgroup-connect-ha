@@ -94,19 +94,18 @@ def _fields() -> dict[str, str]:
 def test_2026_12_array_dialect_maps_existing_fields() -> None:
     data = map_dataset_to_vehicle_data(_fields(), VehicleData(vin=VIN))
 
-    assert data.doors_open is True
+    # #2554 — every door/window here reports ``open=true`` and NONE reports an
+    # explicit ``false``. On MEB cars that is the stuck-``true`` signal, not an
+    # open car; without a ``false`` sibling to corroborate it, the open state is
+    # left unknown rather than reported open. The locks are a separate, explicit
+    # signal and still resolve. (Corroborated mapping is covered in
+    # test_2554_stuck_open_needs_corroboration.py.)
+    assert data.doors_open is None
+    assert data.doors_individual == {}
     assert data.doors_locked is True
-    assert data.doors_individual == {
-        "frontLeft": True,
-        "rearLeft": True,
-        "rearRight": True,
-    }  # frontRight has no ``open`` -> unknown, not False
 
-    assert data.windows_open is True
-    assert data.windows_individual == {
-        "frontLeft": False,
-        "rearLeft": False,
-    }  # frontRight/rearRight have no ``open`` -> unknown
+    assert data.windows_open is None
+    assert data.windows_individual == {}
 
     assert data.plug_connected is False
     assert data.plug_lock_state == "PLUG_LOCK_STATE_UNLOCKED"

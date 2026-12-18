@@ -28,6 +28,18 @@ paths, which collapse to 29 unique field names; the rest are new array indices
 The V6.0 data dictionary (2026-07-24) does **not** document these fields. They
 are recorded here as *observed 2026-12-15*, not as official specification.
 
+**Update 2026-12-18:** VW Group Datahub has since published an official
+machine-readable catalog for the continuous export — `catalogVersion` 2.0.0,
+1569 UUID-keyed data points, source CSV
+`Data_Dictionary_Continous_Data_Export_17thDec2026.csv` — in its public
+`VWGroupDatahubOrg/EUDA` repository
+(`vehicle-data-catalog/continuous/Continuous_Vehicle_Data_Catalog.json`,
+verified at the raw URL on 2026-12-18). It is now the authoritative source for
+these field UUIDs; 529 of the 1569 points carry
+`availability: Single-User Vehicle Only`, the v2.0.0 class. Re-grounding the
+observed-2026-12-15 fields and the existing `_MAPPED_UUIDS` aliases against this
+catalog is tracked as follow-up work; the mapping shipped in 5.15.0 is unchanged.
+
 ## Mapping decisions
 
 - **Doors/windows**: `[0]` is front-left (the reference car omits `position`
@@ -44,6 +56,9 @@ are recorded here as *observed 2026-12-15*, not as official specification.
 - **Range**: `cruising_ranges.[0]` is a fallback only: KM unit, electric engine
   → `electric_range_km`; a missing value → `range_km`. An existing value from
   the old dialect wins.
+  The separate reported engine ranges diagnostic counts complete indexed slots
+  with known engine tokens and KM units without changing any existing range.
+  Unknown or conflicting additional slots remain visible to the Scout.
 - **Notifications**: `notifications_count` is set from the item count. The
   export has no subject/severity, so `last_notification_*` stays unset.
 - **Read-only, no target yet**: `setup_speed_limits`, `setup_speed_thresholds`

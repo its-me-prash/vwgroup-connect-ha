@@ -1271,8 +1271,14 @@
       "charge_time_display": {
         "name": "Ladetiddetaljer"
       },
+      "eu_data_act_cruising_ranges": {
+        "name": "Rapporterte motorrekkevidder (EU Data Act)"
+      },
       "eu_data_act_plug_details": {
         "name": "Rapporterte ladekontaktdetaljer (EU Data Act)"
+      },
+      "eu_data_act_consumption_values": {
+        "name": "Rapporterte forbruksverdier (EU Data Act)"
       },
       "charging_plug1_flap_lock_state": {
         "name": "Ladeport 1, lukelås"
@@ -1567,6 +1573,45 @@
       },
       "cyclic_trip_distance_km": {
         "name": "Avstand siden siste fylling"
+      },
+      "cyclic_trip_avg_speed_kmh": {
+        "name": "Gjennomsnittsfart siden siste fylling"
+      },
+      "cyclic_trip_duration_min": {
+        "name": "Kjøretid siden siste fylling"
+      },
+      "cyclic_trip_start_mileage_km": {
+        "name": "Kilometerstand ved fylling"
+      },
+      "cyclic_trip_avg_fuel_consumption_l_100km": {
+        "name": "Gjennomsnittlig drivstofforbruk siden siste fylling"
+      },
+      "cyclic_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Gjennomsnittlig strømforbruk siden siste fylling"
+      },
+      "cyclic_trip_avg_aux_consumption_kwh_100km": {
+        "name": "Gjennomsnittlig tilleggsforbruk siden siste fylling"
+      },
+      "cyclic_trip_avg_gas_consumption_kg_100km": {
+        "name": "Gjennomsnittlig gassforbruk siden siste fylling"
+      },
+      "cyclic_trip_avg_recuperation_kwh_100km": {
+        "name": "Gjennomsnittlig regenerering siden siste fylling"
+      },
+      "cyclic_trip_range_gain_km": {
+        "name": "Rekkevidde vunnet siden siste fylling"
+      },
+      "cyclic_trip_zero_emission_km": {
+        "name": "Nullutslippsdistanse siden siste fylling"
+      },
+      "terminal_state": {
+        "name": "Klemmestatus"
+      },
+      "terminal_15_state": {
+        "name": "Klemme 15 (tenning)"
+      },
+      "terminal_s_state": {
+        "name": "Klemme S (tilbehør)"
       },
       "climatisation_duration_raw": {
         "name": "Klimatiseringsvarighet (rå)"
