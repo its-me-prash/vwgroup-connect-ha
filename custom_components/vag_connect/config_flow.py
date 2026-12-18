@@ -2184,8 +2184,16 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
                 # The flag is derived from the reason, never set on its own.
                 self._dag_mbb_ineligible = reason == "not_enrolled"
             _LOGGER.warning(
-                "Browser login Phase 2 failed for %s: %s (%s)",
-                self._dag_brand, type(err).__name__, reason,
+                # #2752 — carry the error detail (``self._dag_error`` =
+                # ``str(err)``) so a reporter who pastes this WARNING gets the
+                # IDP's actual reason, not just the exception class. Until now
+                # the reason lived only in ``_dag_error`` and was never logged
+                # or shown, so a device-grant rejection read as a bare
+                # "AuthenticationError (unknown)". The MBB-mint error's
+                # ``str()`` is already redacted (#1355: the account UUID is an
+                # attribute, never in the message), so no PII leaks here.
+                "Browser login Phase 2 failed for %s: %s (%s) — %s",
+                self._dag_brand, type(err).__name__, reason, self._dag_error,
             )
         finally:
             sess = getattr(self, "_dag_session", None)
