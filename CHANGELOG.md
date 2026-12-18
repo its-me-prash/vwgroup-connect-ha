@@ -56,6 +56,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **VW e-up! flat EU Data Act export: speed now reads, and its position leaves stop flooding the Scout.** The e-up!'s continuous export spells instantaneous road speed `current_speed` (km/h), which now feeds the speed sensor, and ships position as separate `latitude`/`longitude`/`altitude`/`direction`/`precision` leaves (not the bracketed `persLocation` pair the parser already reads) plus second-row climate-zone flags — these are now consumed so they stop re-reporting as "new fields" on every poll. Surfacing a device_tracker from this flat position form is a follow-up pending the raw export. (#2706). Thanks to @Ozoneor for the field list.
 
+- **vw.de sign-in: a failed e-mail-code step no longer dead-ends.** The supplementary volkswagen.de login uses a one-shot session that is closed the moment a code is submitted, so re-showing the code form could never work — the next submit answered "Volkswagen not reachable" without contacting anything. A failed code step now returns to the sign-in step, which begins a fresh login and e-mails a new code, in both the options dialog and the reauth repair. (#2684). Thanks to @JvtK8 for the report and the precise analysis of the dead session.
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
@@ -3464,7 +3466,6 @@ Seven more changes land on top of the beta.
   step. That assertion is scoped to its own step now.
   ([#1916](https://github.com/its-me-prash/vwgroup-connect-ha/pull/1916))
 
-
 ## [5.1.0] - 2026-10-20 — Saying what actually happened / Sagen, was wirklich passiert ist
 
 ### Hinzugefügt / Added
@@ -3661,7 +3662,6 @@ Seven more changes land on top of the beta.
   Golf 8 GTE — down to the file, the line and the version boundary, having
   first added that missing log line locally himself — and confirmed the same
   release sets up after upgrading the core ([#1858](https://github.com/its-me-prash/vwgroup-connect-ha/issues/1858)).
-
 
 - **A Škoda account no longer gets rate-limited by this integration's own
   retrying.** @indigomejor measured an account-level lockout and handed over
@@ -4498,7 +4498,6 @@ VW app 4.6.4 is supported (gszigethy/vwgroup-connect-ha#28, gszigethy/vwgroup-co
   is replaced by a note about its kind and size rather than shortened. Reported
   as a new field by @autosklo (#1830); nothing was exposed in that report.
 
-
 ## [4.13.0] - 2026-10-10 — Six reporters' diagnostic readings, and two accounts that read the same car
 
 ### Hinzugefügt / Added
@@ -5240,7 +5239,6 @@ Four more fixes land on top of the betas:
   `cycle_data_mileage` stays unmapped — it isn't in the data dictionary and its unit can't be decoded
   from one sample.)
 
-
 ### Changed
 - **Two portal request-metadata fields no longer flood the Vehicle Data Scout (2026-09-25).** The
   export's `auth_level` (consent level) and `transaction_id` (the export request's id) describe the
@@ -5293,7 +5291,6 @@ Four more fixes land on top of the betas:
   onto the existing fuel-level and oil-service-distance sensors, so a portal-read Škoda fills those
   in instead of leaving them empty. (The VW `energy_contents.*.value_type` and `open` qualifiers stay
   mapped-but-unpromoted by design — they gate other values rather than earning their own sensor.)
-
 
 ### Changed
 - **Repo hygiene.** Two module headers that still read "Apache License 2.0" now match their own AGPL
@@ -6438,7 +6435,6 @@ _Consolidates the 4.4.0b1–b5 betas into one stable release._
 - **Error-reporter links stay submittable even on long reports.** A report with many errors could build a pre-filled GitHub URL too long to send: the cap was on the raw body, but url-encoding a traceback-heavy body inflates it 2–3×. The cap is now on the final encoded URL and trimmed conservatively — the full report is always available under Diagnostics.
 - **The companion agent / add-on tokens are now redacted in the diagnostics download.** The agent-relay endpoint is gated entirely by a per-entry token; neither it nor the ADB-bridge add-on token was on the redaction list, so both would have appeared in clear text in files people attach to public GitHub issues. They now redact by default like every other stored secret.
 - **The volkswagen.de profile block is now redacted in a diagnostics download (D#1231).** The number plate, owner-chosen nickname and render image URLs were written in the clear; they now redact by default like the VIN and address already do. Thanks @Ra72xx.
-
 
 ## [4.3.0] - 2026-08-25 — Audi plug&play OBD dongle, V6.0 dictionary & live-telemetry
 
@@ -8299,9 +8295,7 @@ First release candidate for v2.8.0. Bundles the five action items from the 2026-
 
 ## [2.2.0-rc1] — 2026-05-16 — "Legen — wait for it — dary" (Release Candidate)
 
-
 ## [2.2.0] — 2026-05-17 — "Legen — wait for it — dary" (Final)
-
 
 ## [2.2.1] — 2026-05-17 — Phase 8 "alles parsen statt silencen" + Cross-Brand Expansion
 
@@ -8866,7 +8860,6 @@ First release candidate for v2.8.0. Bundles the five action items from the 2026-
 - 🔒 **Bessere Türschloss-Erkennung** auf neueren Modellen (Kodiaq 2026+) durch
 
 ## [1.8.10] - 2026-04-29 🩹 Hotfix
-
 
 ## [1.8.9] - 2026-04-29 🚗 CUPRA Born Bug-Fix-Bündel
 
