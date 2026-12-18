@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Fixed
+
+- **Companion (ADB phone) channel: a phone that is asleep no longer files an error report (#2649).** When `uiautomator` returns no screen dump — the phone asleep, the app backgrounded, the screen secured, the UI mid-animation, or Android killing the dump process — the opt-in, best-effort companion read now backs off quietly (it already retries once and backs off up to six hours) instead of raising a public Error Reporter issue. A genuine fault on that channel, and any other error, is still reported. <!-- no-credit: maintainer fix for an auto-filed Error Reporter issue -->
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added
