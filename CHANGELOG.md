@@ -46,6 +46,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Fixed
+
+- **EU Data Act portal: headless sign-in works again after the 2.0.0 IDK change (#465).** The portal's own brand-login servlet now starts the sign-in for every brand, so the one-time login nonce and the session cookie are kept and the read-only portal keeps working without a browser. Migrated brands reach the new `group.identity.vwgroup.io` identity host; the others keep the classic two-step. Stored credentials and entity IDs are unchanged, so there is no re-setup, and a credential POST only ever goes to a Volkswagen identity host. <!-- no-credit: maintainer fix for VW's 2.0.0 IDK portal auth migration -->
+
+
 ## [5.14.0] - 2026-12-17 — "Location stays private / Der Standort bleibt privat"
 
 ### Added

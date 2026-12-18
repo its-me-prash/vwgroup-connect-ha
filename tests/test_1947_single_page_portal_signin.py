@@ -222,12 +222,12 @@ def _connector(signin_html: str, password_page_html: str = "") -> tuple[Any, dic
         closed = False
 
         def get(self, url: str, **kw: Any) -> Any:
-            return _Resp("https://identity.invalid/signin", signin_html)
+            return _Resp("https://identity.vwgroup.io/signin", signin_html)
 
         def post(self, url: str, **kw: Any) -> Any:
             seen["posts"].append({"url": url, "data": dict(kw.get("data") or {})})
             return _Resp(
-                "https://identity.invalid/authenticate", password_page_html
+                "https://identity.vwgroup.io/authenticate", password_page_html
             )
 
     conn = EUDataActConnector(_Session(), brand="cupra")  # type: ignore[arg-type]

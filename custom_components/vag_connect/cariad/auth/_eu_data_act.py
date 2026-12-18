@@ -43,7 +43,7 @@ import zipfile
 from collections.abc import Callable
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 from aiohttp import ClientConnectionError, ClientSession, ClientTimeout
 
@@ -74,8 +74,28 @@ _PORTAL_BASE = "https://eu-data-act.vwgroup-datahub.com"
 # 2026-11-16; kept only as an exact allowlist entry (see ``_LOGIN_HOSTS``).
 _LEGACY_PORTAL_HOST = "eu-data-act.drivesomethinggreater.com"
 _IDENTITY_BASE = "https://identity.vwgroup.io"
+# #465 — the migrated brands' identity provider since the 2026-12 portal
+# "IDK 2.0" migration (Audi/Škoda/Bentley moved here; the rest stay on
+# _IDENTITY_BASE). The portal's brand-login servlet routes each brand to the
+# right one, and a migrated brand's authorize + sign-in + OAuth-resume hops all
+# run here — so this host MUST be a login host (see ``_LOGIN_HOSTS``) or the
+# redirect-follow would refuse the whole migrated chain.
+_IDENTITY_NEW_BASE = "https://group.identity.vwgroup.io"
 _AUTHORIZE_URL = f"{_IDENTITY_BASE}/oidc/v1/authorize"
 _PORTAL_REDIRECT_URI = f"{_PORTAL_BASE}/login"
+# The portal's brand-login servlet. With ``brand=<ENUM>&method=login`` it 302s
+# to the per-brand authorize URL (the portal picks old vs migrated IdP) AND sets
+# the ``login_nonce`` cookie the migrated callback later checks (#465). This is
+# the login entry point since the migration; the self-built _AUTHORIZE_URL above
+# is the fallback for when the servlet does not answer.
+_AUTH_START_PATH = "/services/redirect/authentication"
+# The two identity-provider hosts, old and migrated. Used to validate the
+# servlet's authorize URL, to allow the credential POST (IdP only), and (below)
+# as login-redirect hosts.
+_IDENTITY_HOSTS: frozenset[str] = frozenset({
+    (urlparse(_IDENTITY_BASE).netloc or "").lower(),
+    (urlparse(_IDENTITY_NEW_BASE).netloc or "").lower(),
+})
 
 # v2.12.0 — per-brand EU Data Act portal OAuth config. The portal serves
 # the whole VW Group, but the OAuth client + the brand suffix in the
@@ -232,14 +252,16 @@ _MAX_LOGIN_REDIRECTS = 10
 # case-folded, which is what Go's ``strings.EqualFold(u.Host, …)`` does: a URL
 # carrying an explicit ``:443`` is a different Host there too, and matching the
 # reference matters more than being clever about it.
-_LOGIN_HOSTS: frozenset[str] = frozenset({
-    (urlparse(_IDENTITY_BASE).netloc or "").lower(),
+_LOGIN_HOSTS: frozenset[str] = _IDENTITY_HOSTS | frozenset({
     (urlparse(_PORTAL_BASE).netloc or "").lower(),
     # The old portal host 301s to the new one since 2026-11-16. Kept as an
     # exact entry (no wildcard, no suffix match) for the transition: a hop to
     # it receives nothing it did not receive before.
     _LEGACY_PORTAL_HOST,
 })
+# _IDENTITY_HOSTS covers BOTH identity.vwgroup.io and the migrated
+# group.identity.vwgroup.io (#465): a migrated brand's chain hops through the
+# new host, and without it here the follow below would refuse the login.
 
 # The portal's authenticated landing page. The reference pins this shape in a
 # table (``TestIsUserPage``) and the lookalikes it rejects are the point:
@@ -266,6 +288,50 @@ def _is_login_host(netloc: str) -> bool:
     contacted — see the note above ``_LOGIN_HOSTS``.
     """
     return (netloc or "").lower() in _LOGIN_HOSTS
+
+
+def _authorize_url_from_redirect(location: str) -> str | None:
+    """Return the per-brand authorize URL from the portal login servlet's 302.
+
+    The servlet either 302s straight to the identity provider's authorize URL,
+    or to its own ``…redirect.html?redirect=<authorize URL>`` forwarder. Either
+    way the real target must be https, carry no userinfo and sit on one of the
+    two identity-provider hosts — the Location is portal-controlled and we then
+    GET it with the login headers, so an off-host or non-TLS target is refused
+    (None), and the caller falls back to the self-built URL. (#465)
+    """
+    if not location:
+        return None
+    parsed = urlparse(location)
+    target = location
+    if (parsed.netloc or "").lower() == (urlparse(_PORTAL_BASE).netloc or "").lower():
+        target = (parse_qs(parsed.query).get("redirect") or [""])[0]
+    if not target:
+        return None
+    t = urlparse(target)
+    if t.scheme != "https" or t.username or t.password:
+        return None
+    if (t.netloc or "").lower() not in _IDENTITY_HOSTS:
+        return None
+    return target
+
+
+def _require_idp_post_host(action_url: str) -> None:
+    """Refuse to POST credentials anywhere but the identity provider (#465).
+
+    The password is only ever posted to the IdP sign-in endpoint; the portal
+    never receives it (its callback is a GET with the code in the URL — grounded
+    in the live redirect trace). This is least-privilege for the one request
+    that carries the password, and the defence the per-hop ``_is_login_host``
+    guard in ``_follow_login_redirects`` does not give the FIRST request. Uses
+    ``AuthenticationError`` to match that guard's refused-host behaviour.
+    """
+    parsed = urlparse(action_url)
+    if parsed.scheme != "https" or (parsed.netloc or "").lower() not in _IDENTITY_HOSTS:
+        raise AuthenticationError(
+            "EU Data Act portal: refusing to send credentials to a non-identity "
+            f"host ({(parsed.netloc or '?').lower()})"
+        )
 
 
 def _is_user_page(url: str) -> bool:
@@ -7154,6 +7220,12 @@ class EUDataActConnector:
         self._client_id = cfg["client_id"]
         self._scope = cfg["scope"]
         self._state = f"{country}__{language}__{cfg['state_brand']}"
+        # #465 — the brand ENUM for the portal brand-login servlet's ``brand=``
+        # param, and the locale for its Referer. Stored so _portal_authorize_url
+        # can ask the servlet which IdP this brand uses (old vs migrated).
+        self._state_brand = cfg["state_brand"]
+        self._country = country
+        self._language = language
         self.logged_in = False
         # v2.12.2 — last per-poll data outcome, read by the coordinator to
         # raise/clear the "no vehicle data" repair issue:
@@ -7312,6 +7384,55 @@ class EUDataActConnector:
         self._bearer = token
         self.logged_in = True
         self.last_login_interaction = ""
+
+    async def _portal_authorize_url(self, headers: dict[str, str]) -> str | None:
+        """Ask the portal's brand-login servlet for this brand's authorize URL.
+
+        Mirrors the portal login button (#465): GET
+        ``/services/redirect/authentication?brand=<ENUM>&method=login`` with
+        redirects OFF and read the 302 ``Location``. That response sets the
+        ``login_nonce`` (migrated brands) + ``affinity`` cookies in the jar, and
+        the Location names the per-brand authorize URL on the right identity
+        host — new (group.identity) for Audi/Škoda/Bentley, old for the rest.
+        Returns the validated authorize URL, or None when the servlet does not
+        answer with a usable one (transient failure, non-redirect, or an
+        off-host Location); the caller then falls back to the self-built URL.
+        Only the status/exception is logged — never the URL, nonce or cookies.
+        """
+        query = urlencode({"brand": self._state_brand, "method": "login"})
+        referer = f"{_PORTAL_BASE}/{self._country}/{self._language}/login.html"
+        try:
+            async with self._session.get(
+                f"{_PORTAL_BASE}{_AUTH_START_PATH}?{query}",
+                headers={**headers, "Referer": referer},
+                allow_redirects=False,
+                timeout=ClientTimeout(total=_TIMEOUT_S),
+            ) as resp:
+                status = resp.status
+                location = resp.headers.get("Location", "")
+        except (TimeoutError, ClientConnectionError) as err:
+            # Transient portal/network trouble starting the flow — not an auth
+            # problem. Fall back to the self-built URL rather than fail here.
+            _LOGGER.debug(
+                "EU Data Act portal: brand-login servlet request failed (%s); "
+                "falling back to the self-built authorize URL",
+                type(err).__name__,
+            )
+            return None
+        if status not in _REDIRECT_STATUSES or not location:
+            _LOGGER.debug(
+                "EU Data Act portal: brand-login servlet did not redirect "
+                "(HTTP %s); falling back to the self-built authorize URL",
+                status,
+            )
+            return None
+        authorize_url = _authorize_url_from_redirect(urljoin(_PORTAL_BASE, location))
+        if authorize_url is None:
+            _LOGGER.debug(
+                "EU Data Act portal: brand-login servlet redirect was not a "
+                "usable authorize URL; falling back to the self-built one"
+            )
+        return authorize_url
 
     async def _follow_login_redirects(
         self,
@@ -7997,19 +8118,45 @@ class EUDataActConnector:
 
         headers = {"User-Agent": _USER_AGENT}
 
-        # 1. Start OIDC directly at the IDP (portal's own servlet 500s for
-        #    non-browser clients). response_type=code; portal does the
-        #    confidential exchange itself.
-        authorize_params = {
-            "client_id": self._client_id,
-            "response_type": "code",
-            "scope": self._scope,
-            "state": self._state,
-            "redirect_uri": _PORTAL_REDIRECT_URI,
-            "prompt": "login",
-        }
+        # 1. Start the login the way the portal's own login button does: ask its
+        #    brand-login servlet for the authorize URL (#465). Since the 2026-12
+        #    "IDK 2.0" migration the servlet routes each brand to the right IdP —
+        #    migrated brands (Audi/Škoda/Bentley) to group.identity.vwgroup.io
+        #    with a ``nonce`` bound to a ``login_nonce`` cookie the portal
+        #    callback checks, the rest to the classic identity.vwgroup.io. The
+        #    servlet serves EVERY brand (measured: VW gets the old-host authorize,
+        #    Audi the new), so this one entry is migration-proof. Self-building
+        #    the authorize URL (the pre-migration path) skips the login_nonce
+        #    cookie, so the migrated callback then refuses the code — kept below
+        #    ONLY as a fallback for when the servlet does not answer.
+        authorize_url = await self._portal_authorize_url(headers)
+        authorize_params: dict[str, str] | None = None
+        if authorize_url is None:
+            # No usable servlet answer. Fall back to the self-built classic
+            # authorize: it works for the non-migrated brands; for a migrated
+            # brand it cannot set login_nonce, so the chain lands without a
+            # session and the classifier below raises the non-credential
+            # PortalInteractionRequiredError — never "wrong password".
+            _LOGGER.warning(
+                "EU Data Act portal: brand-login servlet returned no authorize "
+                "URL; falling back to the self-built identity URL"
+            )
+            authorize_url = _AUTHORIZE_URL
+            authorize_params = {
+                "client_id": self._client_id,
+                "response_type": "code",
+                "scope": self._scope,
+                "state": self._state,
+                "redirect_uri": _PORTAL_REDIRECT_URI,
+                "prompt": "login",
+            }
+        # The authorize chain does NOT reach the portal callback, so aiohttp may
+        # follow it with the library redirect follower, same as before the servlet
+        # entry; the six credential/callback-reaching hops still use the manual
+        # _follow_login_redirects. (Keep the kwarg below a literal: the source
+        # guard in test_1740 counts exactly two library-follow hops.)
         async with self._session.get(
-            _AUTHORIZE_URL, params=authorize_params, headers=headers,
+            authorize_url, params=authorize_params, headers=headers,
             allow_redirects=True, timeout=ClientTimeout(total=_TIMEOUT_S),
         ) as resp:
             signin_url = str(resp.url)
@@ -8044,9 +8191,11 @@ class EUDataActConnector:
                 "field %r); posting both credentials in one step",
                 identifier_key,
             )
+            single_action = _resolve_action(signin_url, action)
+            _require_idp_post_host(single_action)
             landing, landing_html, status = await self._follow_login_redirects(
                 "POST",
-                _resolve_action(signin_url, action),
+                single_action,
                 data=fields,
                 headers={**headers, "Referer": signin_url},
             )
@@ -8105,6 +8254,7 @@ class EUDataActConnector:
             # param and the IDP rejects it with HTTP 400. _resolve_action
             # strips the query AND guards the doubled-/login/login/ trap.
             authenticate_action = _resolve_action(authenticate_url, action2)
+            _require_idp_post_host(authenticate_action)
             landing, landing_html, status = await self._follow_login_redirects(
                 "POST",
                 authenticate_action,
