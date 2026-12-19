@@ -291,6 +291,7 @@
           "battery_nominal_kwh": "Nominell batterikapasitet (kWh, for helsetilstand)",
           "fuel_tank_capacity": "Tankkapasitet (liter, for drivstoff %)",
           "stale_threshold_hours": "Data utdatert etter (timer)",
+          "confirm_timeout_s": "Tidsavbrudd for kommandobekreftelse (sekunder)",
           "enable_reverse_geocoding": "Omvendt geokoding (parkeringsadresse)",
           "read_only_mode": "Skrivebeskyttet modus",
           "companion_wake_sleep": "Companion: vekk skjermen ved henting, sov etterpå",
@@ -330,6 +331,7 @@
         },
         "data_description": {
           "stale_threshold_hours": "Hvor gammelt bilens eget registreringstidspunkt kan bli før «Data utdatert» og portalstatusen «Utdatert» slår inn. Standard er 24 timer, område 1 til 168. Aldri under 8 oppdateringsintervaller. Reparasjonsmeldingen om utdaterte data beholder sin egen nedre grense på 72 timer, så en lavere verdi utløser den ikke tidligere.",
+          "confirm_timeout_s": "Hvor lenge det ventes på at bilen bekrefter en kommando for låsing, opplåsing, klima eller lading før den meldes som ubekreftet. Standard er 30 sekunder, område 15 til 300. Kommandoen returnerer fortsatt i det øyeblikket bilen bekrefter eller avviser den, og sendes aldri på nytt. En høyere verdi forlenger bare ventetiden for en bil som er treg til å våkne.",
           "scan_interval": "Hvor ofte data hentes (minutter). Minimum: 3.",
           "spin": "S-PIN for dørlåsing. App → Sikkerhet → S-PIN.",
           "enable_reverse_geocoding": "Sender parkerings-GPS til OpenStreetMap Nominatim for å finne gate/by. Av som standard av personvernhensyn.",

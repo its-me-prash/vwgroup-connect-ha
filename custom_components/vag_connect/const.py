@@ -589,6 +589,16 @@ CONF_STALE_THRESHOLD_HOURS    = "stale_threshold_hours"
 DEFAULT_STALE_THRESHOLD_HOURS = 24
 MIN_STALE_THRESHOLD_HOURS     = 1
 MAX_STALE_THRESHOLD_HOURS     = 168
+# #2756 (@TheCableGuy99) — how long to poll a just-accepted command for a
+# terminal status before reporting it unconfirmed. Default 30 s keeps the old
+# fixed window (the BFF confirm loop is 10 polls x 3 s); a car that wakes slowly
+# (a 2025 Audi S6 took 70-80 s) can be given more. The coordinator converts these
+# seconds to poll attempts, so DEFAULT must stay == the vw_eu confirm-loop default
+# (10 x 3 s). A command still returns the instant it confirms or is rejected.
+CONF_CONFIRM_TIMEOUT_S        = "confirm_timeout_s"
+DEFAULT_CONFIRM_TIMEOUT_S     = 30
+MIN_CONFIRM_TIMEOUT_S         = 15
+MAX_CONFIRM_TIMEOUT_S         = 300
 MAX_SCAN_INTERVAL     = 60   # minutes — the config-flow selectable ceiling (#1115)
 
 # #1078 — some brands hand out short-lived access tokens, so at the default

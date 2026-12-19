@@ -291,6 +291,7 @@
           "battery_nominal_kwh": "Pojemność znamionowa akumulatora (kWh, do stanu zdrowia)",
           "fuel_tank_capacity": "Pojemność zbiornika (litry, dla % paliwa)",
           "stale_threshold_hours": "Dane nieaktualne po (godzinach)",
+          "confirm_timeout_s": "Limit czasu potwierdzenia polecenia (sekundy)",
           "enable_reverse_geocoding": "Geokodowanie odwrotne (adres parkowania)",
           "read_only_mode": "Tryb tylko do odczytu",
           "companion_wake_sleep": "Companion: wybudź ekran do odpytania, potem uśpij",
@@ -330,6 +331,7 @@
         },
         "data_description": {
           "stale_threshold_hours": "Jak stary może być własny czas zapisu danych pojazdu, zanim włączą się \"Dane nieaktualne\" i stan portalu \"Nieaktualne\". Domyślnie 24 godziny, zakres od 1 do 168. Nigdy mniej niż 8 interwałów aktualizacji. Naprawa dotycząca nieaktualnych danych zachowuje własny dolny próg 72 godzin, więc niższa wartość nie uruchomi jej wcześniej.",
+          "confirm_timeout_s": "Jak długo czekać na potwierdzenie przez pojazd polecenia zablokowania, odblokowania, klimatyzacji lub ładowania, zanim zostanie zgłoszone jako niepotwierdzone. Domyślnie 30 sekund, zakres od 15 do 300. Polecenie nadal wraca w chwili, gdy pojazd je potwierdzi lub odrzuci, i nigdy nie jest wysyłane ponownie. Wyższa wartość tylko wydłuża oczekiwanie w przypadku pojazdu, który wolno się wybudza.",
           "scan_interval": "Jak często pobierane są dane (minuty). Minimum: 3.",
           "spin": "S-PIN do blokowania drzwi.",
           "enable_reverse_geocoding": "Wysyła GPS parkowania do OpenStreetMap Nominatim, aby uzyskać ulicę/miasto. Domyślnie wyłączone (prywatność).",
