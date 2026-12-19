@@ -12,8 +12,9 @@ device_tracker for the two undocumented non-``persLocation`` shapes.
 Both feed the SAME ``d.latitude``/``d.longitude`` the tracker reads, fill-if-empty
 so ``persLocation`` and the brand-native/vw.de channels keep winning. The guards
 are the persLocation ones (``_coord_pair``: float, in-range, not 0/0); the
-structured form is additionally gated on its validity flag. A wrongly-scaled or
-out-of-range value is dropped, not placed.
+structured form is additionally gated on its validity flag. Integer microdegrees
+(what an ID.7 really sends) are scaled to degrees; a value that is still out of
+range is dropped, not placed.
 
 Redaction is unchanged and lives on ``diagnostics._scrub``'s key-name
 ``_GPS_KEYS`` rule, which already masks ``latitude``/``longitude`` on the mapped
@@ -48,12 +49,29 @@ def _pt(name: str, value: str) -> dict:
 def test_coord_pair_accepts_and_rejects() -> None:
     assert _coord_pair("50.8", "4.4") == (50.8, 4.4)
     assert _coord_pair(50.8, 4.4) == (50.8, 4.4)
-    # out of range (e.g. a microdegree-scaled encoding), 0/0, and junk → dropped
-    assert _coord_pair("50800000", "4400000") == (None, None)
+    # out of range, 0/0, and junk → dropped
     assert _coord_pair("0", "0") == (None, None)
     assert _coord_pair("999", "4.4") == (None, None)
     assert _coord_pair(None, "4.4") == (None, None)
     assert _coord_pair("abc", "4.4") == (None, None)
+
+
+def test_coord_pair_scales_integer_microdegrees() -> None:
+    assert _coord_pair("50800000", "4400000") == (50.8, 4.4)
+    assert _coord_pair(50800000, 4400000) == (50.8, 4.4)
+    # southern / western hemisphere
+    assert _coord_pair("-33900000", "-70600000") == (-33.9, -70.6)
+    # both axes scale together: next to the Greenwich meridian the longitude
+    # alone would pass for whole degrees
+    assert _coord_pair("51500000", "100") == (51.5, 0.0001)
+
+
+def test_coord_pair_does_not_guess_other_encodings() -> None:
+    # still out of range after scaling (1e-7 degrees)
+    assert _coord_pair("508000000", "44000000") == (None, None)
+    # a decimal value is never microdegrees, and one axis is not enough
+    assert _coord_pair("50800000.5", "4400000.5") == (None, None)
+    assert _coord_pair("50800000", "4.4") == (None, None)
 
 
 # ── structured form (#2742, ID.7) ──────────────────────────────────────────────
@@ -94,11 +112,35 @@ def test_structured_without_a_valid_signal_is_not_trusted() -> None:
     assert d.longitude is None
 
 
-def test_structured_out_of_range_value_is_dropped() -> None:
-    # A wrongly-scaled encoding (microdegrees) is out of range → no wrong pin.
+def test_structured_microdegrees_populate_position() -> None:
+    # The shape a real ID.7 export carries: integer microdegrees, VALID states,
+    # location_valid, and no capture time on the points.
     d = _map([
         _pt("location.latitude.value", "50800000"),
         _pt("location.longitude.value", "4400000"),
+        _pt("location.latitude.state", "VALID"),
+        _pt("location.longitude.state", "VALID"),
+        _pt("location_valid", "true"),
+    ])
+    assert d.latitude == 50.8
+    assert d.longitude == 4.4
+
+
+def test_structured_microdegrees_still_need_a_valid_position() -> None:
+    d = _map([
+        _pt("location.latitude.value", "50800000"),
+        _pt("location.longitude.value", "4400000"),
+        _pt("location_valid", "false"),
+    ])
+    assert d.latitude is None
+    assert d.longitude is None
+
+
+def test_structured_out_of_range_value_is_dropped() -> None:
+    # Out of range even as microdegrees → no wrong pin.
+    d = _map([
+        _pt("location.latitude.value", "508000000"),
+        _pt("location.longitude.value", "44000000"),
         _pt("location_valid", "true"),
     ])
     assert d.latitude is None
