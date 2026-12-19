@@ -133,3 +133,24 @@ def test_a_client_without_the_attr_is_left_alone() -> None:
     )
     coord_mod.VagConnectCoordinator._apply_confirm_timeout(me)
     assert not hasattr(client, "_confirm_attempts")
+
+
+# ── Audi really carries the attribute, so the timeout reaches it (regression) ─
+def test_audi_client_has_confirm_attempts_so_the_timeout_applies() -> None:
+    # AudiClient subclasses VWEUClient but its __init__ calls CariadBaseClient
+    # directly (VWEUClient hardcodes BRAND_VW_EU), bypassing the line that sets
+    # _confirm_attempts. Without the attribute the coordinator's
+    # _apply_confirm_timeout skips the car (the hasattr guard above) and the
+    # user's command-confirm timeout is silently ignored on every Audi.
+    from custom_components.vag_connect.cariad.api.audi import AudiClient
+
+    audi = AudiClient(None, "e@example.com", "pw", "1234")  # type: ignore[arg-type]
+    assert audi._confirm_attempts == vw_eu._BFF_CONFIRM_ATTEMPTS
+
+    # and the coordinator can now raise it from the user's seconds option
+    me = types.SimpleNamespace(
+        _cariad_client=audi,
+        entry=types.SimpleNamespace(data={CONF_CONFIRM_TIMEOUT_S: 120}),
+    )
+    coord_mod.VagConnectCoordinator._apply_confirm_timeout(me)
+    assert audi._confirm_attempts == 40  # 120 s / 3 s
