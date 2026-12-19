@@ -4,9 +4,10 @@
 
 Family 1 (cyclic trip computer + terminal/ignition status + parking start) is
 mapped, so its values become visible and leave the Vehicle Data Scout. Family 3
-(driver identity/presence) is consumed as metadata. Family 2 (position) is left
-untouched — it must stay surfaced for the privacy redaction (#2661) — and a
-genuinely new leaf must never be over-suppressed.
+(driver identity/presence) is consumed as metadata. Family 2 (position) is now
+surfaced as the device_tracker pin (#2742/#2706) and consumed from the Scout; the
+#2661 redaction rides on diagnostics._scrub's _GPS_KEYS key-name rule over the
+mapped latitude/longitude. A genuinely new leaf must never be over-suppressed.
 """
 from __future__ import annotations
 
@@ -99,8 +100,8 @@ def test_2706_current_speed_maps_and_flat_position_is_consumed() -> None:
     # direction/precision leaves, plus second-row climate-zone flags.
     d = _parse(
         _point("current_speed", "0"),
-        _point("latitude", "52.5200"),
-        _point("longitude", "13.4050"),
+        _point("latitude", "52.5"),
+        _point("longitude", "13.4"),
         _point("altitude", "134"),
         _point("direction", "176"),
         _point("precision", "6"),
@@ -118,9 +119,11 @@ def test_2706_current_speed_maps_and_flat_position_is_consumed() -> None:
     ):
         assert leaf not in ru, leaf
         assert f"eu_data_act.{leaf}" not in ru, leaf
-    # position is NOT surfaced from this flat form (device_tracker is a follow-up)
-    assert d.latitude is None
-    assert d.longitude is None
+    # #2742/#2706: the flat position is now surfaced as the device_tracker pin
+    # (fill-if-empty; redacted in diagnostics by the _GPS_KEYS key-name rule).
+    assert d.latitude == 52.5
+    assert d.longitude == 13.4
+    assert d.heading == 176
 
 
 def test_family3_identity_and_held_leaves_consumed() -> None:
@@ -160,13 +163,19 @@ def test_new_leaf_still_surfaces() -> None:
     assert any("totally_new_portal_leaf_xyz" in k for k in _ru(d))
 
 
-def test_position_is_not_consumed() -> None:
-    # Family 2 stays surfaced so the #2661 coordinate redaction still applies;
-    # consuming it here would silently remove that privacy behaviour.
+def test_structured_position_is_consumed_and_redacted_via_the_pin() -> None:
+    # #2742: the structured position is now consumed — it feeds the device_tracker
+    # pin when a validity signal is present, and is read-and-discarded otherwise —
+    # so it no longer floods the Scout. #2661 redaction is unchanged: it rides on
+    # diagnostics._scrub's _GPS_KEYS key-name rule over the mapped latitude/
+    # longitude (tests/test_2661_coordinate_redaction_complete.py), not on leaving
+    # the raw leaf in discovery.
     d = _parse(
         _point("location.latitude.value", "47.1"),
         _point("location.longitude.value", "8.1"),
     )
-    assert any("location.latitude" in k for k in _ru(d)), (
-        "position must stay in discovery (redacted), never consumed by #2613"
-    )
+    # No validity flag or VALID state -> not trusted, so no pin is placed...
+    assert d.latitude is None
+    assert d.longitude is None
+    # ...and the leaf is consumed, not left in discovery for the Scout.
+    assert not any("location.latitude" in k for k in _ru(d))

@@ -2245,6 +2245,34 @@ def _parse_pers_location(value: Any) -> tuple[float | None, float | None]:
     return (None, None)
 
 
+def _coord_pair(lat_raw: Any, lon_raw: Any) -> tuple[float | None, float | None]:
+    """#2742/#2706 — validate two SEPARATE scalar coordinate leaves into a
+    ``(lat, lon)``.
+
+    The structured (``location.latitude.value`` + ``location.longitude.value``)
+    and flat (``latitude``/``longitude``) continuous-export position forms ship
+    the coordinates as separate leaves, not the bracketed ``persLocation`` string.
+    Same acceptance rule as :func:`_parse_pers_location`: a well-formed, in-range
+    pair that is not the ``0,0`` null-island, else ``(None, None)``.
+
+    Conservative by design. The reporters masked the coordinate VALUES, so the
+    exact on-wire encoding is inferred; a wrongly-scaled value (e.g. microdegrees)
+    falls outside ``[-90,90]`` / ``[-180,180]`` and is dropped, so a wrong encoding
+    yields NO fix rather than a wrong pin.
+    """
+    lat = _to_float(lat_raw)
+    lon = _to_float(lon_raw)
+    if lat is None or lon is None:
+        return (None, None)
+    if (
+        -90.0 <= lat <= 90.0
+        and -180.0 <= lon <= 180.0
+        and not (lat == 0.0 and lon == 0.0)
+    ):
+        return (lat, lon)
+    return (None, None)
+
+
 def _dur_to_min(raw: str | None) -> int | None:
     """Parse a charging/climate duration to whole minutes (v2.15.2, #511 Ra72xx).
 
@@ -7215,19 +7243,76 @@ def map_dataset_to_vehicle_data(
     _cs = _euda("clamp_s.state", "clamp_s.clamp_s.state")
     if _cs is not None and d.terminal_s_state is None:
         d.terminal_s_state = str(_cs)
+    # #2742 (@Garyabarker1981-design, ID.7) / #2706 (@Ozoneor, VW e-up!) — the
+    # continuous export also carries the live vehicle position in two undocumented
+    # shapes the bracketed-``persLocation`` parser above does not read: a STRUCTURED
+    # form (``location.latitude.value`` + ``location.longitude.value``, each with a
+    # ``.state`` of ``"VALID"`` and a top-level ``location_valid`` flag — ID.7) and
+    # a FLAT form (``latitude`` / ``longitude`` leaves — e-up!). Wire both into the
+    # SAME latitude/longitude the device_tracker already reads, FILL-IF-EMPTY so
+    # ``persLocation`` and the brand-native / vw.de channels keep winning. The
+    # guards are the persLocation ones (float, in-range, not 0/0, via
+    # ``_coord_pair``): the reporters masked the coordinate VALUES, so the encoding
+    # is inferred and a wrongly-scaled value is dropped rather than placed. The
+    # structured form is additionally gated on its own validity flag. Redaction is
+    # inherited — these feed d.latitude/d.longitude, which diagnostics already
+    # redact for the persLocation pin (the key-name ``_GPS_KEYS`` scrub), so
+    # surfacing the pin adds no new path for a coordinate to leave un-redacted.
+    # Fill only when there is NO position at all (both axes empty), never
+    # overwriting a persLocation / brand-native fix or a half-set one.
+    if d.latitude is None and d.longitude is None:
+        _loc_valid = str(_euda("location_valid") or "").strip().lower()
+        _lat_state = str(_euda("location.latitude.state") or "").strip().upper()
+        _lon_state = str(_euda("location.longitude.state") or "").strip().upper()
+        # An explicit "invalid" from ANY signal vetoes the pin and the heading:
+        # the reporter (#2742) asked for location_valid to ignore bad readings, and
+        # an INVALID axis state is the portal saying the fix is unusable. A veto
+        # overrides a positive signal elsewhere, and applies to the flat form too,
+        # so a car that flags its position bad never gets pinned from either shape.
+        _pos_invalid = (
+            _loc_valid in ("false", "0", "invalid")
+            or _lat_state == "INVALID"
+            or _lon_state == "INVALID"
+        )
+        _struct_valid = (
+            _loc_valid in ("true", "1", "valid")
+            or (_lat_state == "VALID" and _lon_state == "VALID")
+        ) and not _pos_invalid
+        _s_lat, _s_lon = _coord_pair(
+            _euda("location.latitude.value"), _euda("location.longitude.value")
+        )
+        _f_lat, _f_lon = _coord_pair(_euda("latitude"), _euda("longitude"))
+        _chosen: tuple[float, float, str] | None = None
+        if _struct_valid and _s_lat is not None and _s_lon is not None:
+            _chosen = (_s_lat, _s_lon, "location.latitude.value")
+        elif not _pos_invalid and _f_lat is not None and _f_lon is not None:
+            # The flat form (e-up!, #2706) carries no validity flag and relies on
+            # the range/0-0 guard, like persLocation — but an explicit negative
+            # signal, if the car sent one, still vetoes it.
+            _chosen = (_f_lat, _f_lon, "latitude")
+        if _chosen is not None:
+            d.latitude, d.longitude, _stamp_leaf = _chosen
+            # Pair the pin with ITS OWN capture time, like the persLocation writer.
+            if field_ts:
+                for _cand in (_stamp_leaf, f"eu_data_act.{_stamp_leaf}"):
+                    if _cand in field_ts:
+                        _iso = _epoch_or_iso(str(field_ts[_cand]))
+                        if _iso:
+                            d.position_captured_at = _iso
+                        break
+        if d.heading is None and not _pos_invalid:
+            _heading_deg = _to_int(_euda("location.heading.value", "direction"))
+            if _heading_deg is not None and 0 <= _heading_deg <= 360:
+                d.heading = _heading_deg % 360
     # Consume the remaining family-1 twins (redundant / unit-undocumented), the
     # parking-start timestamp (uncertain semantics; a parking_started_at sensor
     # already exists and is fed elsewhere), and the family-3 identity leaves so
-    # they leave the Scout. Read-and-discard.
-    #
-    # #2706 (@Ozoneor, VW e-up!) — the same flat export ships live position as
-    # separate ``latitude``/``longitude``/``altitude``/``direction``/``precision``
-    # leaves (not the bracketed ``persLocation`` pair this parser already reads).
-    # Consume them so the Scout stops re-filing; surfacing a device_tracker from
-    # this form needs the raw export to confirm the coordinate encoding and the
-    # #2661 redaction wiring, tracked as a follow-up. ``setting_zone_enabled_*
-    # _second_`` are second-row climate-zone flags distinct from the mapped
-    # ``setting_zone_enabled_rear_{left,right}`` — consumed, semantics unconfirmed.
+    # they leave the Scout. Read-and-discard. The position leaves are consumed here
+    # too — whether or not the block above placed a pin (e.g. persLocation already
+    # had) — so a car that ships them never re-files them to the Scout.
+    # ``setting_zone_enabled_*_second_`` are second-row climate-zone flags distinct
+    # from the mapped ``setting_zone_enabled_rear_{left,right}`` — consumed,
+    # semantics unconfirmed.
     _euda(
         "clamp_15.value", "clamp_s.value", "clamp_s.is_set",
         "parking_time",
@@ -7235,6 +7320,11 @@ def map_dataset_to_vehicle_data(
         "drivers_presence", "number_offline_users", "phone_number_list_hash",
         "profile_state_report.active_profile",
         "latitude", "longitude", "altitude", "direction", "precision",
+        "location.latitude.value", "location.longitude.value",
+        "location.latitude.state", "location.longitude.state",
+        "location.altitude.value", "location.altitude.state",
+        "location.heading.value", "location.heading.state",
+        "location_valid",
         "setting_zone_enabled_rear_left_second_",
         "setting_zone_enabled_rear_right_second",
     )
