@@ -291,6 +291,7 @@
           "battery_nominal_kwh": "Capacità nominale della batteria (kWh, per lo stato di salute)",
           "fuel_tank_capacity": "Capacità serbatoio (litri, per % carburante)",
           "stale_threshold_hours": "Dati obsoleti dopo (ore)",
+          "confirm_timeout_s": "Timeout di conferma dei comandi (secondi)",
           "enable_reverse_geocoding": "Geocodifica inversa (indirizzo di parcheggio)",
           "read_only_mode": "Modalità sola lettura",
           "companion_wake_sleep": "Companion: accendi lo schermo per l'interrogazione, poi rimettilo in stop",
@@ -330,6 +331,7 @@
         },
         "data_description": {
           "stale_threshold_hours": "Quanto può invecchiare l'orario di rilevazione del veicolo prima che si attivino \"Dati obsoleti\" e lo stato del portale \"Obsoleto\". Predefinito 24 ore, da 1 a 168. Mai meno di 8 intervalli di aggiornamento. La riparazione per dati obsoleti mantiene un proprio minimo di 72 ore, quindi un valore più basso non la anticipa.",
+          "confirm_timeout_s": "Per quanto tempo attendere che il veicolo confermi un comando di blocco, sblocco, climatizzazione o ricarica prima che venga segnalato come non confermato. Predefinito 30 secondi, da 15 a 300. Il comando viene comunque restituito nel momento in cui il veicolo lo conferma o lo rifiuta, e non viene mai inviato di nuovo. Un valore più alto allunga solo l'attesa per un veicolo lento a svegliarsi.",
           "scan_interval": "Con quale frequenza vengono recuperati i dati (minuti). Minimo: 3.",
           "spin": "S-PIN per la chiusura delle porte. App → Sicurezza → S-PIN.",
           "enable_reverse_geocoding": "Invia le coordinate GPS del parcheggio a OpenStreetMap Nominatim per risolvere via/città. Disattivato per impostazione predefinita per motivi di privacy.",
