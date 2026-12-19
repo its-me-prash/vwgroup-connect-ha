@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **The car now shows on a map for EU Data Act portal cars that send a live position (#2742, #2706).** The continuous export carries the position in two undocumented shapes the integration did not read: a structured form (`location.latitude.value` / `location.longitude.value` with a `location_valid` flag, ID.7) and a flat form (`latitude` / `longitude` leaves, e-up!). Both now feed the same latitude/longitude the device_tracker already reads, fill-if-empty so a `persLocation` or brand-native fix still wins, and only when the pair is in range and not the 0/0 null-island — the structured form is additionally gated on its validity flag, and a wrongly-scaled value is dropped rather than placed. The coordinates are redacted in diagnostics exactly as the existing pin is. Thanks to @Garyabarker1981-design and @Ozoneor for the field lists.
+
 ### Behoben / Fixed
 
 - **A volkswagen.de-only entry no longer fails with "invalid_credentials" after a long run without a manual refresh (#2723).** On a sole-mode website-authproxy entry the session cookie jar rotates whenever a mid-poll refresh runs, but the rotated jar was persisted only in setup and the manual refresh, never in the poll loop. A long-uptime instance that never hit a manual refresh therefore replayed the setup-time cookies on the next restart and setup failed even though a live session had just existed. The poll loop now persists the website cookies too, next to the supplementary ones, under the same strict guard (website-authproxy entry, logged-in session, changed jar), so it is a no-op for every other entry. Thanks to @erikbp for the precise diagnosis.
