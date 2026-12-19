@@ -58,6 +58,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **MyŠkoda active ventilation: the raw air-conditioning state is now logged when the status is left unknown (#2387).** When neither the dedicated activeVentilation block nor a mapped airConditioning.state resolves, the status is deliberately left unknown rather than faked to off; until now a debug capture could not show which raw value the backend sent at that moment. The parser now logs the raw airConditioning.state and activeVentilation.state at debug level on that fall-through, so a cycle capture shows whether the backend sends OFF, COMPLETED, an off-grid value or nothing. Diagnostic only — no state is changed. Thanks to @driemeier for the five-diagnostic capture.
 
+- **Device-code browser-login failures now log the identity provider's actual reason (#2752).** When Phase 2 of the device-code sign-in failed, the WARNING carried only the exception class — `AuthenticationError (unknown)` — while the reason the IDP returned was kept in an internal field (`_dag_error`) that was never logged or shown, so the cause could not be retrieved from the log. The warning now appends that detail, e.g. an `invalid_client` or `invalid_grant` from the token endpoint, so a pasted log shows what the IDP actually refused. This surfaces the cause; it does not by itself change the sign-in. The MBB durable-login error stays redacted as before (#1355) — its account UUID is carried as an attribute, never in the message — so nothing sensitive is added to the log. Thanks to @stevens-l for the report (CUPRA Tavascan).
+
 ## [5.15.0] - 2026-12-18 — "Signed back in / Wieder angemeldet"
 
 ### Hinzugefügt / Added
