@@ -25,7 +25,7 @@ from aiohttp import ClientSession, ClientTimeout
 from ..exceptions import SpinError
 from ..models import BRAND_AUDI, MYAUDI_APP_VERSION, MYAUDI_USER_AGENT
 from .graphql import VehicleImageData, VehicleImageFetcher
-from .vw_eu import VWEUClient
+from .vw_eu import _BFF_CONFIRM_ATTEMPTS, VWEUClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +57,13 @@ class AudiClient(VWEUClient):
         # Must call CariadBaseClient directly — VWEUClient hardcodes BRAND_VW_EU
         from .base import CariadBaseClient  # noqa: PLC0415
         CariadBaseClient.__init__(self, session, BRAND_AUDI, email, password, spin)
+        # #2756 (@TheCableGuy99) — this constructor bypasses VWEUClient.__init__
+        # (which hardcodes BRAND_VW_EU), so the ``_confirm_attempts`` default set
+        # there never lands on an Audi. Without it the coordinator's
+        # ``_apply_confirm_timeout`` hits its ``hasattr`` guard and silently skips
+        # the car, leaving the command-confirm window stuck at the fixed 30 s no
+        # matter what the user sets. Mirror the VWEUClient default here.
+        self._confirm_attempts: int = _BFF_CONFIRM_ATTEMPTS
         self._azs_token: str | None = None
 
     async def _exchange_azs_token(self, token: str | None = None) -> str | None:
