@@ -48,6 +48,7 @@ from .const import (
     CONF_SHOW_MAINTAINER_NOTICES,
     CONF_BRAND,
     CONF_CLIENT_ID_OVERRIDE,
+    CONF_CONFIRM_TIMEOUT_S,
     CONF_COUNTRY,
     CONF_DRIVEPULSE_LINKS,
     CONF_EU_DATA_ACT_AUTO_KICKOFF,
@@ -81,9 +82,12 @@ from .const import (
     CONF_SUPPLEMENTARY_TIBBER_TOKENS,
     CONF_WEBSITE_AUTHPROXY,
     CONF_WEBSITE_COOKIES,
+    DEFAULT_CONFIRM_TIMEOUT_S,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_STALE_THRESHOLD_HOURS,
+    MAX_CONFIRM_TIMEOUT_S,
     MAX_STALE_THRESHOLD_HOURS,
+    MIN_CONFIRM_TIMEOUT_S,
     MIN_STALE_THRESHOLD_HOURS,
     DOMAIN,
     MIN_SCAN_INTERVAL,
@@ -228,6 +232,19 @@ _LITERS_SELECTOR = NumberSelector(
         step=1,
         mode=NumberSelectorMode.BOX,
         unit_of_measurement="L",
+    )
+)
+
+# #2756 — seconds to poll a just-accepted command for confirmation before
+# reporting it unconfirmed. 30 s is the old fixed window; raise it for a car
+# that wakes slowly.
+_CONFIRM_TIMEOUT_SELECTOR = NumberSelector(
+    NumberSelectorConfig(
+        min=MIN_CONFIRM_TIMEOUT_S,
+        max=MAX_CONFIRM_TIMEOUT_S,
+        step=5,
+        mode=NumberSelectorMode.BOX,
+        unit_of_measurement="s",
     )
 )
 
@@ -4132,6 +4149,20 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                         ),
                     ),
                 ): _STALE_HOURS_SELECTOR,
+                # #2756 (@TheCableGuy99) - seconds to poll a just-accepted
+                # lock/unlock/climate/charge command for confirmation before it is
+                # reported unconfirmed (default 30 s; a slow-waking Audi S6 needed
+                # 70-80 s). The command still returns the instant it confirms or is
+                # rejected - raising this only lengthens the wait for a silent car.
+                vol.Optional(
+                    CONF_CONFIRM_TIMEOUT_S,
+                    default=current_options.get(
+                        CONF_CONFIRM_TIMEOUT_S,
+                        current_data.get(
+                            CONF_CONFIRM_TIMEOUT_S, DEFAULT_CONFIRM_TIMEOUT_S
+                        ),
+                    ),
+                ): _CONFIRM_TIMEOUT_SELECTOR,
                 vol.Optional(
                     CONF_ENABLE_REVERSE_GEOCODING,
                     default=current_options.get(
