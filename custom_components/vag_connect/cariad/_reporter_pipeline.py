@@ -195,6 +195,18 @@ _SCOUT_REPAIR_SKIP_LEAVES: frozenset[str] = frozenset({
     # entry: 5.13.0's residual per-profile sweep already consumes it, so it never
     # reaches the Scout.)
     "timer_uuid",
+    # #1972 (@RWSF74) — ``capacity_measurement_data``, the portal's fuel-tank
+    # level in percent (dictionary-identified; the name is present in
+    # eu_data_dictionary.json). The only car to send it so far is a
+    # battery-electric e-tron S, where the sample is ``1`` — a tank percentage
+    # has no meaning on a car with no tank, so it must NOT become a 1 % fuel
+    # sensor there. Mapping it safely needs one combustion / PHEV report that can
+    # be checked against the car's own gauge, and none has arrived (a tracker
+    # search finds the field only on #1972). Repair-skipped so a BEV stops
+    # nagging for an already-known-useless reading; it stays in
+    # raw_unmapped_fields and #1972 stays open as the combustion-validation
+    # question, so a combustion value is still captured in a user's diagnostics.
+    "capacity_measurement_data",
 })
 # Substring match on the (masked) sample: #1100's UUID annotation rides in the
 # value as ``... (uuid c0bb1348)``; keying on the UUID (not the eu_data_act.open
@@ -210,7 +222,23 @@ _SCOUT_REPAIR_SKIP_LEAVES: frozenset[str] = frozenset({
 # brand-API finding without one) keeps that substring test. The Scout keeps the
 # first sample of a row until the entry is reloaded or Home Assistant restarts
 # (coordinator.py, per_vin.setdefault), so that sample decides.
-_SCOUT_REPAIR_SKIP_UUIDS: frozenset[str] = frozenset({"c0bb1348", "d5dc7c87"})
+_SCOUT_REPAIR_SKIP_UUIDS: frozenset[str] = frozenset({
+    "c0bb1348", "d5dc7c87",
+    # #2341 (@AustrixDev) — the plain ``battery_level`` pair on an ID.7 Tourer
+    # Pro S: ``battery_level.value`` (c1d683ea) and ``battery_level.state``
+    # (e5576502 / fd29e293). These are DISTINCT UUIDs from the mapped traction
+    # SoC ``battery_level_HV`` (ac1108b1 / 2a9de7f7) and from the mapped 12V/aux
+    # battery (bem_level, LvsocValue fa91cac5, voltage_12v), and the UUIDs are
+    # absent from the shipped dictionary, so the name alone cannot say whether a
+    # value of 43 is a charge level, a target or something separate. Keyed by
+    # UUID, NOT the generic ``value`` / ``state`` leaf that many fields share.
+    # The reporter was asked for an app charge-level / target / range comparison
+    # that would settle it; until it arrives the field is genuinely unidentified.
+    # Repair-skipped only — it stays in raw_unmapped_fields, #2341 stays open as
+    # the mapping question, and it never aliases the UUID-grounded
+    # state_of_charge.
+    "c1d683ea", "e5576502", "fd29e293",
+})
 # The keys of the annotation at the end of a masked sample: ``"false (uuid
 # c0bb1348, deadbeef)"`` (mask_value wraps a string in quotes).
 _ANNOTATION_KEYS_RE = re.compile(r"\(uuid ([0-9a-f]{8}(?:, [0-9a-f]{8})*)\)\"?$")

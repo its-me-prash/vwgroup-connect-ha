@@ -46,6 +46,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Geändert / Changed
+
+- **The e-tron fuel-tank-percentage field no longer raises a repeat Scout repair (#1972).** `capacity_measurement_data` is the portal's fuel-tank level in percent, but the only car to report it is a battery-electric e-tron S, where it reads `1` and means nothing on a car with no tank. Mapping it as a fuel sensor safely needs one combustion or plug-in-hybrid report that can be checked against the car's own gauge, and none has arrived. The field now stops prompting a battery-electric car to hand-file an already-known-useless reading, but it stays visible in `raw_unmapped_fields` and the diagnostics, and #1972 stays open as the combustion-validation question. Thanks to @RWSF74 for the report.
+- **The ID.7's plain `battery_level` field no longer raises a repeat Scout repair (#2341).** This pair (`battery_level.value`, `battery_level.state`) is distinct from the mapped traction-battery state of charge (`battery_level_HV`) and from the mapped 12-volt/auxiliary battery, and its identifiers are absent from the portal dictionary, so the name alone cannot say whether a value of 43 is a charge level, a target or something separate. It is repair-skipped by its own identifiers, never aliased to the state-of-charge entity, and it stays visible in `raw_unmapped_fields` while #2341 stays open until an app comparison identifies it. Thanks to @AustrixDev for the report.
+
 ### Behoben / Fixed
 
 - **ID.7: the EU Data Act position now reaches the map (#2742).** The `device_tracker` added in 5.16.0 stayed empty on an ID.7 although the export carried a valid position. The car sends `location.latitude.value` / `location.longitude.value` as integer microdegrees, and the range check dropped them. A pair of whole numbers that is out of range as degrees is now read as microdegrees, both axes together; decimal-degree values are read as before, and anything still out of range after scaling is dropped. Grounded on one raw ID.7 export and on VW's 2.0.0 catalog, which gives `Latitude` / `Longitude` the unit `microdegrees`. The flat `latitude` / `longitude` form shares the check, but no raw value of it has been seen yet. The heading is unchanged. Thanks to @Garyabarker1981-design for the request and @VasekCZ81 for the raw-export check and the fix.
