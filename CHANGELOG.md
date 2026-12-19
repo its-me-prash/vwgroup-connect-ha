@@ -46,12 +46,16 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.16.0] - 2026-12-19 — "On the map / Auf der Karte"
+
 ### Hinzugefügt / Added
 
 - **The car now shows on a map for EU Data Act portal cars that send a live position (#2742, #2706).** The continuous export carries the position in two undocumented shapes the integration did not read: a structured form (`location.latitude.value` / `location.longitude.value` with a `location_valid` flag, ID.7) and a flat form (`latitude` / `longitude` leaves, e-up!). Both now feed the same latitude/longitude the device_tracker already reads, fill-if-empty so a `persLocation` or brand-native fix still wins, and only when the pair is in range and not the 0/0 null-island — the structured form is additionally gated on its validity flag, and a wrongly-scaled value is dropped rather than placed. The coordinates are redacted in diagnostics exactly as the existing pin is. Thanks to @Garyabarker1981-design and @Ozoneor for the field lists.
 - **Volkswagen We Connect 4.12.3: Air Conditioning commands now work (#968).** Start, Stop, and setting the target temperature on the rebuilt We Connect 4.12.3 Air Conditioning sheet are now enabled (verified live on an English ID.3, supporting both English "Stop" and German "Stopp" buttons). Other write actions (charging, departure timers, climate settings) stay read-only on 4.12.3 until separately verified. (@frnkmrn, building on @donjo3's 4.12.3 captures)
 
 - **The command confirmation timeout is now configurable (#2756).** Lock, unlock, climate and charge commands are polled for a terminal confirmation before being reported as unconfirmed, and that window was a fixed 30 seconds. A new "Command confirmation timeout" option (the integration → Configure; default 30 s, range 15–300 s) lets a car that wakes slowly be given longer — a 2025 Audi S6 that has been asleep can take 70–80 s to actuate. The command still returns the instant the car confirms or rejects it and is never resent, so a higher value only lengthens the wait for a silent car. Thanks to @TheCableGuy99 for the report and the exact code pointers.
+
+- **EU Data Act field catalog: the combined cruising-range UUID is confirmed against VW's official catalog (#465).** VW Group Datahub's published v2.0.0 continuous catalog confirms `153e8c40` as "Cruising range combined" (cluster "All Data, Breakdown"). The dictionary labels it correctly; the mapper, however, still wires it — from openWB's "primary range" naming — as a last-resort primary-range fallback (guarded for the electric-PHEV phantom, with a combustion-primary-PHEV residual), so re-grounding that alias against the catalog is tracked as follow-up. A new research note records the catalog (1569 UUID-keyed data points, 822 distinct names) and the current alias coverage. Documentation only; no field consumption changes. <!-- no-credit: maintainer doc note from VW Group Datahub's published 2.0.0 catalog -->
 
 ### Behoben / Fixed
 
