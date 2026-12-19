@@ -291,6 +291,7 @@
           "battery_nominal_kwh": "Batteriets märkkapacitet (kWh, för hälsotillstånd)",
           "fuel_tank_capacity": "Tankvolym (liter, för bränsle-%)",
           "stale_threshold_hours": "Data föråldrade efter (timmar)",
+          "confirm_timeout_s": "Tidsgräns för kommandobekräftelse (sekunder)",
           "enable_reverse_geocoding": "Omvänd geokodning (parkeringsadress)",
           "read_only_mode": "Skrivskyddat läge",
           "companion_wake_sleep": "Companion: väck skärmen för hämtning, släck efteråt",
@@ -330,6 +331,7 @@
         },
         "data_description": {
           "stale_threshold_hours": "Hur gammal bilens egen registreringstid får bli innan \"Data föråldrade\" och portalstatusen \"Föråldrad\" slår till. Standard är 24 timmar, intervall 1 till 168. Aldrig under 8 uppdateringsintervall. Reparationsmeddelandet om föråldrade data behåller sin egen nedre gräns på 72 timmar, så ett lägre värde utlöser det inte tidigare.",
+          "confirm_timeout_s": "Hur länge det väntas på att bilen bekräftar ett kommando för låsning, upplåsning, klimat eller laddning innan det rapporteras som obekräftat. Standard är 30 sekunder, intervall 15 till 300. Kommandot återvänder fortfarande i det ögonblick bilen bekräftar eller avvisar det, och skickas aldrig om. Ett högre värde förlänger bara väntetiden för en bil som är långsam att vakna.",
           "scan_interval": "Hur ofta data hämtas (minuter). Minimum: 3.",
           "spin": "S-PIN för dörrlåsning.",
           "enable_reverse_geocoding": "Skickar parkerings-GPS till OpenStreetMap Nominatim för att hämta gata/stad. Av som standard (integritet).",

@@ -291,6 +291,7 @@
           "battery_nominal_kwh": "Nominale accucapaciteit (kWh, voor State of Health)",
           "fuel_tank_capacity": "Tankinhoud (liter, voor brandstof %)",
           "stale_threshold_hours": "Gegevens verouderd na (uren)",
+          "confirm_timeout_s": "Time-out voor opdrachtbevestiging (seconden)",
           "enable_reverse_geocoding": "Reverse geocoding (parkeeradres)",
           "read_only_mode": "Alleen-lezen modus",
           "companion_wake_sleep": "Companion: scherm wekken om op te halen, daarna weer in slaap",
@@ -330,6 +331,7 @@
         },
         "data_description": {
           "stale_threshold_hours": "Hoe oud het eigen opnametijdstip van de auto mag worden voordat \"Gegevens verouderd\" en de portaalstatus \"Verouderd\" worden ingeschakeld. Standaard 24 uur, bereik 1 tot 168. Nooit minder dan 8 update-intervallen. De reparatiemelding voor verouderde gegevens houdt een eigen ondergrens van 72 uur aan, dus een lagere waarde activeert die niet eerder.",
+          "confirm_timeout_s": "Hoe lang wordt gewacht tot de auto een vergrendel-, ontgrendel-, klimaat- of laadopdracht bevestigt voordat deze als onbevestigd wordt gemeld. Standaard 30 seconden, bereik 15 tot 300. De opdracht keert nog steeds meteen terug zodra de auto deze bevestigt of weigert, en wordt nooit opnieuw verzonden. Een hogere waarde verlengt alleen de wachttijd voor een auto die traag wakker wordt.",
           "scan_interval": "Hoe vaak gegevens worden opgehaald (minuten). Minimum: 3.",
           "spin": "S-PIN voor deurvergrendeling.",
           "enable_reverse_geocoding": "Verzendt parkeer-GPS naar OpenStreetMap Nominatim om straat/stad te vinden. Standaard uit (privacy).",

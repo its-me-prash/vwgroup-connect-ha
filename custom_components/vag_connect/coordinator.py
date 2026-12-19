@@ -3241,6 +3241,14 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             except Exception as exc:  # noqa: BLE001
                 _LOGGER.debug("test-cohort apply skipped (%s)", type(exc).__name__)
 
+            # #2756 — push the per-entry command-confirmation timeout to the
+            # primary client (VW/Audi BFF only; a no-op for brands without the
+            # confirm loop). fail-soft, idempotent.
+            try:
+                self._apply_confirm_timeout()
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.debug("confirm-timeout apply skipped (%s)", type(exc).__name__)
+
             # v4.7.11 (#465/#632/#966) — arm the opt-in vw.de credential-relogin
             # flag on the website-authproxy connector(s). Runs after both arm
             # paths; idempotent, fail-soft.
@@ -4744,6 +4752,39 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         if getattr(self._cariad_client, "_eu_portal", None) is not None:
             return "eu_data_act"
         return str(data.get(CONF_BRAND, "")) or "primary"
+
+    def _apply_confirm_timeout(self) -> None:
+        """#2756 (@TheCableGuy99) — set the command-confirm poll count on the
+        primary client from the per-entry timeout (seconds). VW/Audi BFF only:
+        a client without ``_confirm_attempts`` (SEAT/CUPRA, portal-only) is
+        skipped. The seconds->attempts conversion lives here, where the real 3 s
+        poll interval applies, so the hot confirm loop stays a plain range().
+        Read from ``entry.data`` (the options listener folds options into data)."""
+        import math  # noqa: PLC0415
+
+        from .cariad.api.vw_eu import _BFF_CONFIRM_SLEEP_S  # noqa: PLC0415
+        from .const import (  # noqa: PLC0415
+            CONF_CONFIRM_TIMEOUT_S,
+            DEFAULT_CONFIRM_TIMEOUT_S,
+            MAX_CONFIRM_TIMEOUT_S,
+            MIN_CONFIRM_TIMEOUT_S,
+        )
+
+        client = self._cariad_client
+        if client is None or not hasattr(client, "_confirm_attempts"):
+            return
+        raw = self.entry.data.get(CONF_CONFIRM_TIMEOUT_S, DEFAULT_CONFIRM_TIMEOUT_S)
+        try:
+            timeout_s = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            timeout_s = float(DEFAULT_CONFIRM_TIMEOUT_S)
+        if not math.isfinite(timeout_s):
+            timeout_s = float(DEFAULT_CONFIRM_TIMEOUT_S)
+        # Clamp to the option's own bounds so a value that bypassed the UI
+        # selector (a config import, a hand-edited entry) cannot make the confirm
+        # window absurdly short or long. The UI already enforces this range.
+        timeout_s = min(max(timeout_s, MIN_CONFIRM_TIMEOUT_S), MAX_CONFIRM_TIMEOUT_S)
+        client._confirm_attempts = max(1, math.ceil(timeout_s / _BFF_CONFIRM_SLEEP_S))
 
     async def _apply_test_cohort(self) -> None:
         """#923 — wire the opt-in test-cohort flag to the vw.de connector(s) and

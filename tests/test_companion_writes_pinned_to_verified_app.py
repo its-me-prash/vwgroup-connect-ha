@@ -200,7 +200,10 @@ def test_app_request_status_shows_why_commands_are_off() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("version", "enabled"), [("4.8.1", True), ("4.6.4", True), ("4.7.0", False), ("9.9.9", False)])
+@pytest.mark.parametrize(
+    ("version", "enabled"),
+    [("4.12.3", True), ("4.8.1", True), ("4.6.4", True), ("4.13.0", False), ("4.7.0", False), ("9.9.9", False)],
+)
 async def test_commands_enabled_follows_the_per_command_listing(version, enabled) -> None:
     # 4.8.1 is listed per command, not in the preset: the App request status
     # sensor's commands_enabled must say what the command gate does.
