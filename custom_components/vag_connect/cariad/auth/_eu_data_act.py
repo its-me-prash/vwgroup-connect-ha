@@ -2245,9 +2245,14 @@ def _parse_pers_location(value: Any) -> tuple[float | None, float | None]:
     return (None, None)
 
 
+def _whole_number(raw: Any) -> bool:
+    """True for an integer reading (``50800000`` / ``"50800000"``), not ``"50.8"``."""
+    return re.fullmatch(r"[+-]?[0-9]+", str(raw).strip()) is not None
+
+
 def _coord_pair(lat_raw: Any, lon_raw: Any) -> tuple[float | None, float | None]:
     """#2742/#2706 — validate two SEPARATE scalar coordinate leaves into a
-    ``(lat, lon)``.
+    ``(lat, lon)`` in degrees.
 
     The structured (``location.latitude.value`` + ``location.longitude.value``)
     and flat (``latitude``/``longitude``) continuous-export position forms ship
@@ -2255,15 +2260,27 @@ def _coord_pair(lat_raw: Any, lon_raw: Any) -> tuple[float | None, float | None]
     Same acceptance rule as :func:`_parse_pers_location`: a well-formed, in-range
     pair that is not the ``0,0`` null-island, else ``(None, None)``.
 
-    Conservative by design. The reporters masked the coordinate VALUES, so the
-    exact on-wire encoding is inferred; a wrongly-scaled value (e.g. microdegrees)
-    falls outside ``[-90,90]`` / ``[-180,180]`` and is dropped, so a wrong encoding
-    yields NO fix rather than a wrong pin.
+    Integer MICRODEGREES are scaled to degrees first. Confirmed on one raw ID.7
+    export (#2742, @VasekCZ81): both structured leaves were 8-digit integers that
+    matched the parked position once divided by 1,000,000. VW's 2.0.0 catalog
+    agrees: it types those leaves as ``int`` and gives its ``Latitude`` /
+    ``Longitude`` points the unit ``microdegrees``. [Inference] for the flat
+    lower-case leaves, whose raw values nobody has shown yet.
+
+    Only a pair of WHOLE numbers that cannot be degrees is scaled, and both axes
+    together, so a decimal-degree pair is read as before. Whatever is still out
+    of range after scaling is dropped: an unknown encoding yields no fix.
     """
     lat = _to_float(lat_raw)
     lon = _to_float(lon_raw)
     if lat is None or lon is None:
         return (None, None)
+    if (
+        (abs(lat) > 90.0 or abs(lon) > 180.0)
+        and _whole_number(lat_raw)
+        and _whole_number(lon_raw)
+    ):
+        lat, lon = lat / 1_000_000, lon / 1_000_000
     if (
         -90.0 <= lat <= 90.0
         and -180.0 <= lon <= 180.0
@@ -7252,8 +7269,8 @@ def map_dataset_to_vehicle_data(
     # SAME latitude/longitude the device_tracker already reads, FILL-IF-EMPTY so
     # ``persLocation`` and the brand-native / vw.de channels keep winning. The
     # guards are the persLocation ones (float, in-range, not 0/0, via
-    # ``_coord_pair``): the reporters masked the coordinate VALUES, so the encoding
-    # is inferred and a wrongly-scaled value is dropped rather than placed. The
+    # ``_coord_pair``, which also scales the integer microdegrees an ID.7 sends);
+    # a value in any other scale is dropped rather than placed. The
     # structured form is additionally gated on its own validity flag. Redaction is
     # inherited — these feed d.latitude/d.longitude, which diagnostics already
     # redact for the persLocation pin (the key-name ``_GPS_KEYS`` scrub), so

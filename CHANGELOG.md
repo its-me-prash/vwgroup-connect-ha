@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **ID.7: the EU Data Act position now reaches the map (#2742).** The `device_tracker` added in 5.16.0 stayed empty on an ID.7 although the export carried a valid position. The car sends `location.latitude.value` / `location.longitude.value` as integer microdegrees, and the range check dropped them. A pair of whole numbers that is out of range as degrees is now read as microdegrees, both axes together; decimal-degree values are read as before, and anything still out of range after scaling is dropped. Grounded on one raw ID.7 export and on VW's 2.0.0 catalog, which gives `Latitude` / `Longitude` the unit `microdegrees`. The flat `latitude` / `longitude` form shares the check, but no raw value of it has been seen yet. The heading is unchanged. Thanks to @Garyabarker1981-design for the request and @VasekCZ81 for the raw-export check and the fix.
+
 ## [5.16.0] - 2026-12-19 — "On the map / Auf der Karte"
 
 ### Hinzugefügt / Added
