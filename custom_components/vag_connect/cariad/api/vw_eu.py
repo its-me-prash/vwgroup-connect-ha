@@ -638,6 +638,13 @@ class VWEUClient(CariadBaseClient):
         # ``get_vehicles``) and ``command_wake``'s MBB fallback.
         from .._home_region import HomeRegionCache  # noqa: PLC0415
         self._home_region_cache: HomeRegionCache = HomeRegionCache()
+        # #2756 (@TheCableGuy99) — how many pendingrequests polls the command
+        # confirm loop runs before reporting unconfirmed. Default is the fixed
+        # 10 (x 3 s = 30 s); the coordinator raises it from the user's seconds
+        # option (CONF_CONFIRM_TIMEOUT_S) for cars that wake slowly. Read in
+        # ``_await_bff_command`` via getattr so a test that builds the client with
+        # ``__new__`` (bypassing this init) falls back to the module default.
+        self._confirm_attempts: int = _BFF_CONFIRM_ATTEMPTS
 
     def _base_for_vin(self, vin: str) -> str:
         """v2.1.0 — return per-VIN base URL or default ``_BASE``.
@@ -3550,8 +3557,11 @@ class VWEUClient(CariadBaseClient):
         request_id = _bff_request_id(resp)
         if not request_id:
             return
+        # #2756 — poll count comes from the per-entry confirm timeout the
+        # coordinator set (getattr fallback for __new__ test clients).
+        attempts = getattr(self, "_confirm_attempts", _BFF_CONFIRM_ATTEMPTS)
         saw_in_progress = False
-        for _ in range(_BFF_CONFIRM_ATTEMPTS):
+        for _ in range(attempts):
             await asyncio.sleep(_BFF_CONFIRM_SLEEP_S)
             try:
                 pend = await self._get(
@@ -3593,7 +3603,7 @@ class VWEUClient(CariadBaseClient):
             raise VehicleCommandError(
                 "command",
                 "the vehicle did not confirm the command within "
-                f"{int(_BFF_CONFIRM_ATTEMPTS * _BFF_CONFIRM_SLEEP_S)}s "
+                f"{int(attempts * _BFF_CONFIRM_SLEEP_S)}s "
                 "(it may be asleep or unreachable)",
             )
         return  # never listed → keep the old optimistic-accept behaviour

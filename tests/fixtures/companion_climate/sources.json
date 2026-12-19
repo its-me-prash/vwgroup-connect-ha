@@ -120,5 +120,19 @@
     "original_file": "vag_connect_ui_main_charge_climate_on.xml",
     "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
     "note": "VW ID.3 2021, We Connect 4.12.3, German. Vehicle overview while charging; Climate tile 'Vorklimatisierung. An.'. Committed as uploaded; texts checked, no identifying data."
+  },
+  {
+    "fixture": "vw_4123_en_climate_idle.xml",
+    "contributor": "frnkmrn",
+    "original_file": "vw_climate.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3, We Connect 4.12.3, English. Idle Air Conditioning sheet: clickable Start view in cta_button_compose_view. Town in the outside temperature redacted."
+  },
+  {
+    "fixture": "vw_4123_en_climate_running.xml",
+    "contributor": "frnkmrn",
+    "original_file": "vw_climate_running.xml",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "VW ID.3, We Connect 4.12.3, English. Air Conditioning sheet while running: row 'Activated', call to action 'Stop'. Town in the outside temperature redacted."
   }
 ]

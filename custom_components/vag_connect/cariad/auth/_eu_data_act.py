@@ -1965,6 +1965,19 @@ def _walk_fields(
             best[climate_name] = ("", float("-inf"), False, False, False)
             if _contested_out is not None:
                 _contested_out[climate_name] = set(climate_candidates)
+    # #2744 — the climate ETA (``remaining_climate_time``) belongs to a specific
+    # climate reading. When the portal ships several conflicting ETAs with no
+    # resolvable newest (no own per-point time), the no-timestamp last-wins
+    # fallback picks one by ARRAY ORDER, so the same records in a different
+    # export order read 0 min vs 25 min (ID.Buzz, #2744). Withhold a contested
+    # ETA (retain an empty leaf) so the field reads unavailable instead of
+    # flipping with list order — the same ambiguity-over-guess rule already
+    # applied to ``climatisation_state`` just above. A unanimous or
+    # mode-resolved ETA is not contested and still shows.
+    if _contested_out is not None:
+        for _eta in ("remaining_climate_time", "remaining_climatisation_time"):
+            if len(_contested_out.get(_eta, ())) > 1 and _eta in best:
+                best[_eta] = ("", float("-inf"), False, False, False)
     if _uuid_out is not None:
         # #2204 — only the keys of the points that sent the value the row shows,
         # taken after the #1088 mode pass above, which can change that value.

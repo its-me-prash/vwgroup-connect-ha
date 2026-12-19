@@ -291,6 +291,7 @@
           "battery_nominal_kwh": "Capacité nominale de la batterie (kWh, pour l'état de santé)",
           "fuel_tank_capacity": "Capacité du réservoir (litres, pour % carburant)",
           "stale_threshold_hours": "Données périmées après (heures)",
+          "confirm_timeout_s": "Délai de confirmation des commandes (secondes)",
           "enable_reverse_geocoding": "Géocodage inverse (adresse de stationnement)",
           "read_only_mode": "Mode lecture seule",
           "companion_wake_sleep": "Companion : réveiller l'écran pour interroger, puis le rendormir",
@@ -330,6 +331,7 @@
         },
         "data_description": {
           "stale_threshold_hours": "Âge maximal de l'horodatage de saisie du véhicule avant que « Données périmées » et l'état du portail « Périmé » ne s'activent. Par défaut 24 heures, de 1 à 168. Jamais moins de 8 intervalles de mise à jour. La réparation pour données périmées garde son propre seuil minimal de 72 heures : une valeur plus basse ne la déclenche donc pas plus tôt.",
+          "confirm_timeout_s": "Temps d'attente de la confirmation par le véhicule d'une commande de verrouillage, déverrouillage, climatisation ou charge avant qu'elle ne soit signalée comme non confirmée. Par défaut 30 secondes, de 15 à 300. La commande est toujours renvoyée dès que le véhicule la confirme ou la refuse, et n'est jamais réémise. Une valeur plus élevée ne fait que prolonger l'attente pour un véhicule lent à se réveiller.",
           "scan_interval": "Fréquence de mise à jour (minutes). Minimum: 3.",
           "spin": "S-PIN pour le verrouillage des portes.",
           "enable_reverse_geocoding": "Envoie le GPS de stationnement à OpenStreetMap Nominatim pour obtenir rue/ville. Désactivé par défaut (confidentialité).",

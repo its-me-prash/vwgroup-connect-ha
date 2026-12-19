@@ -42,7 +42,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, AsyncIterator, Awaitable, Callable
 
-from .presets import app_version_listed
+from .presets import CLIMATE_APP_VERSIONS, app_version_listed
 from .resources import (
     DATA_UNAVAILABLE,
     StringResources,
@@ -60,12 +60,9 @@ _LOGGER = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from .channel import CompanionChannel
 
-# Commands are mapped against these builds only (4.6.4: the same sheet ids in
-# the 4.6.4 dumps; not yet sent to a car on 4.6.4). Reads keep the preset's own
-# version set; a tap on another build's sheet is not assumed to be safe.
-# 4.8.1 (2026-10-17, Tiguan, live): Start/Stop, the dial on start and on a
-# running air conditioning, and window heating alone through the mode picker.
-CLIMATE_APP_VERSIONS: tuple[str, ...] = ("4.8.1", "4.6.4", "4.3.2")
+# Commands are mapped against ``CLIMATE_APP_VERSIONS`` (defined in ``presets``
+# so ``CompanionChannel.writes_enabled`` and ``ClimateController._gate`` share
+# one source of truth). Reads keep the preset's own version set.
 
 DIAL_MIN_C = 15.5  # rendered "LO"
 DIAL_MAX_C = 30.0  # rendered "HI"
@@ -144,12 +141,11 @@ def _inside(node: UiNode, box: tuple[int, int, int, int]) -> bool:
     return left <= n_left <= n_right <= right and top <= n_top <= n_bottom <= bottom
 
 
-# 4.12.3 call-to-action labels, German only: that is the only language captured
-# (#968, @donjo3). "Start" is evidenced idle, "Stopp" evidenced while the air
-# conditioning ran. A guessed English "Stop" is deliberately absent: an unknown
-# label leaves the sheet without Start AND Stop, and every command refuses.
+# 4.12.3 call-to-action labels: German ("Start" / "Stopp", #968 @donjo3) and
+# English ("Start" / "Stop", live ID.3 capture). An unknown label leaves the
+# sheet without Start AND Stop, and every command refuses.
 _COMPOSE_START_LABEL = "start"
-_COMPOSE_STOP_LABEL = "stopp"
+_COMPOSE_STOP_LABELS: frozenset[str] = frozenset({"stopp", "stop"})
 
 
 def _compose_cta(nodes: list[UiNode]) -> tuple[UiNode | None, str]:
@@ -157,8 +153,8 @@ def _compose_cta(nodes: list[UiNode]) -> tuple[UiNode | None, str]:
 
     #968 (@donjo3, ID.3, We Connect 4.12.3): ``cta_start`` / ``cta_stop`` are
     gone. The call to action is a clickable Compose view without an id inside
-    ``cta_button_compose_view``, labelled "Start" (idle) or "Stopp" (running).
-    Anything else, or a second clickable view in the container, gives
+    ``cta_button_compose_view``, labelled "Start" (idle) or "Stopp"/"Stop"
+    (running). Anything else, or a second clickable view in the container, gives
     ``(None, "")``.
     """
     box = _find(nodes, "cta_button_compose_view")
@@ -171,6 +167,19 @@ def _compose_cta(nodes: list[UiNode]) -> tuple[UiNode | None, str]:
     if len(label) != 1:
         return None, ""
     return inside[0], label[0].text.strip().casefold()
+
+
+def _compose_ac_state(nodes: list[UiNode], strings: StringResources) -> bool | None:
+    """Air conditioning state from the 4.12.3 Compose menu card, or None."""
+    card = _find(nodes, "clima_menu_card_compose_view")
+    if card is None or card.bounds is None:
+        return None
+    for n in nodes:
+        if n.text and _inside(n, card.bounds):
+            state = climate_function_state(n.text, strings)
+            if state is not None:
+                return state
+    return None
 
 
 def read_sheet(nodes: list[UiNode]) -> ClimaSheet:
@@ -187,7 +196,7 @@ def read_sheet(nodes: list[UiNode]) -> ClimaSheet:
         node, label = _compose_cta(nodes)
         if label == _COMPOSE_START_LABEL:
             sheet.start = node
-        elif label == _COMPOSE_STOP_LABEL:
+        elif label in _COMPOSE_STOP_LABELS:
             sheet.stop = node
     if sheet.pick is not None and sheet.pick.bounds is not None:
         title = next(
@@ -806,6 +815,9 @@ class ClimateController:
             return climate_function_state(desc.text, self._strings)
         if _find(nodes, "window_heating_title") is not None:
             return True
+        compose_state = _compose_ac_state(nodes, self._strings)
+        if compose_state is not None:
+            return compose_state
         shown = climate_mode_is_window_heating(sheet.pick_title, self._strings)
         return None if shown is None else not shown
 
@@ -818,6 +830,9 @@ class ClimateController:
         # air conditioning mode; otherwise the row's title names the mode.
         if _find(nodes, "window_heating_title") is not None:
             return True
+        compose_state = _compose_ac_state(nodes, self._strings)
+        if compose_state is not None:
+            return compose_state
         return climate_mode_is_window_heating(sheet.pick_title, self._strings) is not True
 
     async def _tap_command(self, node: UiNode) -> None:
