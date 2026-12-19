@@ -106,7 +106,7 @@ def test_battery_actions_and_climate_are_pinned_to_the_verified_builds() -> None
         # 4.8.1 verified live on 2026-10-17, command by command.
         assert specs[action].app_versions == ("4.8.1", "4.6.4", "4.3.2"), action
     assert CHARGE_TARGET_APP_VERSIONS == ("4.8.1", "4.6.4", "4.3.2")
-    assert CLIMATE_APP_VERSIONS == ("4.8.1", "4.6.4", "4.3.2")
+    assert CLIMATE_APP_VERSIONS == ("4.12.3", "4.8.1", "4.6.4", "4.3.2")
 
 
 @pytest.mark.asyncio

@@ -1160,13 +1160,22 @@ _VW = BrandPreset(
 # the #968 captures. Appended rather than written into the literal above so the
 # climate and charging command maps stay independent of each other. They are
 # executed by ``companion.climate.ClimateController``, which walks the sheet
-# and reads every step back; ``climate.CLIMATE_APP_VERSIONS`` arms them.
+# and reads every step back; ``CLIMATE_APP_VERSIONS`` arms both the controller
+# and ``CompanionChannel.writes_enabled``.
+#
+# Commands are mapped against these builds only (4.6.4: the same sheet ids in
+# the 4.6.4 dumps; not yet sent to a car on 4.6.4). Reads keep the preset's own
+# version set; a tap on another build's sheet is not assumed to be safe.
+# 4.8.1 (2026-10-17, Tiguan, live): Start/Stop, the dial on start and on a
+# running air conditioning, and window heating alone through the mode picker.
+# 4.12.3 (2026-12-18, ID.3, English, live): Start/Stop and dial on start.
+CLIMATE_APP_VERSIONS: tuple[str, ...] = ("4.12.3", "4.8.1", "4.6.4", "4.3.2")
 _VW_CLIMATE_ACTIONS = (
-    ActionSelector(action="start_climate", resource_id="cta_start"),
-    ActionSelector(action="stop_climate", resource_id="cta_stop"),
-    ActionSelector(action="start_window_heating", resource_id="cta_start"),
-    ActionSelector(action="stop_window_heating", resource_id="cta_stop"),
-    ActionSelector(action="set_climate_temperature", resource_id="clima_compose_view"),
+    ActionSelector(action="start_climate", resource_id="cta_start", app_versions=CLIMATE_APP_VERSIONS),
+    ActionSelector(action="stop_climate", resource_id="cta_stop", app_versions=CLIMATE_APP_VERSIONS),
+    ActionSelector(action="start_window_heating", resource_id="cta_start", app_versions=CLIMATE_APP_VERSIONS),
+    ActionSelector(action="stop_window_heating", resource_id="cta_stop", app_versions=CLIMATE_APP_VERSIONS),
+    ActionSelector(action="set_climate_temperature", resource_id="clima_compose_view", app_versions=CLIMATE_APP_VERSIONS),
 )
 _VW = replace(_VW, actions=_VW.actions + _VW_CLIMATE_ACTIONS)
 
