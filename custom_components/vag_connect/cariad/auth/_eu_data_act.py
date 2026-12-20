@@ -6995,6 +6995,23 @@ def map_dataset_to_vehicle_data(
         d.electric_range_km = None
         dist_src.pop("electric_range_km", None)
 
+    # #1970 restfall — symmetric to the electric guard above. A combustion-PRIMARY
+    # PHEV (engine_type names a combustion token, or a secondary range + fuel imply
+    # one) that ships ONLY the combined UUID lands that figure on
+    # combustion_range_km the same way an electric-primary PHEV lands it on
+    # electric_range_km. Combined != the combustion range whenever an electric part
+    # exists, so clear the phantom; range_km already carries the combined figure.
+    # Key off the SOURCE and on electric evidence: a pure-combustion car has no
+    # electric evidence, and there combined == combustion, so it is kept untouched.
+    if (
+        _electric_evidence
+        and d.combustion_range_km is not None
+        and dist_src.get("combustion_range_km")
+        == "153e8c40-4c6c-3c17-a11b-0ecc35d55b81"
+    ):
+        d.combustion_range_km = None
+        dist_src.pop("combustion_range_km", None)
+
     # #1970 — name the leaf the electric range came from. ``_record`` only runs
     # for reads with ``record_as``, and this attribute is assigned from four
     # chains (primary, secondary, headline, export) through ``dist_src``. The
