@@ -59,6 +59,24 @@ def test_pure_combustion_car_keeps_its_combined_as_combustion_range() -> None:
     assert d.electric_range_km is None
 
 
+def test_combined_on_combustion_with_a_real_electric_range_is_kept() -> None:
+    """Boundary against over-reach. In the fuel-reserve shape the combustion
+    range reads 0, so the combined value equals the electric one and sits in the
+    combustion slot while the secondary leaf fills the electric range. Because a
+    real electric range IS present, this combined value is the carrier the cache
+    heal (test_1970_cached_combined_range_heal) relies on, not a lone phantom, so
+    the guard must leave combustion_range_km alone. Only a combined phantom with
+    NO electric range is cleared."""
+    d = _map({
+        _COMBINED: "34",
+        "estimatedcruisingrangesecondary.value": "34",
+        "fuel_level": "5",
+        "battery_level_HV.value": "50",
+    })
+    assert d.electric_range_km == 34
+    assert d.combustion_range_km == 34
+
+
 def test_combustion_primary_from_a_named_leaf_survives() -> None:
     """A combustion-primary PHEV whose combustion range comes from a REAL named
     leaf (not the combined UUID) must NOT be zeroed — source, not value, decides."""

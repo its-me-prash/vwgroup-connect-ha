@@ -7003,8 +7003,14 @@ def map_dataset_to_vehicle_data(
     # exists, so clear the phantom; range_km already carries the combined figure.
     # Key off the SOURCE and on electric evidence: a pure-combustion car has no
     # electric evidence, and there combined == combustion, so it is kept untouched.
+    # Guarded on electric_range_km being UNSET: when a real electric range is
+    # present (the fuel-reserve shape of test_1970_cached_combined_range_heal,
+    # where combustion reads 0 so the combined value equals the electric one and
+    # the secondary leaf fills electric), the combined figure sitting in the
+    # combustion slot is the carrier the cache heal relies on, not a lone phantom.
     if (
         _electric_evidence
+        and d.electric_range_km is None
         and d.combustion_range_km is not None
         and dist_src.get("combustion_range_km")
         == "153e8c40-4c6c-3c17-a11b-0ecc35d55b81"
