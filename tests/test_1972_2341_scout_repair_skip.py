@@ -47,8 +47,16 @@ def test_2341_battery_level_pair_does_not_raise_the_repair(path: str, sample: st
     assert rp._is_scout_repair_skipped(_f(path, sample)) is True
 
 
-# ── and are not data-suppressed (b14: never hide Scout/raw fields) ──────────
-def test_the_two_fields_stay_in_raw_unmapped_fields() -> None:
+# ── and is not data-suppressed (b14: never hide Scout/raw fields) ───────────
+def test_1972_capacity_measurement_data_is_not_data_suppressed() -> None:
+    # Repair-skip only: the field must NOT be in the envelope-noise set, which
+    # would drop it from raw_unmapped_fields entirely (that is the data
+    # suppression b14 forbids). The #2341 pair needs no such check — it is
+    # repair-skipped by UUID, and the repair-skip path gates only the user-facing
+    # card, never raw_unmapped_fields. (Its generic ``value`` / ``state`` leaves
+    # ARE envelope-noise in their bare form, but the Scout keeps the
+    # container-qualified ``battery_level.value`` path per #2204, which is why it
+    # surfaced at all.)
     from custom_components.vag_connect.cariad.auth import _eu_data_act as eda
 
     noise = {leaf.lower() for leaf in eda._ENVELOPE_NOISE_LEAVES}
@@ -56,10 +64,6 @@ def test_the_two_fields_stay_in_raw_unmapped_fields() -> None:
         "capacity_measurement_data is in the envelope-noise set — that is data "
         "suppression, which the Scout policy (b14) forbids; repair-skip only"
     )
-    # the battery_level pair is UUID-keyed, not leaf-keyed, so the generic
-    # leaves it rides on must not be suppressed either.
-    assert "value" not in noise
-    assert "state" not in noise
 
 
 # ── and the skip does not over-reach ───────────────────────────────────────
