@@ -1319,7 +1319,7 @@ _MAPPED_UUIDS: frozenset[str] = frozenset({
     "0a18a053-b4b0-3db1-be44-a6c5dba629b1",  # SoC fallback (Skoda-ish per openWB)
     "f89ed652-d104-3fa6-b7e2-ab7543309e7b",  # SoC fallback
     "506cb83e-f99f-3af3-bbeb-0429b69a78d9",  # SoC fallback
-    "153e8c40-4c6c-3c17-a11b-0ecc35d55b81",  # range (primary per openWB — we lacked it)
+    "153e8c40-4c6c-3c17-a11b-0ecc35d55b81",  # cruising_range_combined (catalogue v2.0.0; openWB mislabels it "primary")
     "41c0805c-43e5-313e-9dfb-356cb8d20f7c",  # odometer (primary per openWB)
     "30cc36fd-71ca-3c09-9296-e94ebd47bd2b",  # odometer fallback
 })
@@ -3816,10 +3816,18 @@ def map_dataset_to_vehicle_data(
         # v2.17.4 — MEB/ID.x ships the primary range as a UUID-only "value" point.
         # The engine-type logic below still routes it correctly (electric on a
         # BEV, combustion on a PHEV), so wiring it here needs no orientation care.
-        # v2.29.x — 153e8c40 is openWB's PRIMARY range UUID (tried before
-        # 0ca40e18); we only had the fallback. Both are last-resort after names.
-        "153e8c40-4c6c-3c17-a11b-0ecc35d55b81",
+        # 153e8c40 is the catalogue's "cruising_range_combined" (v2.0.0, cluster
+        # "All Data, Breakdown"), NOT a primary-range UUID — openWB mislabels it
+        # "primary". 0ca40e18 ("Value of the primary range") is the genuine primary
+        # UUID and is tried FIRST: when a car ships both, the real primary range
+        # must win, otherwise the combined figure fills the slot and the #1970
+        # guards below then clear it as a phantom, losing the real primary. The
+        # combined UUID stays as the final fallback on purpose: on a BEV combined ==
+        # the electric range, so it fills the (electric) primary slot (pinned by the
+        # test_1970 BEV cases); on a PHEV it is a combined phantom cleared by G2/G3.
+        # Both come after the named leaves.
         "0ca40e18-0564-3eda-bcc0-7aee9ef44f04",
+        "153e8c40-4c6c-3c17-a11b-0ecc35d55b81",
     )
     primary_raw = _to_int(_pri_raw_val)
     # Scout #1803/#1795 — the companion governs the value only when it actually
@@ -6995,25 +7003,32 @@ def map_dataset_to_vehicle_data(
         d.electric_range_km = None
         dist_src.pop("electric_range_km", None)
 
-    # #1970 restfall — symmetric to the electric guard above. A combustion-PRIMARY
-    # PHEV (engine_type names a combustion token, or a secondary range + fuel imply
-    # one) that ships ONLY the combined UUID lands that figure on
-    # combustion_range_km the same way an electric-primary PHEV lands it on
-    # electric_range_km. Combined != the combustion range whenever an electric part
-    # exists, so clear the phantom; range_km already carries the combined figure.
-    # Key off the SOURCE and on electric evidence: a pure-combustion car has no
-    # electric evidence, and there combined == combustion, so it is kept untouched.
-    # Guarded on electric_range_km being UNSET: when a real electric range is
-    # present (the fuel-reserve shape of test_1970_cached_combined_range_heal,
-    # where combustion reads 0 so the combined value equals the electric one and
-    # the secondary leaf fills electric), the combined figure sitting in the
-    # combustion slot is the carrier the cache heal relies on, not a lone phantom.
+    # #1970 restfall — symmetric to the electric guard above, extended to the
+    # combined != combustion shape (re-grounding follow-up). A
+    # combustion-PRIMARY PHEV (engine_type names a combustion token, or a secondary
+    # range + fuel imply one) that ships the combined UUID as its primary lands that
+    # figure on combustion_range_km the same way an electric-primary PHEV lands it on
+    # electric_range_km. Clear it whenever the car shows electric evidence AND the
+    # combined figure is not the real combustion range:
+    #   * electric_range_km is None  -> a lone combined phantom (the original case), or
+    #   * electric_range_km is set but != combustion_range_km -> the combined SUM sits
+    #     in the combustion slot while a real secondary fills electric (e.g. combined
+    #     600, secondary 50) — a phantom too, so clear it.
+    # KEEP only when combustion_range_km == electric_range_km: that is the fuel-reserve
+    # carrier (test_1970_cached_combined_range_heal) where combustion reads 0, so the
+    # combined value equals the electric one and the secondary leaf fills electric —
+    # there the combined figure is the carrier the cache heal relies on, not a lone
+    # phantom. range_km already carries the combined figure either way. A pure-
+    # combustion car has no electric evidence, so it is never touched.
     if (
         _electric_evidence
-        and d.electric_range_km is None
         and d.combustion_range_km is not None
         and dist_src.get("combustion_range_km")
         == "153e8c40-4c6c-3c17-a11b-0ecc35d55b81"
+        and (
+            d.electric_range_km is None
+            or d.electric_range_km != d.combustion_range_km
+        )
     ):
         d.combustion_range_km = None
         dist_src.pop("combustion_range_km", None)

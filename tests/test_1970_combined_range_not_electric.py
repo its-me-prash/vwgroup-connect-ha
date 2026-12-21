@@ -86,3 +86,21 @@ def test_combustion_primary_phev_with_secondary_is_unchanged() -> None:
     })
     assert d.combustion_range_km == 380
     assert d.electric_range_km == 20
+
+
+def test_real_primary_uuid_wins_over_combined_in_chain_a() -> None:
+    """Re-grounding follow-up: 0ca40e18 ("Value of the
+    primary range") must be tried BEFORE the combined UUID 153e8c40 in the primary
+    chain. A PHEV that ships BOTH its real primary range (0ca40e18 = 50) and the
+    combined figure (153e8c40 = 500) must keep the real 50, not pick the combined
+    500 and then lose it to the fuel guard (G2). FAILS BEFORE THE REORDER:
+    electric_range_km was None."""
+    d = _map({
+        _COMBINED: "500",
+        _PRIMARY: "50",
+        "fuel_level": "40",
+        "battery_level_HV.value": "50",
+    })
+    assert d.electric_range_km == 50
+    assert d.field_source_leaf.get("electric_range_km") == _PRIMARY
+    assert d.range_km == 500  # headline is the combined total (chain B unchanged)
