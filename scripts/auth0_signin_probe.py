@@ -429,6 +429,26 @@ def main() -> None:
     except Exception:  # noqa: BLE001
         pass
 
+    if not route.catchable:
+        scheme = urllib.parse.urlparse(route.redirect_uri).scheme or "the app"
+        print(
+            f"\n  NOTE — {brand} uses the native {scheme}:// app-scheme callback,\n"
+            f"  which a desktop browser cannot open: after you sign in, the page\n"
+            f"  ends by trying to launch {scheme}://… and fails (no handler). The\n"
+            f"  authorization code is in that final redirect. To capture it:\n"
+            f"    a) Before signing in, open DevTools (F12) → Network, and tick\n"
+            f"       'Preserve log'.\n"
+            f"    b) Sign in. When the page tries to open {scheme}://…, the\n"
+            f"       browser blocks it — that is expected, not an error.\n"
+            f"    c) In the Network list find the last redirect whose Location\n"
+            f"       starts with {scheme}://, or the blocked {scheme}:// entry\n"
+            f"       itself, and copy the whole {scheme}://…?code=…&state=… value.\n"
+            f"    d) Paste it at the prompt below.\n"
+            f"  If the sign-in never reaches that redirect (the passcode submit\n"
+            f"  only reloads the form), there is nothing to capture — say so on\n"
+            f"  the issue, because that outcome is itself the result we need."
+        )
+
     code = _catch_code(route.redirect_uri)
     if not code:
         pasted = input(
