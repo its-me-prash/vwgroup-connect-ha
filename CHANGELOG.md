@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.17.0b1] - 2026-12-21 — "Škoda controls on the official key / Škoda-Steuerung über den offiziellen Schlüssel"
+
 ### Geändert / Changed
 
 - **The e-tron fuel-tank-percentage field no longer raises a repeat Scout repair (#1972).** `capacity_measurement_data` is the portal's fuel-tank level in percent, but the only car to report it is a battery-electric e-tron S, where it reads `1` and means nothing on a car with no tank. Mapping it as a fuel sensor safely needs one combustion or plug-in-hybrid report that can be checked against the car's own gauge, and none has arrived. The field now stops prompting a battery-electric car to hand-file an already-known-useless reading, but it stays visible in `raw_unmapped_fields` and the diagnostics, and #1972 stays open as the combustion-validation question. Thanks to @RWSF74 for the report.
