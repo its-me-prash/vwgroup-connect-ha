@@ -4401,6 +4401,11 @@ class TestButtonCapabilityGating:
         # suite doesn't also spawn the EU-Data-Act portal buttons on a truthy
         # bare MagicMock (those are exercised in TestDataActPortalButtonGating).
         coord.has_data_act_portal_channel = MagicMock(return_value=False)
+        # #2765 — pin the Skoda official-command capability gate to None so this
+        # non-skoda suite doesn't short-circuit the real ``command_capability_supported``
+        # on a truthy bare MagicMock (the real gate returns None for a non-portal
+        # entry; the gate itself is exercised in test_2765_*).
+        coord._skoda_official_command_capability = MagicMock(return_value=None)
         coord.vehicles = {"VIN1": {"vin": "VIN1", "model": "Born"}}
         coord.vehicle_capabilities = {"VIN1": caps} if caps else {}
         # v1.13.0 (#56 Phase 3) — entry.data["brand"] is what
