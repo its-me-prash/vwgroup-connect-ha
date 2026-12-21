@@ -46,6 +46,21 @@ Re-grounding the openWB-derived range aliases against the catalog — in
 particular removing or relocating `153e8c40` from the primary-range fallback —
 is tracked as follow-up. No field consumption is changed in this release.
 
+> **Update 2026-12-21 (re-grounded against the live catalog).** The
+> combustion-primary residual above was closed in #1970: a guard symmetric to the
+> electric one clears the combined phantom from `combustion_range_km` on a PHEV
+> (`tests/test_1970_combined_range_not_combustion.py`). **Removing** `153e8c40`
+> from the primary-range `first_src` is ruled out — on a combined-only BEV the
+> combined figure *is* the electric range, so that fallback is the BEV's only
+> electric-range source (pinned by
+> `test_1970_combined_range_not_electric::test_a_pure_bev_still_gets_its_electric_range`
+> and the `vehicle_cache` cache-heal via `_COMBINED_RANGE_LEAF`). The accepted
+> design is therefore route-then-guard; the only re-grounding applied was to the
+> stale "primary per openWB" comments in `_eu_data_act.py` (≈ lines 1322, 3819),
+> now labelled "combined". A full relocation (a BEV-only combined→electric
+> assignment, retiring the combustion guard) stays an optional, deferred cleanup —
+> lateral churn for a fallback not confirmed to fire on a real portal-only capture.
+
 ## Coverage — where we still lag
 
 Measured against this catalog, the mapper

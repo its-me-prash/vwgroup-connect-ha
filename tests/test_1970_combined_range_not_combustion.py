@@ -87,3 +87,24 @@ def test_combustion_primary_from_a_named_leaf_survives() -> None:
     })
     assert d.combustion_range_km == 380
     assert d.electric_range_km == 20
+
+
+def test_combustion_primary_combined_sum_with_a_real_secondary_is_cleared() -> None:
+    """Re-grounding follow-up: a combustion-primary PHEV
+    that ships the combined UUID as its primary AND a distinct real secondary
+    (electric) range lands the combined SUM on combustion_range_km. 600 is the
+    whole-car combined range, not the petrol range (the secondary 50 is the real
+    electric part), so it is a phantom and must be cleared — even though
+    electric_range_km is set. FAILS BEFORE THE G3 REFINEMENT: combustion == 600.
+    Distinct from test_combined_on_combustion_with_a_real_electric_range_is_kept,
+    where combined == the electric value (the fuel-reserve carrier) and is kept."""
+    d = _map({
+        _COMBINED: "600",
+        "cruising_range_secondary_engine": "50",
+        "engine_type": "ENGINE_TYPE_PETROL",
+        "fuel_level": "40",
+        "battery_level_HV.value": "50",
+    })
+    assert d.electric_range_km == 50      # the real secondary (electric) range
+    assert d.combustion_range_km is None  # the combined-sum phantom is cleared
+    assert d.range_km == 600              # headline still carries the combined total
