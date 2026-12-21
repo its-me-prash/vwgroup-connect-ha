@@ -104,7 +104,10 @@ def test_mbb_primary_command_still_routes_to_self() -> None:
 # ── is_read_only gate ────────────────────────────────────────────────────────
 
 def _coord(strategy: str, *, channel_flag: bool, channel_armed: bool) -> object:
-    stub = type("S", (), {})()
+    # Built via __new__ (a real instance, no I/O) so is_read_only's method calls
+    # resolve — e.g. the #2765 ``_skoda_official_commands_armed`` check, which
+    # returns False here because no Škoda brand is set.
+    stub = VagConnectCoordinator.__new__(VagConnectCoordinator)
     stub.entry = MagicMock()
     stub.entry.data = {"mbb_command_channel": channel_flag, "read_only_mode": False}
     stub.entry.options = {}

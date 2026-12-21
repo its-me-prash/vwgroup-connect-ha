@@ -59,6 +59,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **The configurable command-confirmation timeout now actually applies to Audi (#2756).** The option added in 5.16.0 had no effect on an Audi: `AudiClient` calls the base constructor directly to keep its own brand, which bypasses the line in `VWEUClient.__init__` that sets the `_confirm_attempts` the coordinator looks for. With the attribute absent, `_apply_confirm_timeout` skipped the car on its `hasattr` guard and the window stayed at the fixed 30 s whatever the user chose. The Audi client now carries the same default, so the per-entry timeout reaches it like every other VW/Audi BFF car. Thanks to @TheCableGuy99 for the root-cause analysis down to the exact lines.
 
+- **A read-only Škoda on the EU Data Act portal now offers climate and charging commands when a MyŠkoda API key is set (#2765).** A newer Škoda whose native login fails at the mysmob token exchange falls back to the read-only portal, where command entities were never created, so pasting a MyŠkoda public-API key restored reads only. The official public-API channel already carries six commands (start and stop for charging, air conditioning and active ventilation), so a Škoda portal entry with a key armed is no longer forced read-only: those six command entities now appear and their commands are sent over the official API, while lock, auxiliary heating, window heating and target state-of-charge stay hidden because the public API has no route for them. Lock and auxiliary heating are not available over the public API. Thanks to @joshua059 for the report.
+
 ## [5.16.0] - 2026-12-19 — "On the map / Auf der Karte"
 
 ### Hinzugefügt / Added

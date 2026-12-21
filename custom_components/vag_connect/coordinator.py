@@ -8244,6 +8244,14 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             ):
                 return True
             return mbb_gate
+        # #2765 — Škoda official public-API channel: when it is this entry's only
+        # command path (read-only portal + key), it decides which commands exist —
+        # the six it implements are shown, the rest hidden. Returns None otherwise,
+        # so a working-mysmob Škoda falls through to the BFF capability gate below
+        # unchanged.
+        official_gate = self._skoda_official_command_capability(vin, command_id)
+        if official_gate is not None:
+            return official_gate
         return _bff_command_capability(self, vin, brand, command_id)
 
     def window_heating_rests_on_climatisation(self, vin: str) -> bool:
@@ -11536,6 +11544,71 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         except Exception:  # noqa: BLE001
             pass
 
+    def _skoda_official_commands_armed(self) -> bool:
+        """True when this Škoda entry has the official public-API command channel
+        armed with at least one X-API-Key.
+
+        Mirrors the MBB-command-channel exception in :meth:`is_read_only`: the six
+        official commands (charge / climate / active-ventilation start+stop) then
+        have a real path even on a read-only portal primary, so command entities
+        should exist. Gated on the config key (never ``getattr`` on the client
+        alone — a MagicMock test client auto-vivifies it truthy) AND the armed
+        connector, and never in ``mysmob_only`` mode where the user turned the
+        channel off."""
+        from .const import (  # noqa: PLC0415
+            CONF_BRAND,
+            CONF_SKODA_OFFICIAL_API_KEY,
+            CONF_SKODA_OFFICIAL_KEYS,
+        )
+        try:
+            if str(self.entry.data.get(CONF_BRAND, "")).lower() != "skoda":
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        if self._skoda_official_mode() == "mysmob_only":
+            return False
+        client = getattr(self, "_cariad_client", None)
+        if getattr(client, "_supplementary_official", None) is None:
+            return False
+        data = self.entry.data or {}
+        if str(data.get(CONF_SKODA_OFFICIAL_API_KEY) or "").strip():
+            return True
+        keys = data.get(CONF_SKODA_OFFICIAL_KEYS) or {}
+        return any(
+            isinstance(rec, dict) and rec.get("key") for rec in keys.values()
+        )
+
+    def _skoda_official_command_capability(
+        self, vin: str, command_id: str
+    ) -> bool | None:
+        """Tri-state command capability for the Škoda official public-API channel,
+        shaped like :func:`_mbb_command_capability`.
+
+        Returns ``None`` unless this entry's ONLY command path is that channel — a
+        read-only portal primary (``data_act_portal`` / ``device_grant_portal``)
+        with an official key armed. In that state the public API implements exactly
+        the six commands in ``_SKODA_OFFICIAL_COMMANDS`` (charge / climate /
+        active-ventilation start+stop), so this returns ``True`` for those and
+        ``False`` for every other command. Without the gate the un-forced
+        read-only (see :meth:`is_read_only`) would spawn lock / auxiliary-heating /
+        window-heating / target-SoC entities that have no official route and could
+        only ever fail on press."""
+        client = getattr(self, "_cariad_client", None)
+        tokens = getattr(client, "_tokens", None) if client else None
+        strategy = getattr(tokens, "strategy", "") if tokens else ""
+        if strategy not in ("data_act_portal", "device_grant_portal"):
+            return None
+        if not self._skoda_official_commands_armed():
+            return None
+        if command_id not in self._SKODA_OFFICIAL_COMMANDS:
+            return False
+        # The six exist only for a VIN that actually resolves to a key.
+        off = getattr(client, "_supplementary_official", None)
+        has_key = getattr(off, "has_key_for", None)
+        if callable(has_key) and not has_key(vin):
+            return False
+        return True
+
     def is_read_only(self) -> bool:
         """v1.12.0 (#63) — return True if user enabled Read-only Mode.
 
@@ -11622,10 +11695,17 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             # primary: then lock/climate/charge DO have a path (they route to
             # the MBB connector), so command entities should exist. Fall through
             # to the user toggle below instead of forcing read-only.
-            if not (
+            _mbb_armed = bool(
                 self.entry.data.get(CONF_MBB_COMMAND_CHANNEL)
                 and getattr(client, "_mbb_command", None) is not None
-            ):
+            )
+            # #2765 — OR the Škoda official public-API command channel is armed
+            # with a key: its six commands (charge / climate / active-ventilation)
+            # route to the official client when mysmob refuses, so a read-only
+            # portal Škoda is command-capable for those. Same shape as MBB above;
+            # ``_skoda_official_command_capability`` narrows the spawned entities
+            # to exactly those six.
+            if not (_mbb_armed or self._skoda_official_commands_armed()):
                 return True
         options = dict(getattr(self.entry, "options", None) or {})
         data = dict(getattr(self.entry, "data", None) or {})

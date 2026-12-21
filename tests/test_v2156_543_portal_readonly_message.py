@@ -31,7 +31,10 @@ def _coord(
     read_only: bool | None = None,
 ) -> object:
     """Build a stub on which the real (unbound) coordinator methods run."""
-    stub = type("S", (), {})()
+    # A real instance (via __new__, no I/O) so is_read_only's helper calls
+    # resolve — e.g. the #2765 ``_skoda_official_commands_armed`` check, which
+    # returns False here because no Škoda brand is set.
+    stub = VagConnectCoordinator.__new__(VagConnectCoordinator)
     stub.entry = MagicMock()
     data: dict[str, object] = {"mbb_command_channel": channel_flag}
     if read_only is not None:
