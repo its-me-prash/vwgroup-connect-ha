@@ -62,6 +62,16 @@ To keep working through Volkswagen's 2026 API changes it speaks **several read c
 
 ---
 
+## Is this the right integration for you?
+
+VW Group cars have more than one Home Assistant integration, and the honest answer is that it depends on what you drive and what you need.
+
+- **One brand, and you want remote control.** A focused, single-brand integration that talks to that brand's own app backend can be the better fit — those often still carry remote commands such as lock, climate and charge that the read-only portal path here cannot.
+- **You're on the EU Data Act portal.** Several integrations are built around that portal now, and they do that one job well.
+- **You want one integration across brands, or the steadiest reading from whatever channels your car exposes.** That is what this one is built for.
+
+Where this integration is different is **breadth and merge**: [six VW Group brands](#brand-status) in one config, with a per-field merge across read channels and a capture-age freshness rule. When one channel lags, a fresher reading from another wins automatically — that is what lets a live `volkswagen.de` value override the slower portal number. The trade-offs are the ones named throughout this README: the EU Data Act portal path runs roughly a quarter-hour behind and carries no remote control. So for a `volkswagen.de`-primary VW the reliability is on par with the single-channel alternatives, while a portal-only car leans on freshness and merge rather than raw speed.
+
 ## Brand status
 
 | Brand | Control | Data | Notes |

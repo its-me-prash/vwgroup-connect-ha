@@ -48,6 +48,12 @@ Kontrollera den innan du förlitar dig på ett kommando.
 Den kräver **inget tillägg, ingen broker och ingen middleware-container**, och
 den fungerar sida vid sida med [evcc](https://evcc.io).
 
+## Är detta rätt integration för dig?
+
+För bilar från Volkswagen-koncernen finns det flera Home Assistant-integrationer, och vilken som passar bäst beror på din bil och vad du behöver. Kör du **ett enda märke** och vill ha **fjärrkommandon** är en integration som är särskilt gjord för det märket, och som pratar direkt med märkets app-backend, ofta det bättre valet: med den kan du oftast låsa bilen och styra klimatanläggningen och laddningen, vilket portalvägen inte klarar här eftersom den bara ger läsåtkomst.
+
+Styrkan hos den här integrationen är **bredd och sammanslagning**: sex av koncernens märken i en enda konfigurationspost, med en sammanslagning fält för fält över flera läskanaler och en regel som utifrån avläsningstiden väljer det senaste värdet. När en kanal släpar efter vinner automatiskt det nyare värdet; det gör att ett aktuellt `volkswagen.de`-värde ersätter det äldre portalvärdet. Avvägningen: åtkomsten via EU Data Act-portalen ligger ungefär en kvart efter och saknar fjärrkommandon. För en Volkswagen där `volkswagen.de` är huvudkälla är tillförlitligheten därmed i nivå med de märkesspecifika alternativen; för en bil vars data bara kommer via portalen räknas aktualitet och sammanslagning mer än ren hastighet.
+
 ## Installation
 
 1. Öppna **HACS** i Home Assistant.

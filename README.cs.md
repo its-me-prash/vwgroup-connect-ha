@@ -48,6 +48,12 @@ proto si ji prosím zkontrolujte dříve, než se na nějaký příkaz spolehnet
 Nepotřebuje **žádný doplněk, broker ani kontejner s middlewarem** a funguje
 souběžně s [evcc](https://evcc.io).
 
+## Je to pro vás ta správná integrace?
+
+Pro vozy koncernu Volkswagen existuje několik integrací pro Home Assistant a to, která se hodí nejlépe, závisí na vašem autě a na tom, co potřebujete. Pokud jezdíte vozy **jedné značky** a chcete **vzdálené příkazy**, je často lepší volbou integrace zaměřená na tuto značku, která komunikuje přímo s backendem její aplikace: obvykle umožňuje vůz na dálku zamknout a ovládat klimatizaci i nabíjení, což zde přístup přes portál jen pro čtení nabídnout nedokáže.
+
+Síla této integrace je v **širokém záběru a slučování**: šest značek koncernu v jediném konfiguračním záznamu, se slučováním pole po poli z více kanálů čtení a s pravidlem, které podle času pořízení vybírá nejnovější hodnotu. Když se jeden kanál opozdí, automaticky vyhrává novější hodnota; právě to umožňuje aktuální hodnotě z `volkswagen.de` přepsat starší hodnotu z portálu. Kompromis: přístup přes portál EU Data Act má zpoždění zhruba čtvrt hodiny a neumožňuje žádné vzdálené příkazy. Pro Volkswagen, kde je hlavním zdrojem `volkswagen.de`, je tak spolehlivost na úrovni alternativ zaměřených na jednu značku; u vozu, jehož data pocházejí pouze z portálu, rozhoduje spíš aktuálnost a slučování než čistá rychlost.
+
 ## Instalace
 
 1. V Home Assistantu otevřete **HACS**.

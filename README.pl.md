@@ -48,6 +48,12 @@ która marka co potrafi — sprawdź ją, zanim zaczniesz polegać na jakimś po
 Nie wymaga **żadnego dodatku, brokera ani kontenera pośredniczącego** i działa
 równolegle z [evcc](https://evcc.io).
 
+## Czy to właściwa integracja dla Ciebie?
+
+Dla samochodów koncernu Volkswagen istnieje kilka integracji Home Assistant, a to, która pasuje najlepiej, zależy od Twojego auta i od Twoich potrzeb. Jeśli jeździsz samochodami **jednej marki** i zależy Ci na **poleceniach zdalnych**, lepszym wyborem jest zwykle integracja dedykowana tej marce, która komunikuje się bezpośrednio z backendem jej aplikacji: zwykle pozwala zdalnie zamknąć auto oraz sterować klimatyzacją i ładowaniem, czego dostęp tylko do odczytu przez portal nie jest tu w stanie zapewnić.
+
+Siłą tej integracji jest **szeroki zakres i scalanie**: sześć marek koncernu w jednym wpisie konfiguracji, ze scalaniem pole po polu z wielu kanałów odczytu i regułą, która na podstawie czasu odczytu wybiera najnowszą wartość. Gdy jeden kanał się opóźnia, automatycznie wygrywa nowsza wartość; to właśnie pozwala aktualnej wartości z `volkswagen.de` nadpisać starszą wartość z portalu. Kompromis: dostęp przez portal EU Data Act jest opóźniony o około kwadrans i nie obsługuje poleceń zdalnych. Dlatego dla Volkswagena, w którym `volkswagen.de` jest źródłem głównym, niezawodność dorównuje alternatywom wyspecjalizowanym w jednej marce; w przypadku auta, którego dane pochodzą wyłącznie z portalu, liczą się bardziej aktualność danych i scalanie niż sama szybkość.
+
 ## Instalacja
 
 1. Otwórz **HACS** w Home Assistant.

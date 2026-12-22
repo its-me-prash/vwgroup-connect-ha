@@ -51,6 +51,12 @@ johonkin komentoon.
 Se ei tarvitse **lisäosaa, välittäjää eikä välikerroskonttia**, ja se toimii
 rinnakkain [evcc](https://evcc.io)-järjestelmän kanssa.
 
+## Onko tämä sinulle oikea integraatio?
+
+Volkswagen-konsernin autoille on useita Home Assistant -integraatioita, ja paras niistä riippuu autostasi ja tarpeistasi. Jos ajat **vain yhden merkin** autoja ja haluat **etäkomentoja**, juuri sille merkille tehty integraatio, joka keskustelee suoraan merkin sovelluksen taustajärjestelmän kanssa, on usein parempi valinta: sillä voit yleensä lukita auton sekä ohjata ilmastointia ja latausta, mitä portaaliyhteys ei täällä pysty tarjoamaan, koska sen kautta tietoja voi vain lukea.
+
+Tämän integraation vahvuus on **laajuus ja yhdistäminen**: kuusi konsernin merkkiä yhdessä määrityksessä, kenttäkohtainen yhdistäminen useasta lukukanavasta ja sääntö, joka valitsee lukuajan perusteella uusimman arvon. Kun yksi kanava jää jälkeen, uudempi arvo voittaa automaattisesti; juuri siksi ajantasainen `volkswagen.de`-arvo korvaa vanhemman portaaliarvon. Kompromissi: yhteys EU Data Act -portaalin kautta on noin vartin jäljessä eikä tue etäkomentoja. Niinpä Volkswagenissa, jossa `volkswagen.de` on päälähde, luotettavuus on samaa tasoa kuin yhteen merkkiin erikoistuneilla vaihtoehdoilla; jos auton tiedot saadaan vain portaalista, merkitsevät enemmän tietojen ajantasaisuus ja yhdistäminen kuin pelkkä nopeus.
+
 ## Asennus
 
 1. Avaa Home Assistantissa **HACS**.

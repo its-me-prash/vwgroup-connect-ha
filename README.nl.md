@@ -48,6 +48,12 @@ kan — controleer die voordat je op een commando vertrouwt.
 Er is **geen add-on, broker of middleware-container** nodig, en de integratie
 draait naast [evcc](https://evcc.io).
 
+## Is dit de juiste integratie voor jou?
+
+Voor auto’s uit de Volkswagen Group zijn er meerdere Home Assistant-integraties, en welke het beste past hangt af van je auto en van wat je nodig hebt. Rijd je **één merk** en wil je **commando’s op afstand**, dan is een integratie speciaal voor dat merk, die rechtstreeks met de app-backend van dat merk praat, vaak de betere keuze: daarmee kun je meestal de auto vergrendelen en de klimaatregeling en het laden bedienen, wat via het portaal niet kan omdat je daar alleen gegevens kunt uitlezen.
+
+De kracht van deze integratie is **breedte en samenvoeging**: zes merken van de groep in één configuratie, met een samenvoeging per veld over meerdere leeskanalen en een regel die op basis van het meettijdstip de meest recente waarde kiest. Loopt een kanaal achter, dan wint automatisch de recentere waarde; daardoor overschrijft een actuele `volkswagen.de`-waarde de oudere portaalwaarde. De afweging: de toegang via het EU Data Act-portaal loopt ongeveer een kwartier achter en kent geen commando’s op afstand. Voor een Volkswagen met `volkswagen.de` als hoofdbron is de betrouwbaarheid daarmee gelijkwaardig aan de merkspecifieke alternatieven; voor een auto waarvan de gegevens alleen via het portaal binnenkomen, tellen actualiteit en samenvoeging meer dan pure snelheid.
+
 ## Installeren
 
 1. Open **HACS** in Home Assistant.

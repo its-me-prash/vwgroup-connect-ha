@@ -52,6 +52,12 @@ de vous fier à une commande.
 Elle n’exige **aucun module complémentaire, broker ni conteneur middleware**, et
 fonctionne aux côtés d’[evcc](https://evcc.io).
 
+## Est-ce la bonne intégration pour vous ?
+
+Pour les véhicules du groupe Volkswagen, il existe plusieurs intégrations Home Assistant, et celle qui convient dépend de votre voiture et de vos besoins. Si vous roulez avec **une seule marque** et que vous voulez des **commandes à distance**, une intégration dédiée à cette marque, qui dialogue directement avec le backend de son application, est souvent le meilleur choix : elle permet généralement de verrouiller le véhicule, de régler la climatisation et de gérer la recharge, ce que l’accès en lecture seule via le portail ne propose pas ici.
+
+La force de cette intégration, c’est l’**étendue et la fusion** : six marques du groupe dans une seule entrée de configuration, avec une fusion champ par champ entre plusieurs canaux de lecture et une règle qui retient la donnée la plus récente d’après l’heure du relevé. Quand un canal prend du retard, c’est automatiquement la valeur la plus récente qui l’emporte ; c’est précisément ce qui permet à une valeur `volkswagen.de` à jour de remplacer la valeur plus ancienne du portail. Le compromis : l’accès via le portail EU Data Act accuse environ un quart d’heure de retard et ne permet aucune commande à distance. Pour une Volkswagen dont `volkswagen.de` est la source principale, la fiabilité est donc au niveau des alternatives spécialisées dans une marque ; pour un véhicule qui n’utilise que le portail, ce sont l’actualité des données et la fusion qui comptent, plutôt que la vitesse brute.
+
 ## Installation
 
 1. Ouvrez **HACS** dans Home Assistant.
