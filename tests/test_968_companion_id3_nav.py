@@ -564,20 +564,22 @@ class TestPresetShape:
             "set_charge_target": "vehicle_settings",
             "sync_vehicle": "vehicle_settings",
         }
-        assert all(a.app_versions == ("4.8.1", "4.6.4", "4.3.2") for a in battery)
+        for a in battery:
+            # All were also run live on 4.12.3 (ID.7).
+            assert a.app_versions == ("4.12.3", "4.8.1", "4.6.4", "4.3.2"), a.action
         # The Climate Settings switches and zones: grounded in the 4.6.4
-        # captures (settings-save and the zone round trips), and 4.8.1 live.
+        # captures (settings-save and the zone round trips), 4.8.1 and 4.12.3 live.
         settings = {a for a in _VW.actions if a.nav_read == "climate_settings"}
         assert {a.action for a in settings} == {
             "set_climate_at_unlock", "set_window_heating_auto",
             "set_climate_zone_front_left", "set_climate_zone_front_right",
         }
-        assert all(a.app_versions == ("4.8.1", "4.6.4") for a in settings)
+        assert all(a.app_versions == ("4.12.3", "4.8.1", "4.6.4") for a in settings)
         # Departure timers: the list switch (4.6.4 and 4.3.2 captures) and the
         # timer page (4.6.4 captures); both verified live on 4.8.1.
         departure = {a.action: a.app_versions for a in _VW.actions if a.nav_read == "departure_times"}
         assert departure == {
-            "toggle_departure_timer": ("4.8.1", "4.6.4", "4.3.2"),
+            "toggle_departure_timer": ("4.12.3", "4.8.1", "4.6.4", "4.3.2"),
             "edit_departure_timer": ("4.8.1", "4.6.4"),
         }
         assert {a.action for a in _VW.actions} - {a.action for a in battery | settings} - set(departure) == {

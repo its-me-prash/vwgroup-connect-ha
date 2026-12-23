@@ -159,7 +159,7 @@ Writes (VW, app 4.6.4; the switch also on 4.3.2), all through
   edit with `enabled: false` is refused; `enabled` may be left out. The
   service refuses `charging`, `climatisation` and `target_soc_pct`, and maps
   `one_off_day` (today to six days ahead) to a one-time timer on that weekday.
-- A write needs all three rows read. A page edit also needs the timer's time
+- A write needs all rows read: three, or two on a car with two timers (ID.7). A page edit also needs the timer's time
   to differ from the other two (the page shows no timer number), and the
   opened page's time must match its row. Anything unexpected before Save
   cancels the page; nothing is sent.
@@ -354,3 +354,36 @@ timer on and off, and a departure timer edit (time and Repeat, saved and read
 back; a day change was also saved and read back live, but is refused in code
 because it cannot be checked before Save). 4.8.1 is listed per command, not in the preset's read
 list, so builds between 4.6.4 and 4.8.1 keep their reads.
+
+## VW 4.12.3: commands (21 and 22 December 2026)
+
+Checked on an ID.7 with the app in English. The *Charging up to* row on vehicle
+Settings keeps the ids `subtitle` and `value` and the 4.3.2 layout, and Save is
+still `vwd_save_button`. The slider still has no node. The charge target was set
+live through the integration (100 → 90 → 100 %) and the 90 % was also read in the
+app.
+
+On the charge sheet, the label (`Start charging` / `Stop charging`) is the
+content-description of a child, and the clickable view around it has no id. While
+the wallbox offers no power, the label is `Start charging. Check charging status`
+and the view is disabled. Both buttons were tapped live through the integration's
+own command: the wallbox power dropped to 0 W after Stop and came back after Start.
+
+Also sent live through the integration's own commands, each one switched back
+afterwards: *Synchronise now*, climate start and stop, the dial on a running air
+conditioning (21 → 22 → 21 °C), a departure timer on and off, climate at unlock,
+automatic window heating, and both front zones. What differs from 4.8.1 on this car:
+
+- After Save, the Air Conditioning Settings page can show the old value for
+  several seconds (once still after 13 s), so the check reopens it up to five times.
+- With the automatic window heating off, the mode row above *Settings* on the
+  Air Conditioning sheet is clickable too. Neither row has an id.
+- The Departure times list has two timers.
+
+Not working on 4.12.3:
+
+- Window heating alone. The mode row is not mapped.
+- Editing a departure timer. The page is the 4.8.1 one, but the a11y helper
+  crashes on Android 17 (the phone used here) before it reads the wheels:
+  `AccessibilityInteractionClient` needs a main looper, which the helper does not
+  prepare. The edit stays closed on 4.12.3.

@@ -167,8 +167,8 @@ class ActionSelector:
     # #968 (We Connect 4.12.3) — the climate sheet's Settings row lost its id
     # and sits in ``clima_menu_card_compose_view`` next to a row that is not
     # clickable. Names that container; it matches only when EXACTLY ONE enabled
-    # clickable node lies fully inside it, so a layout with a second control
-    # there is never guessed at.
+    # clickable node lies fully inside it, or two stacked rows of one width, of
+    # which it takes the lower. Any other second control is never guessed at.
     clickable_in_rid: str | None = None
 
 
@@ -521,26 +521,29 @@ _VW = BrandPreset(
     # with older builds does not arm their charge controls. 4.6.4 dumps show
     # the same selectors (phone-ui-capture-4.6.4/charging, settings-save).
     actions=(
+        # 4.12.3: 2026-12-22, ID.7, English, live. German reads the same layout from
+        # @donjo3's captures (test_companion_charge_4123.py).
         ActionSelector(
             action="start_charging",
             content_desc_re=r"^Start charging(?:\.|$)",
             nav_read="charge_detail",
-            app_versions=("4.8.1", "4.6.4", "4.3.2"),
+            app_versions=("4.12.3", "4.8.1", "4.6.4", "4.3.2"),
         ),
         ActionSelector(
             action="stop_charging",
             content_desc_re=r"^Stop charging(?:\.|$)",
             nav_read="charge_detail",
-            app_versions=("4.8.1", "4.6.4", "4.3.2"),
+            app_versions=("4.12.3", "4.8.1", "4.6.4", "4.3.2"),
         ),
         # @gszigethy Tiguan, 4.3.2: the "Charging up to" slider on vehicle
         # Settings. The slider has no node; companion/charge_target.py places
         # the tap from its neighbours and sends with the toolbar's Save.
+        # 4.12.3 (2026-12-21, ID.7, English, live): 100 -> 90 -> 100 %.
         ActionSelector(
             action="set_charge_target",
             resource_id="vwd_save_button",
             nav_read="vehicle_settings",
-            app_versions=("4.8.1", "4.6.4", "4.3.2"),
+            app_versions=("4.12.3", "4.8.1", "4.6.4", "4.3.2"),
         ),
         # @gszigethy Tiguan, 4.3.2: "Synchronise now" under Vehicle data, at the
         # bottom of vehicle Settings, asks the car for fresh data. Matched by id
@@ -554,7 +557,7 @@ _VW = BrandPreset(
         ActionSelector(
             action="toggle_departure_timer",
             nav_read="departure_times",
-            app_versions=("4.8.1", "4.6.4", "4.3.2"),
+            app_versions=("4.12.3", "4.8.1", "4.6.4", "4.3.2"),
         ),
         ActionSelector(
             action="edit_departure_timer",
@@ -566,7 +569,7 @@ _VW = BrandPreset(
             action="sync_vehicle",
             resource_id="subtitle_cta",
             nav_read="vehicle_settings",
-            app_versions=("4.8.1", "4.6.4", "4.3.2"),
+            app_versions=("4.12.3", "4.8.1", "4.6.4", "4.3.2"),
         ),
     ),
     # v2.26.0 (C9) — charge target / power / remaining-time live behind the
@@ -1185,7 +1188,7 @@ _VW = replace(_VW, actions=_VW.actions + _VW_CLIMATE_ACTIONS)
 # is saved) sends. ``CompanionChannel.set_climate_setting`` walks it and reads
 # the saved state back. Mapped against the 4.6.4 captures; on 4.3.2 the page
 # itself is identical, but its Zones page and Save were never captured there.
-CLIMATE_SETTINGS_APP_VERSIONS: tuple[str, ...] = ("4.8.1", "4.6.4")
+CLIMATE_SETTINGS_APP_VERSIONS: tuple[str, ...] = ("4.12.3", "4.8.1", "4.6.4")
 # Setting (the VehicleData field the read fills) → its logical action.
 CLIMATE_SETTING_ACTIONS: dict[str, str] = {
     "climate_at_unlock": "set_climate_at_unlock",

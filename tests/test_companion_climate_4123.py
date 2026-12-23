@@ -80,6 +80,12 @@ def test_a_second_clickable_beside_the_settings_row_is_not_guessed():
     assert find_node_for([*n, extra], SETTINGS.path[-1]) is None
 
 
+def test_settings_is_the_lower_of_two_rows():
+    # ID.7 with the automatic window heating off: the mode row above is clickable too.
+    node = find_node_for(nodes("vw_4123_en_climate_two_rows"), SETTINGS.path[-1])
+    assert node is not None and node.bounds == (53, 1874, 1027, 2043)
+
+
 def test_settings_row_is_found_without_its_old_id():
     spec = SETTINGS.path[-1]
     node = find_node_for(nodes("vw_4123_climate_idle"), spec)

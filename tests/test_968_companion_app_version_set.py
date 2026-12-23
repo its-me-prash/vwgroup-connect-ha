@@ -103,9 +103,10 @@ async def _gate(version: str, action: str) -> str:
 def test_battery_actions_and_climate_are_pinned_to_the_verified_builds() -> None:
     specs = {a.action: a for a in PRESETS["volkswagen"].actions}
     for action in _PINNED:
-        # 4.8.1 verified live on 2026-10-17, command by command.
-        assert specs[action].app_versions == ("4.8.1", "4.6.4", "4.3.2"), action
-    assert CHARGE_TARGET_APP_VERSIONS == ("4.8.1", "4.6.4", "4.3.2")
+        # 4.8.1 verified live on 2026-10-17, 4.12.3 on 2026-12-21 and 22,
+        # command by command.
+        assert specs[action].app_versions == ("4.12.3", "4.8.1", "4.6.4", "4.3.2"), action
+    assert CHARGE_TARGET_APP_VERSIONS == specs["set_charge_target"].app_versions
     assert CLIMATE_APP_VERSIONS == ("4.12.3", "4.8.1", "4.6.4", "4.3.2")
 
 

@@ -116,10 +116,11 @@ class SettingsPhone:
 
     def __init__(self, *, saved=80, settings="tiguan_settings", version="4.3.2",
                  care_note=False, sync_dumps=1, drift_px=0.0, strings=STRINGS,
-                 limit_alert=None):
+                 limit_alert=None, overview="tiguan_overview_settings", track=None):
         self.version = version
         self.settings_xml = dump(settings)
-        self.track = TRUE_TRACK[settings]
+        self.overview_xml = dump(overview)
+        self.track = track or TRUE_TRACK[settings]
         self.saved = saved
         self.shown = saved
         self.where = "overview"
@@ -147,12 +148,12 @@ class SettingsPhone:
 
     def _render(self, *, consume: bool) -> str:
         if self.where == "overview":
-            return dump("tiguan_overview_settings")
+            return self.overview_xml
         if self.where == "note":
             return _NOTE
         if self.where == "alert":
             return _NOTE.replace("The optimal value of the Battery Care Mode is 80%.", self.limit_alert)
-        xml = self.settings_xml.replace('text="80%"', f'text="{self.shown}%"')
+        xml = re.sub(r'text="\d+%"', f'text="{self.shown}%"', self.settings_xml)
         extra = ""
         if self.sync_left:
             extra = _SYNC
@@ -166,7 +167,8 @@ class SettingsPhone:
 
     def _hit(self, rid_or_desc, x, y):
         for node in parse_ui_dump(self.last):
-            if rid_or_desc in (node.resource_id, node.content_desc) and node.bounds:
+            rid = node.resource_id.rsplit("/", 1)[-1]
+            if rid_or_desc in (rid, node.content_desc) and node.bounds:
                 left, top, right, bottom = node.bounds
                 if left <= x <= right and top <= y <= bottom:
                     return True
@@ -295,6 +297,20 @@ async def test_4_6_4_saves_like_4_3_2():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("target", range(TARGET_MIN, TARGET_MAX + 1, 10))
+async def test_4_12_3_sets_every_step(target):
+    # ID.7, 2026-12-21: the 4.3.2 layout, 51 px lower on this phone. The track was not measured on
+    # 4.12.3, so this uses the density 420 one; the live run only covered 90 and 100 %.
+    start, end, _y = TRUE_TRACK["tiguan_settings"]
+    saved = 90 if target != 90 else 100
+    phone = SettingsPhone(version="4.12.3", settings="vw_4123_settings", saved=saved,
+                          overview="vw_4123_overview_settings", track=(start, end, 975))
+    assert await channel_for(phone).set_charge_target(target) == target
+    assert kinds(phone) == ["settings", "slider", "save", "toolbar"]
+    assert phone.saved == target and phone.where == "overview"
+
+
+@pytest.mark.asyncio
 async def test_unlisted_build_below_4_6_4_is_refused_before_any_tap():
     phone = SettingsPhone(version="4.5.0")
     with pytest.raises(CompanionWriteBlocked, match="app version"):
@@ -375,9 +391,9 @@ def test_number_entity_offers_exactly_the_slider_steps():
 
 def test_fixtures_are_credited():
     sources = {s["fixture"] for s in json.loads((FIXTURES / "sources.json").read_text(encoding="utf-8"))}
-    for name in [*TRUE_TRACK, "tiguan_overview_settings"]:
+    for name in [*TRUE_TRACK, "tiguan_overview_settings", "vw_4123_settings", "vw_4123_overview_settings"]:
         assert name + ".xml" in sources
-    for name in TRUE_TRACK:
+    for name in [*TRUE_TRACK, "vw_4123_settings"]:
         assert not re.search(r"inputText|info", dump(name))
 
 
