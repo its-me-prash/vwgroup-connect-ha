@@ -49,6 +49,12 @@ was kann. Vor dem Einsatz eines Befehls bitte dort nachsehen.
 Es braucht **kein Add-on, keinen Broker und keinen Middleware-Container** und
 läuft parallel zu [evcc](https://evcc.io).
 
+## Ist das die richtige Integration?
+
+Für Fahrzeuge des Volkswagen-Konzerns gibt es mehrere Home-Assistant-Integrationen, und welche am besten passt, hängt vom Auto und vom Bedarf ab. Wer **eine einzelne Marke** fährt und **Fernbefehle** braucht, ist oft mit einer markenspezifischen Integration besser bedient, die direkt mit dem App-Backend dieser Marke spricht; sie trägt häufig noch Verriegeln, Klimatisierung und Ladesteuerung, die der schreibgeschützte Portal-Weg hier nicht bieten kann.
+
+Die Stärke dieser Integration ist **Breite und Zusammenführung**: sechs Konzernmarken in einem einzigen Eintrag, mit einer feldweisen Zusammenführung über mehrere Lesekanäle und einer Frische-Regel nach Erfassungszeit. Fällt ein Kanal zurück, gewinnt automatisch der frischere Wert; genau das lässt einen aktuellen `volkswagen.de`-Wert den langsameren Portal-Wert überschreiben. Der Kompromiss: der Weg über das EU-Data-Act-Portal läuft rund eine Viertelstunde hinterher und kann keine Fernbefehle. Bei einem Volkswagen mit `volkswagen.de` als Hauptquelle ist die Zuverlässigkeit damit auf Augenhöhe mit den markenspezifischen Alternativen; bei einem reinen Portal-Fahrzeug zählen eher Frische und Zusammenführung als reine Geschwindigkeit.
+
 ## Installation
 
 1. **HACS** in Home Assistant öffnen.
