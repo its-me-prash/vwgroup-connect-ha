@@ -3127,12 +3127,19 @@ def map_dataset_to_vehicle_data(
             ]
             for t in cv_final:
                 used.update(cv_final[t][1])
-            value_type = first(
-                "consumption_value_type",
-                record_as="eu_data_act_consumption_value_type",
-            )
-            if value_type is not None:
-                data.eu_data_act_consumption_value_type = str(value_type)
+        # #2812: consumption_value_type qualifies the per-band consumption set,
+        # but the 5.16.0 export also sends it standalone with no
+        # consumption_values array at all. Consume and surface it on the same
+        # context attribute either way (known metadata, feeds no entity of its
+        # own) so the Scout stops re-filing it. The flat ``driving_mode`` leaf
+        # shipped beside it is deliberately left in raw_unmapped_fields as a
+        # genuine discovery under #1816 (the no-suppression policy, test_4712).
+        value_type = first(
+            "consumption_value_type",
+            record_as="eu_data_act_consumption_value_type",
+        )
+        if value_type is not None:
+            data.eu_data_act_consumption_value_type = str(value_type)
 
         # service_maintenances.[i] -> due_in_time.current_value / service_type.
         # The two items are filled unevenly; consume both fields on both.
@@ -3249,18 +3256,27 @@ def map_dataset_to_vehicle_data(
                 index,
                 "is_history_notification",
             )
-            if notification_id is None and timestamp is None and history is None:
-                break
-            notifications += 1
-            # #1816: consume the two present-flag companions of each counted
-            # notification (the export carries no subject/severity, so they feed
-            # no entity) so the Scout stops re-filing them on every poll.
+            # #1816: consume the two present-flag companions of each notification
+            # (the export carries no subject/severity, so they feed no entity) so
+            # the Scout stops re-filing them on every poll.
+            # #2807: do this at EVERY index, not only up to the first gap. The
+            # continuous export is sparse — a car carried a full notification at
+            # [0] and companion-only entries at [3] and [6] (no id/timestamp) —
+            # and the old `break` on the first id/timestamp/history-less index
+            # left those higher companions unconsumed, so the Scout re-filed them
+            # on 5.16.0. An index that carries a real notification still counts.
             first_idx(
                 "aggregated_driver_notifications", index, "is_active_notification"
             )
             first_idx(
                 "aggregated_driver_notifications", index, "is_filtered_notification"
             )
+            if (
+                notification_id is not None
+                or timestamp is not None
+                or history is not None
+            ):
+                notifications += 1
         if notifications and data.notifications_count is None:
             data.notifications_count = notifications
 
