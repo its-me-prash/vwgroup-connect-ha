@@ -865,6 +865,45 @@ def mbb_operation_granted(
     return False
 
 
+def build_mbb_capability_report(
+    oplist: MbbOperationList | None,
+) -> list[dict]:
+    """#2834 — per-car MBB capability summary, read-only.
+
+    For each service in a parsed operationList, report the service id, whether
+    it is enabled, its licence status/expiry, and the operations that are
+    actually grantable right now — enabled service AND permission granted, the
+    same signal ``mbb_operation_granted`` uses, so the report matches what the
+    command path would allow rather than what the raw list claims.
+
+    minimal: derived purely from an operationList already in hand; Upgrade: a
+    sensor attribute, if owners need it in the UI. Carries neither the VIN nor
+    the per-service invocation URL — a capability summary needs neither, and
+    both would leak host/PII into diagnostics. No network call, no command.
+    """
+    if oplist is None:
+        return []
+    report: list[dict] = []
+    for sid, svc in oplist.services.items():
+        granted = [
+            op["id"]
+            for op in svc.operations
+            if isinstance(op, dict)
+            and isinstance(op.get("id"), str)
+            and mbb_operation_granted(oplist, sid, op["id"])
+        ]
+        report.append(
+            {
+                "service_id": sid,
+                "enabled": svc.enabled,
+                "license_status": svc.license_status,
+                "license_expiry": svc.license_expiry,
+                "granted_operations": granted,
+            }
+        )
+    return report
+
+
 # ── v2.15.0a7 — MBB write-command action recipes (SecToken + per-service) ────
 #
 # Grounded against upstream audi_services.py (legacy MBB action paths +
