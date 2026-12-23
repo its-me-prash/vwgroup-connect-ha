@@ -2126,6 +2126,7 @@ def _note_portal_fallback(coordinator: Any) -> None:
     never break a poll."""
     try:
         from .const import (  # noqa: PLC0415
+            CONF_DATA_ACT_IDENTIFIERS,
             CONF_PORTAL_FALLBACK_NOTICE,
             PORTAL_FALLBACK_RAISED,
         )
@@ -2133,6 +2134,20 @@ def _note_portal_fallback(coordinator: Any) -> None:
         tokens = getattr(getattr(coordinator, "_cariad_client", None), "_tokens", None)
         strategy = getattr(tokens, "strategy", "") if tokens else ""
         if not _portal_fallback_unconfirmed(coordinator, strategy):
+            return
+        # #2802 (DirkUHofmann) — do not prompt to authorise a standing request
+        # when one is already active. On a CUPRA the OLA API is behind the
+        # attestation wall, so the portal legitimately takes over at runtime and
+        # carries data from an existing request; after a primary-strategy change
+        # the card would otherwise appear with its premise already false. Active
+        # identifiers (persisted per VIN, options folding to data) mean a request
+        # is live and adopted — the provisioner is a no-op then — so the notice
+        # is moot. The flag is left unset, so a true authless fallback with no
+        # request still raises it, now and later. Matches the kickoff's read order.
+        if (
+            coordinator.entry.options.get(CONF_DATA_ACT_IDENTIFIERS)
+            or coordinator.entry.data.get(CONF_DATA_ACT_IDENTIFIERS)
+        ):
             return
         if coordinator.entry.data.get(CONF_PORTAL_FALLBACK_NOTICE):
             return  # already raised (or confirmed): once per entry
@@ -5035,6 +5050,16 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             last = {}
             self._channel_last_active = last
         vin_last: dict[str, str] = last.setdefault(vin, {})
+        # #2826 (donjo3) — on a companion (ADB) entry the primary channel is the
+        # phone. Its last good reading is carried forward every poll, so those
+        # fields stay booked to the companion channel even after the ADB Bridge
+        # reports no phone; counting them as a live contribution froze the
+        # connectivity sensor on "active" and kept advancing last_active.
+        companion_token = (
+            self._primary_channel_name()
+            if getattr(self, "entry", None) is not None and self.is_companion()
+            else None
+        )
         status: dict[str, dict[str, Any]] = {}
         for token in self._armed_data_channels(vin):
             if token == "skoda_official":
@@ -5051,6 +5076,9 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 }
                 continue
             n = sum(1 for t in field_sources.values() if t == token)
+            if token == companion_token and n and not self._companion_adb_live():
+                # #2826 — carried-forward cache, not a live read: report standby.
+                n = 0
             active = n > 0
             if active:
                 vin_last[token] = now_iso
@@ -11081,6 +11109,18 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         from .const import CONF_STRATEGY, STRATEGY_COMPANION_ADB  # noqa: PLC0415
 
         return bool(self.entry.data.get(CONF_STRATEGY) == STRATEGY_COMPANION_ADB)
+
+    def _companion_adb_live(self) -> bool:
+        """#2826 (donjo3) — True when the ADB Bridge add-on currently has a phone
+        connected, read from the /health phase refreshed each poll into
+        ``_companion_addon_status`` by ``_refresh_companion_addon_status``. Unknown
+        (not probed yet) counts as live, so the connectivity sensor is never forced
+        to standby before the first health read; a reachable add-on with no phone
+        (``connected`` false / waiting) or an unreachable one counts as not live."""
+        st = getattr(self, "_companion_addon_status", None)
+        if not isinstance(st, dict):
+            return True
+        return st.get("connected") is True
 
     def _companion_skips_nightly_reduction(self) -> bool:
         """#1552 — a companion (ADB) entry reads over local ADB, which has no
