@@ -943,6 +943,43 @@ def _portal_field_delivery(client: Any) -> dict[str, Any] | None:
     }
 
 
+def _mbb_capability(client: Any) -> dict:
+    """#2834 — per-car MBB capability summary for diagnostics, read-only.
+
+    Reads the parsed operationList the command path already caches (shape
+    ``{vin: (operationlist, expiry)}``) and summarises each car's grantable MBB
+    services via ``build_mbb_capability_report``. Keyed by the masked VIN; the
+    report carries neither the VIN nor any invocation URL. No network call, no
+    command — purely what is already in hand. Mirrors the object candidates the
+    #1766 EU-DP block above walks, so the cache is found wherever it lives.
+    """
+    if client is None:
+        return {}
+    from .cariad._mbb import build_mbb_capability_report  # noqa: PLC0415
+
+    out: dict[str, Any] = {}
+    for _obj in (
+        client,
+        getattr(client, "_mbb_command", None),
+        getattr(client, "_mbb_fallback", None),
+        getattr(client, "_supplementary_authproxy", None),
+        getattr(client, "_website_proxy", None),
+    ):
+        cache = getattr(_obj, "_mbb_oplist_cache", None) if _obj is not None else None
+        if not isinstance(cache, dict):
+            continue
+        for vin, entry in cache.items():
+            oplist = entry[0] if isinstance(entry, tuple) and entry else entry
+            masked = mask_vin(str(vin))
+            if out.get(masked):
+                continue  # first non-empty report for a VIN wins
+            try:
+                out[masked] = build_mbb_capability_report(oplist)
+            except Exception:  # noqa: BLE001
+                continue
+    return out
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -1168,6 +1205,7 @@ async def async_get_config_entry_diagnostics(
         "vehicle_count": len(coordinator.vehicles),
         "last_update_success": coordinator.last_update_success,
         "portal_no_data_reason": _portal_no_data_reason(client),
+        "mbb_capability": _mbb_capability(client),
         "portal_field_delivery": _portal_field_delivery(client),
         # #1969 — see _portal_throttle: this is the field that turns "the
         # portal's rate limits were measured by someone else, on their own

@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Per-car MBB capability report in diagnostics (#2834).** The config-entry diagnostics now carry an `mbb_capability` section that lists, per car, which MBB services the car actually grants: for each service its id, whether it is enabled, its licence status and expiry, and the operations that are grantable right now — enabled service *and* permission granted, the same signal the command path checks, so it reflects what the car would allow rather than what the raw list claims. It is derived purely from the operationList the integration already caches, so it makes no network call and sends no command. Keyed by the masked VIN; it carries neither the VIN nor any per-service invocation URL. <!-- no-credit: maintainer groundwork for the MBB epic (#2833), no external reporter -->
+
 ## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
 
 ### Hinzugefügt / Added
