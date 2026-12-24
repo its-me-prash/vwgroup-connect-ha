@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **The charged energy now shows when the car measured it (#2841).** On an ID.7 the *Charged energy* value (`battery_state_report.charge_energy`) reached Home Assistant 8 to 34 minutes after the car measured it, and nothing on the sensor said so, which made it impossible to compare with a wallbox meter. The value belongs to the same report as the `battery_state_report.soc` leaf and shares its time entry, so it now shows that time in `data_captured_at`. It is paired by its key and checked for uniqueness on its own, so the energy and the state of charge never count against each other, and the pairing of the state of charge is unchanged. A file without exactly one time and one energy value shows no time. `dataset_key` (disabled by default) follows the newest point in the file, so it can now show the key of the energy instead of the state of charge from the same report. Contributed by @VasekCZ81.
+
 ## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
 
 ### Hinzugefügt / Added

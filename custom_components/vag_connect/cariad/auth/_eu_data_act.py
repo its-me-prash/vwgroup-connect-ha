@@ -1191,6 +1191,20 @@ _LEAF_SOC_TS_KEY = "72e1ae0b-580f-371a-b3b7-730a66df681e"
 # energy value this one time as its own. Paired by KEY only, never by name.
 _ENERGY_KEY = "84e64812-6eaa-3477-b587-0c5b02d8446f"
 _ENERGY_TS_KEY = "12c88f08-e0f5-3798-9b69-ab3d38ccbad8"
+# The charged energy of the session (battery_state_report.charge_energy) is part
+# of the same report as the leaf SoC, so it shares that report's time entry. On
+# one ID.7 its increases between these times add up to 90.0 kWh over 7 charging
+# sessions, against 97.1 kWh on the meter of the wallbox. The time of the shown
+# SoC is no substitute: that SoC can come from the HV pair, which has another
+# time.
+# Two values share one time entry here, so the energy is checked for uniqueness
+# on its own (in _collect_paired_ts): counted together with the SoC, 30 % and
+# 4.0 kWh would look like two values of one reading and neither would pair.
+# Paired by KEY only: the catalogue lists three more points with this name.
+_SESSION_ENERGY_KEY = "e532aed3-190a-3ff0-bfa4-2e05c61c929e"
+_SHARED_TS_BY_VALUE_KEY: dict[str, str] = {
+    _SESSION_ENERGY_KEY: _LEAF_SOC_TS_KEY,  # battery_state_report.charge_energy
+}
 _PAIRED_TS_BY_VALUE_KEY: dict[str, str] = {
     "ac1108b1-b8cc-3db9-a663-03d387e42223": _SOC_TS_KEY,  # battery_level_HV.value
     "2a9de7f7-a846-3d18-9883-650de9c4e4e1": _SOC_TS_KEY,  # battery_level_HV.state
@@ -1219,7 +1233,9 @@ _PAIRED_VALUE_UUIDS: frozenset[str] = frozenset({
 # not recorded at all: it would add an entry to ``field_captured_ts`` for every
 # portal car, and the readers of that map (capture age, last_seen) take the
 # newest entry.
-_OWN_STAMP_ONLY_TARGETS: frozenset[str] = frozenset({"battery_available_kwh"})
+_OWN_STAMP_ONLY_TARGETS: frozenset[str] = frozenset({
+    "battery_available_kwh", "charge_session_energy_kwh",
+})
 # Targets whose ``data_captured_at`` is shown only when the stamp is the value's
 # OWN (paired, or a real per-point stamp), never when it was borrowed from a
 # neighbouring capture entry. The stamp itself is recorded either way; the
@@ -1238,8 +1254,12 @@ def _collect_paired_ts(payload: Any) -> dict[str, float]:
     Collected over the WHOLE payload before the walk, so the result cannot
     depend on where in the list an entry sits. A key is returned only when the
     file holds exactly one distinct time under it AND exactly one distinct
-    value under the paired value entries (``.value``, not ``.state``)."""
-    wanted = set(_PAIRED_TS_BY_VALUE_KEY.values())
+    value under the paired value entries (``.value``, not ``.state``).
+
+    A value that SHARES its time entry with another one
+    (``_SHARED_TS_BY_VALUE_KEY``) is returned under its own value key instead,
+    under the same two conditions, counted for that value alone."""
+    wanted = {*_PAIRED_TS_BY_VALUE_KEY.values(), *_SHARED_TS_BY_VALUE_KEY.values()}
     seen: dict[str, set[float]] = {}
     values: dict[str, set[str]] = {}
     stack: list[Any] = [payload]
@@ -1259,6 +1279,9 @@ def _collect_paired_ts(payload: Any) -> dict[str, float]:
                 label = str(k or name).strip().lower()
                 if label.endswith(".value") or label in _PAIRED_VALUE_UUIDS:
                     values.setdefault(ts_key, set()).add(str(node["value"]).strip())
+            shared = str(k).strip().lower() if k else ""
+            if shared in _SHARED_TS_BY_VALUE_KEY and "value" in node:
+                values.setdefault(shared, set()).add(str(node["value"]).strip())
             stack.extend(v for v in node.values() if isinstance(v, (dict, list)))
         elif isinstance(node, list):
             stack.extend(v for v in node if isinstance(v, (dict, list)))
@@ -1269,11 +1292,16 @@ def _collect_paired_ts(payload: Any) -> dict[str, float]:
     # carries more than one distinct time pairs nothing. The same holds for a
     # key whose file carries several distinct values: a time entry beside only
     # one of them says nothing about the others.
-    return {
+    paired = {
         k: next(iter(v))
         for k, v in seen.items()
         if len(v) == 1 and len(values.get(k, ())) == 1
     }
+    for value_key, shared_ts in _SHARED_TS_BY_VALUE_KEY.items():
+        times = seen.get(shared_ts, set())
+        if len(times) == 1 and len(values.get(value_key, ())) == 1:
+            paired[value_key] = next(iter(times))
+    return paired
 
 # v2.17.4 — MEB/ID.x ships some data-points (notably the primary electric range,
 # EU dict UUID 0ca40e18 "Value of the primary range") under a GENERIC
@@ -1729,11 +1757,12 @@ def _walk_fields(
             # stamp. Without that entry it keeps whatever it inherited, which is
             # then reported as inherited (and so never as its capture time).
             _pair_key = node.get("key")
-            _pair_uuid = _PAIRED_TS_BY_VALUE_KEY.get(
-                _pair_key.strip().lower() if isinstance(_pair_key, str) else ""
-            ) or _PAIRED_TS_BY_NAME.get(
+            _pair_key = _pair_key.strip().lower() if isinstance(_pair_key, str) else ""
+            _pair_uuid = _PAIRED_TS_BY_VALUE_KEY.get(_pair_key) or _PAIRED_TS_BY_NAME.get(
                 fname.strip().lower() if isinstance(fname, str) else ""
             )
+            if _pair_key in _SHARED_TS_BY_VALUE_KEY:
+                _pair_uuid = _pair_key  # its time is returned under its own key
             _paired = False
             if _pair_uuid is not None and "value" in node and not own_ts:
                 _pt = paired_ts.get(_pair_uuid)
@@ -4037,7 +4066,8 @@ def map_dataset_to_vehicle_data(
     # lifetime total_charged_energy_kwh. (The CUPRA/SEAT chargeEnergyInKwh field
     # IS genuinely lifetime and is mapped separately — left untouched.)
     ce = _to_float(first("battery_state_report.charge_energy", "charge_energy",
-                        "chargedEnergy_kWh"))
+                        "chargedEnergy_kWh",
+                        record_as="charge_session_energy_kwh"))
     if ce is not None and ce >= 0:
         d.charge_session_energy_kwh = ce
 
