@@ -626,6 +626,18 @@
       "battery_12v_current_a": {
         "name": "12V-accu stroom"
       },
+      "battery_12v_resistance_mohm": {
+        "name": "12V-accu interne weerstand"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V-accu interne weerstand referentiewaarde"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V-accu vermogensgezondheid"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V-accu aangeleerde capaciteit"
+      },
       "outside_humidity_pct": {
         "name": "Luchtvochtigheid buiten"
       },

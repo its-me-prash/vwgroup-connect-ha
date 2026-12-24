@@ -632,6 +632,18 @@
       "battery_12v_current_a": {
         "name": "12V-batteriets strøm"
       },
+      "battery_12v_resistance_mohm": {
+        "name": "12V-batteriets indre modstand"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V-batteriets indre modstand (referenceværdi)"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V-batteriets effekttilstand"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V-batteriets indlærte kapacitet"
+      },
       "outside_humidity_pct": {
         "name": "Udendørs luftfugtighed"
       },

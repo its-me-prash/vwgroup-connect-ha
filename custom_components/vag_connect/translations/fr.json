@@ -626,6 +626,18 @@
       "battery_12v_current_a": {
         "name": "Courant batterie 12 V"
       },
+      "battery_12v_resistance_mohm": {
+        "name": "Résistance interne batterie 12 V"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Résistance interne de référence batterie 12 V"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "État de puissance batterie 12 V"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Capacité apprise batterie 12 V"
+      },
       "outside_humidity_pct": {
         "name": "Humidité extérieure"
       },
