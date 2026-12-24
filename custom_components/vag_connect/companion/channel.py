@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Literal
+from typing import AsyncIterator, Callable, Iterator, Literal
 
 from ..const import COMPANION_NAV_MAX_AGE_S
 
@@ -181,12 +183,25 @@ _WALK_NO_TILE_S = 6 * 3600         # re-read a trip walk this often while the
 _WALK_SETTLE_S = 10 * 60           # new car data counts once the sync time has
                                    # stood still this long: the car is parked
 
+_OVERVIEW_ONLY = "overview"        # no page has this name, so the read after a
+                                   # command that saw its own result opens none
+
 
 _LIMIT_REASON = (
     "the car refused the request: its daily request budget is used up (the app "
     "says too many requests were sent to the vehicle). Start the car to reset it; "
     "commands are paused until then, or until you press Reset companion connection"
 )
+
+
+def gap_reason(since: float) -> str:
+    """Why a command ``since`` seconds after the last one is refused, and when it will work."""
+    return (
+        f"wait {math.ceil(_WRITE_MIN_INTERVAL_S - since)} s and try again: a command was sent "
+        f"{int(since)}s ago; the companion channel keeps at least "
+        f"{int(_WRITE_MIN_INTERVAL_S)}s between commands so it never looks like abuse to the "
+        "backend"
+    )
 
 
 class CompanionWriteBlocked(RuntimeError):
@@ -375,6 +390,7 @@ class CompanionChannel:
         # opted-in paths.
         self._nav_only: set[str] = set()
         self._screen_lock = _ScreenLock()
+        self._commands_waiting = 0  # running or waiting for the screen
         self._app_strings: dict[str, set[str]] = {}
         # Trip-card families a full Driving data sweep found; None until one ran.
         # Swept again daily, so a card the app adds later is found.
@@ -824,7 +840,10 @@ class CompanionChannel:
         Successful values are cached and re-applied on later polls.
         """
         only, self._nav_only = self._nav_only, set()
-        walk_all, self._walk_all_next = self._walk_all_next, False
+        walk_all = self._walk_all_next and not only
+        if not only:  # a command's readback leaves a requested full read for the next one
+            self._walk_all_next = False
+
         def wanted(nav: NavReadSelector) -> bool:
             if not self._nav_allowed(nav):
                 return False  # this path's own opt-in is off
@@ -840,6 +859,9 @@ class CompanionChannel:
         navs = list(self._preset.nav_reads)
         index = 0
         while index < len(navs):
+            if self._commands_waiting:
+                self._leave_unread(navs[index:], only, walk_all)
+                break
             nav = navs[index]
             index += 1
             if not wanted(nav):
@@ -854,22 +876,38 @@ class CompanionChannel:
             ):
                 group.append(navs[index])
                 index += 1
-            await self._read_nav_group(group, fields)
+            unread = await self._read_nav_group(group, fields)
+            if unread:
+                self._leave_unread(unread, only, walk_all)
+
+    def _leave_unread(
+        self, navs: list[NavReadSelector], only: set[str], walk_all: bool
+    ) -> None:
+        """Skip pages because a command waits; they keep their last values and read times.
+
+        Pages of an earlier command's readback, or of a requested full read, are read by a
+        later read. The others are due again on the next poll.
+        """
+        self._nav_only |= {nav.name for nav in navs} & only
+        self._walk_all_next = self._walk_all_next or walk_all
 
     async def _read_nav_group(
         self, group: list[NavReadSelector], fields: dict[str, object]
-    ) -> None:
+    ) -> list[NavReadSelector]:
         """Walk to each detail of ``group`` in turn, reading as it goes.
 
         Each member's path extends the previous one's, so the walk only taps
-        the steps the previous screen has not already reached.
+        the steps the previous screen has not already reached. Returns the members
+        it skipped because a command waits for the screen.
         """
         walked = 0
         reached = group[0]
         here: list[UiNode] | None = None
         done = 0
         try:
-            for nav in group:
+            for position, nav in enumerate(group):
+                if position and self._commands_waiting:
+                    return group[position:]
                 if nav.name == "parking_position":
                     detail, taps = await self._walk_to_detail(
                         nav.path[done:], here, agree_opt_in=nav.opt_in
@@ -919,6 +957,7 @@ class CompanionChannel:
                 await self._return_to_overview(min(walked, reached.back_presses), back_only=True)
             else:
                 await self._return_to_overview(min(walked, reached.back_presses))
+        return []
 
     def walk_details_next_read(self) -> None:
         """Have the next read walk every opted-in detail, gated or not."""
@@ -1707,9 +1746,25 @@ class CompanionChannel:
 
     # -- write ----------------------------------------------------------------
 
+    @contextmanager
+    def command_first(self) -> Iterator[None]:
+        """Have a read that is under way stop after its current page."""
+        self._commands_waiting += 1
+        try:
+            yield
+        finally:
+            self._commands_waiting -= 1
+
+    @asynccontextmanager
+    async def _command_screen(self) -> AsyncIterator[None]:
+        """Hold the screen for one command, ahead of the rest of a read."""
+        with self.command_first():
+            async with self._screen_lock:
+                yield
+
     async def do_action(self, action: str) -> None:
         """Keep polling from moving the screen during a command."""
-        async with self._screen_lock:
+        async with self._command_screen():
             await self._do_action_serialized(action)
 
     async def _do_action_serialized(self, action: str) -> None:
@@ -1810,7 +1865,7 @@ class CompanionChannel:
         and the change counts only once the app leaves edit mode with the new
         value on screen.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             return await self._set_charge_target_serialized(snap_target(target))
 
     async def _set_charge_target_serialized(self, target: int) -> int:
@@ -1858,6 +1913,8 @@ class CompanionChannel:
             await self._await_charge_target_saved(target)
             self._nav_cache["target_soc"] = target
             self._nav_read_at["target_soc"] = self._wall()
+            # The app showed the saved limit, so the next read needs no page for it.
+            self._nav_only.add(_OVERVIEW_ONLY)
             return target
         except (CompanionWriteBlocked, CompanionTransportError) as err:
             if unsaved_from is not None and not await self._discard_charge_target(unsaved_from):
@@ -1990,7 +2047,7 @@ class CompanionChannel:
         Nothing is ever left staged: an abort un-stages a switch it tapped and
         leaves the page without Save, which keeps what was saved.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             return await self._set_climate_setting_serialized(key, bool(enabled))
 
     async def _set_climate_setting_serialized(self, key: str, enabled: bool) -> bool:
@@ -2230,7 +2287,7 @@ class CompanionChannel:
         a page edit leaves it on; an edit with ``enabled=False`` would need a
         second request straight after the first and is refused.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             await self._set_departure_timer_serialized(slot, enabled, time, weekdays, repeat)
 
     async def _set_departure_timer_serialized(
@@ -2794,7 +2851,7 @@ class CompanionChannel:
         minimum gap between commands). Returns True when the app started a sync,
         False when one was already running and nothing was tapped.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             return await self._sync_vehicle_serialized()
 
     async def _sync_vehicle_serialized(self) -> bool:
@@ -2946,11 +3003,7 @@ class CompanionChannel:
         if self._last_write_at is not None:
             since = self._now() - self._last_write_at
             if since < _WRITE_MIN_INTERVAL_S:
-                raise CompanionWriteBlocked(
-                    f"a command was sent {int(since)}s ago; the companion "
-                    f"channel keeps at least {int(_WRITE_MIN_INTERVAL_S)}s between "
-                    "commands so it never looks like abuse to the backend"
-                )
+                raise CompanionWriteBlocked(gap_reason(since))
         try:
             if not self._t.connected:
                 await self._t.connect()

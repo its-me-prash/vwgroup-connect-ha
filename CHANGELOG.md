@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Geändert / Changed
+
+- **Companion (ADB): commands no longer wait for a running read (#968).** A read that is under way now stops after its current page when a command waits. The skipped pages keep their last values until the next poll, and their `companion_read_at` attribute keeps showing when they were read. After a charge limit change only the overview is read again, because the app has already shown the saved limit. A command within 60 s of the last one is still refused, but the error now says how many seconds to wait. Contributed by @mlegner.
+
 ## [5.17.0] - 2026-12-23 — "Straight answers / Klare Auskunft"
 
 ### Geändert / Changed
