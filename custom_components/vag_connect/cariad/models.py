@@ -1715,6 +1715,14 @@ class VehicleData:
     battery_12v_temperature_c: float | None = None
     battery_12v_health_pct: int | None = None
     battery_12v_current_a: float | None = None
+    # #2840 — also from DID 0x2AF7: the actual internal resistance and its
+    # reference value, the power-based aging figure (the health above is the
+    # capacity-based one) and the taught-in capacity. [Inference] The meaning of
+    # the reference and the taught-in value is read from the parameter names.
+    battery_12v_resistance_mohm: float | None = None
+    battery_12v_resistance_reference_mohm: float | None = None
+    battery_12v_power_health_pct: int | None = None
+    battery_12v_taught_capacity_ah: float | None = None
 
     # v1.11.0 (#91 closure) — Vehicle lights status.
     # ``lights_on`` is the safe aggregate ("any light on?"); created

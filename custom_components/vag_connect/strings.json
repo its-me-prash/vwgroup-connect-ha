@@ -743,6 +743,18 @@
       "battery_12v_current_a": {
         "name": "12V battery current"
       },
+      "battery_12v_resistance_mohm": {
+        "name": "12V battery internal resistance"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V battery reference internal resistance"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V battery power health"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V battery taught-in capacity"
+      },
       "outside_humidity_pct": {
         "name": "Outside humidity"
       },

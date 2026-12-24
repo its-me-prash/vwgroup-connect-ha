@@ -626,6 +626,18 @@
       "battery_12v_current_a": {
         "name": "Proud 12V baterie"
       },
+      "battery_12v_resistance_mohm": {
+        "name": "Vnitřní odpor 12V baterie"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Referenční vnitřní odpor 12V baterie"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "Výkonové zdraví 12V baterie"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Naučená kapacita 12V baterie"
+      },
       "outside_humidity_pct": {
         "name": "Vnější vlhkost"
       },

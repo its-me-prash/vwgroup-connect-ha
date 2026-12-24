@@ -7149,6 +7149,26 @@ def map_dataset_to_vehicle_data(
     _c12 = _udsf("0x2af7", "Param_BatteCurre", -500, 500)
     if _c12 is not None and d.battery_12v_current_a is None:
         d.battery_12v_current_a = _c12
+    # #2840 — the same envelope also carries the internal resistance, its
+    # reference value, a second aging figure (power) and the taught-in capacity.
+    # On an ID.7 three of the four sit one ``Structure`` level deeper, which
+    # _uds_envelope already walks. Text instead of a number is dropped by the
+    # float conversion.
+    # [Inference] ``Norma`` as the reference value and ``TeachIn`` as a stored,
+    # not measured, capacity are read from the parameter names; VW does not
+    # document them.
+    _r12 = _udsf("0x2af7", "Param_BatteInterResisActua", 0.1, 100)
+    if _r12 is not None and d.battery_12v_resistance_mohm is None:
+        d.battery_12v_resistance_mohm = _r12
+    _n12 = _udsf("0x2af7", "Param_BatteInterResisNorma", 0.1, 100)
+    if _n12 is not None and d.battery_12v_resistance_reference_mohm is None:
+        d.battery_12v_resistance_reference_mohm = _n12
+    _p12 = _udsf("0x2af7", "Param_BatteAgingPower", 0, 100)
+    if _p12 is not None and d.battery_12v_power_health_pct is None:
+        d.battery_12v_power_health_pct = int(_p12)
+    _q12 = _udsf("0x2af7", "Param_TeachInBatteCapac", 1, 300)
+    if _q12 is not None and d.battery_12v_taught_capacity_ah is None:
+        d.battery_12v_taught_capacity_ah = _q12
 
     # DID 0x27C3 "Humidity_Sensor_Outside" — ambient air temperature, relative
     # humidity and dew point from one sensor.

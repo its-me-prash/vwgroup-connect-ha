@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Four more readings of the 12 V battery from the EU Data Act export (#2840).** The low-voltage battery block (DID `0x2AF7`) that already feeds the 12 V voltage, state of charge, health, temperature and current also carries the internal resistance, its reference value, a second, power-based aging figure and the taught-in capacity. They are now four diagnostic sensors, disabled by default and created only when the car sends the values. The resistance is the one to watch for a weakening battery: on the reporting ID.7 the voltage never left 15.0 to 15.3 V, because the battery was being charged at every reading. That `Norma` is the reference value and `TeachIn` a stored rather than measured capacity is read from the parameter names, VW does not document them. `Param_BZEQLad` and `Param_BZEQElad` stay unmapped because it is not clear what they count. Contributed by @VasekCZ81.
+
 ## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
 
 ### Hinzugefügt / Added
