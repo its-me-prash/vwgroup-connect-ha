@@ -4065,11 +4065,15 @@ def map_dataset_to_vehicle_data(
     # belongs on the per-session sensor (charge_session_energy_kwh), not the
     # lifetime total_charged_energy_kwh. (The CUPRA/SEAT chargeEnergyInKwh field
     # IS genuinely lifetime and is mapped separately — left untouched.)
-    ce = _to_float(first("battery_state_report.charge_energy", "charge_energy",
-                        "chargedEnergy_kWh",
-                        record_as="charge_session_energy_kwh"))
+    _ce_names = ("battery_state_report.charge_energy", "charge_energy",
+                 "chargedEnergy_kWh")
+    _ce_raw, _ce_src = first_src(*_ce_names)
+    ce = _to_float(_ce_raw)
     if ce is not None and ce >= 0:
         d.charge_session_energy_kwh = ce
+        # #2841 — only once the value is accepted: a time without a value would
+        # still count as the newest capture and make an old snapshot look fresh.
+        _record("charge_session_energy_kwh", _ce_src, _ce_names)
 
     # #1403 grounding — "targetSOC_pct" (capital O-C) exists in NO catalogue
     # entry in any spelling, so on an exact lookup it can never match; the real

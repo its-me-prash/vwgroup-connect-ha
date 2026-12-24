@@ -105,6 +105,15 @@ def test_without_a_unique_pair_no_time_is_recorded(items: list[dict[str, str]]) 
     assert "data_captured_at" not in _attrs(_vehicle(d), ATTR)
 
 
+@pytest.mark.parametrize("value", ["-1", "abc", ""])
+def test_a_dropped_value_leaves_no_time_behind(value: str) -> None:
+    """A lone time would make an old snapshot look fresh in the capture age."""
+    d = _map([_p(ENERGY_KEY, NAME, value), LEAF, STAMP])
+    assert d.charge_session_energy_kwh is None
+    assert ATTR not in d.field_captured_ts
+    assert ATTR not in d.field_source_leaf
+
+
 def test_two_soc_values_leave_the_energy_pair_alone() -> None:
     other = _p(LEAF_KEY, "battery_state_report.soc", "55")
     paired = eda._collect_paired_ts({"data": [ENERGY, LEAF, other, STAMP]})
