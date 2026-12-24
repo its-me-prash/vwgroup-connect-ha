@@ -62,5 +62,11 @@
     "contributor": "gszigethy",
     "original_file": "scratchpad editor481/slot3_a11y.txt",
     "note": "The same screen from companion/a11y/A11yTree (hidden nodes included): wheels Hour 06 (60005), Minute 00 (60000), AM PM AM (0 of 0..1)."
+  },
+  {
+    "fixture": "list_4123_two_timers.xml",
+    "contributor": "mlegner",
+    "source": "Local ADB capture, 2026-12-22, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400",
+    "note": "Departure times list with two timers, both 12:00 AM Saturday and off. Only the nodes of the timer list, without the toolbar and the tabs."
   }
 ]

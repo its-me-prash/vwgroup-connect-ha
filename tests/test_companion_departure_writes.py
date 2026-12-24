@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import time
+import xml.etree.ElementTree as ET
 from datetime import date
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from custom_components.vag_connect.companion.channel import CompanionChannel, Co
 from custom_components.vag_connect.companion.client import CompanionClient, _one_off_weekday
 from custom_components.vag_connect.companion.departure import (
     WEEKDAYS,
+    all_timers_read,
     departure_rows,
     find_toolbar_text,
     page_fields,
@@ -587,7 +589,7 @@ class UnreadableRowPhone(DeparturePhone):
 async def test_write_is_refused_unless_all_three_rows_read(kwargs):
     phone = UnreadableRowPhone()
     channel = channel_for(phone)
-    with pytest.raises(CompanionWriteBlocked, match="all three"):
+    with pytest.raises(CompanionWriteBlocked, match="all timers"):
         await channel.set_departure_timer(2, **kwargs)
     assert phone.taps == ["tile"] and channel._last_write_at is None
     assert phone.where == "overview"
@@ -798,3 +800,87 @@ async def test_the_switch_alone_still_works_on_timers_with_the_same_time():
     phone = SwappedPagePhone()
     await channel_for(phone).set_departure_timer(3, enabled=True)
     assert phone.taps == ["tile", "switch3"] and phone.saved[2].enabled is True
+
+
+# -- a car with two timers (ID.7, 4.12.3) ----------------------------------------
+
+
+_TWO = (FIXTURES / "list_4123_two_timers.xml").read_text(encoding="utf-8")
+
+
+def _all_read(xml: str) -> bool:
+    listing = parse_ui_dump(xml)
+    return all_timers_read(listing, departure_rows(listing))
+
+
+def test_a_list_with_two_timers_is_complete():
+    assert [r.time for r in departure_rows(parse_ui_dump(_TWO))] == ["00:00", "00:00"]
+    assert _all_read(_TWO)
+    assert _all_read(_LIST)  # three
+
+
+@pytest.mark.parametrize("row", [0, 1, 2])
+def test_an_unreadable_row_that_could_shift_the_numbers_is_noticed(row):
+    broken = _set(_LIST, _ROWS[row][0], "text", "--:--")
+    # Timer 3 missing leaves 1 and 2 where they are; its switch is below both.
+    assert _all_read(broken) is (row == 2)
+
+
+def test_a_first_row_missing_from_the_dump_is_noticed():
+    # Every node of timer 1's row gone, so not even its switch is left to count.
+    tree = ET.fromstring(_LIST.encode())
+    for parent in list(tree.iter()):
+        for child in list(parent):
+            top, bottom = map(int, re.findall(r",(\d+)\]", child.get("bounds", "[0,0][0,0]")))
+            if 675 <= top and bottom <= 917:
+                parent.remove(child)
+    gone = ET.tostring(tree, encoding="unicode")
+    rows = departure_rows(parse_ui_dump(gone))
+    assert len(rows) == 2
+    assert not all_timers_read(parse_ui_dump(gone), rows)
+
+
+class TwoTimerPhone(DeparturePhone):
+    """The ID.7's list; its switches are where the capture has them."""
+
+    boxes = ("[837,761][974,887]", "[837,1003][974,1129]")
+
+    def __init__(self):
+        super().__init__(version="4.12.3")
+        self.on = [False, False]
+
+    async def dump_ui(self):
+        if self.where != "list":
+            return await super().dump_ui()
+        xml = _TWO
+        for box, on in zip(self.boxes, self.on, strict=True):
+            xml = _set(xml, box, "checked", str(on).lower())
+        return xml
+
+    async def tap(self, x, y):
+        if self.where != "list":
+            return await super().tap(x, y)
+        for i, box in enumerate(self.boxes):
+            left, top, right, bottom = map(int, re.findall(r"\d+", box))
+            if left <= x <= right and top <= y <= bottom:
+                self.on[i] = not self.on[i]
+                self.taps.append(f"switch{i + 1}")
+                return None
+        raise AssertionError(f"unexpected tap at {x},{y}")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slot", [1, 2])
+async def test_a_timer_is_switched_on_a_car_with_two(slot):
+    phone = TwoTimerPhone()
+    await channel_for(phone).set_departure_timer(slot, enabled=True)
+    assert phone.on == [slot == 1, slot == 2]
+    assert phone.taps == ["tile", f"switch{slot}"]
+
+
+@pytest.mark.asyncio
+async def test_a_third_timer_is_refused_on_a_car_with_two():
+    phone = TwoTimerPhone()
+    with pytest.raises(CompanionWriteBlocked, match="could not find departure timer 3"):
+        await channel_for(phone).set_departure_timer(3, enabled=True)
+    assert phone.on == [False, False] and phone.taps == ["tile"]

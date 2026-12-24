@@ -132,6 +132,32 @@ def departure_rows(nodes: list[UiNode]) -> list[DepartureRow]:
     return rows
 
 
+def all_timers_read(nodes: list[UiNode], rows: list[DepartureRow]) -> bool:
+    """Whether ``rows`` holds every timer of the list, so a position is a timer number.
+
+    Most cars have three timers; an ID.7 on 4.12.3 has two. With two rows a third could be on
+    the list but unread, which matters only above or between them, where it would shift the
+    numbers. So the first row must start right below the text above it, the second right below
+    the first, and no switch above them may lack a row.
+    """
+    if len(rows) == 3:
+        return True
+    if len(rows) != 2:
+        return False
+    first, second = rows
+    if second.top != first.bounds[3]:
+        return False
+    above = [n.bounds[3] for n in nodes if n.text and n.bounds and n.bounds[3] <= first.top]
+    height = first.bounds[3] - first.top
+    if not above or first.top - max(above) >= height // 2:
+        return False
+    known = {row.switch.bounds for row in rows}
+    return not any(
+        n.checkable and n.bounds and n.bounds not in known and n.bounds[1] < second.bounds[3]
+        for n in nodes
+    )
+
+
 @dataclass(frozen=True)
 class Wheel:
     """One NumberPicker: its value and the Buttons that step it."""

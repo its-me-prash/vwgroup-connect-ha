@@ -3,15 +3,21 @@
 """Charge sheet on We Connect 4.12.3 (#968, @donjo3, ID.3 2021, German).
 
 Reads work from the captures. The Start/Stop view has no id: a clickable view
-whose child carries the label as content-description. The finder is wired
-behind the per-action version gate, which does NOT list 4.12.3, so nothing taps
-on this build until a live test has run.
+whose child carries the label as content-description. Start and Stop were tapped
+live on an English ID.7 (2026-12-22); the German labels come from the captures.
 """
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
-from custom_components.vag_connect.companion.presets import PRESETS, app_version_listed
+import pytest
+
+from custom_components.vag_connect.companion.channel import (
+    CompanionChannel,
+    CompanionWriteBlocked,
+)
+from custom_components.vag_connect.companion.presets import PRESETS
 from custom_components.vag_connect.companion.screen import (
     UiNode,
     find_compose_charge_cta,
@@ -76,7 +82,73 @@ def test_unknown_language_label_is_not_guessed():
     assert find_compose_charge_cta(n, "stop_charging") is None
 
 
-def test_charge_commands_stay_closed_on_4123():
-    for sel in VW.actions:
-        if sel.action in ("start_charging", "stop_charging"):
-            assert not app_version_listed("4.12.3", sel.app_versions)
+def test_english_sheet_reads():
+    running = read_selectors(nodes("vw_4123_en_charge_running"), DETAIL.values)
+    assert running["battery_soc"] == 62
+    assert running["is_charging"] is True
+    stopped = read_selectors(nodes("vw_4123_en_charge_stopped"), DETAIL.values)
+    assert stopped["battery_soc"] == 62
+    assert stopped["is_charging"] is False
+
+
+class SheetPhone:
+    """A phone on 4.12.3 with the charge sheet already open; a tap changes nothing."""
+
+    connected = True
+
+    def __init__(self, sheet: str) -> None:
+        self.xml = (FIXTURES / f"{sheet}.xml").read_text(encoding="utf-8")
+        self.taps: list[tuple[int, int]] = []
+
+    async def foreground_app(self, *_a) -> None: ...
+
+    async def current_app_version(self, _package) -> str:
+        return "4.12.3"
+
+    async def dump_ui(self) -> str:
+        return self.xml
+
+    async def tap(self, x: int, y: int) -> None:
+        self.taps.append((x, y))
+
+    async def back(self) -> None: ...
+
+
+def _channel(phone: SheetPhone, monkeypatch) -> CompanionChannel:
+    ch = CompanionChannel(phone, VW, time_fn=lambda: 1000.0)
+
+    async def stay(*_a, **_k) -> None: ...
+
+    async def gate(action, **_k):
+        spec = next(a for a in VW.actions if a.action == action)
+        assert "4.12.3" in spec.app_versions
+        return spec, parse_ui_dump(phone.xml)
+
+    monkeypatch.setattr(ch, "_command_gate", gate)
+    monkeypatch.setattr(ch, "_return_to_overview", stay)
+    return ch
+
+
+@pytest.mark.parametrize(("sheet", "action", "point"), [
+    ("vw_4123_en_charge_running", "stop_charging", (540, 2190)),
+    ("vw_4123_en_charge_stopped", "start_charging", (540, 2190)),
+    ("vw_4123_charge_running", "stop_charging", (540, 2116)),
+    ("vw_4123_charge_stopped", "start_charging", (540, 2116)),
+])
+def test_4123_command_taps_its_button_once(sheet, action, point, monkeypatch):
+    phone = SheetPhone(sheet)
+    asyncio.run(_channel(phone, monkeypatch).do_action(action))
+    assert phone.taps == [point]
+
+
+@pytest.mark.parametrize(("sheet", "action"), [
+    ("vw_4123_en_charge_not_ready", "start_charging"),
+    ("vw_4123_en_charge_not_ready", "stop_charging"),
+    ("vw_4123_en_charge_running", "start_charging"),
+    ("vw_4123_en_charge_stopped", "stop_charging"),
+])
+def test_4123_command_without_its_button_taps_nothing(sheet, action, monkeypatch):
+    phone = SheetPhone(sheet)
+    with pytest.raises(CompanionWriteBlocked, match="could not find"):
+        asyncio.run(_channel(phone, monkeypatch).do_action(action))
+    assert phone.taps == []

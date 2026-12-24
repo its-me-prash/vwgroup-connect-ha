@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.vag_connect.cariad.exceptions import VehicleCommandError
+from custom_components.vag_connect.companion import channel as channel_mod
 from custom_components.vag_connect.companion.channel import CompanionChannel, CompanionWriteBlocked
 from custom_components.vag_connect.companion.climate_settings import (
     find_save,
@@ -408,7 +409,7 @@ async def test_zones_need_the_app_labels():
 
 @pytest.mark.asyncio
 async def test_older_app_is_refused_before_any_tap():
-    assert CLIMATE_SETTINGS_APP_VERSIONS == ("4.8.1", "4.6.4")
+    assert CLIMATE_SETTINGS_APP_VERSIONS == ("4.12.3", "4.8.1", "4.6.4")
     phone = SettingsPhone(version="4.3.2")
     with pytest.raises(CompanionWriteBlocked, match="not mapped for app version 4.3.2"):
         await _channel(phone).set_climate_setting("climate_at_unlock", True)
@@ -647,3 +648,47 @@ async def test_switch_turns_the_setting_off_through_the_coordinator():
         "VIN1", "command_set_climate_at_unlock",
         optimistic={"climate_at_unlock": False}, enabled=False,
     )
+
+
+class LatePhone(SettingsPhone):
+    """4.12.3 on the ID.7: after Save the page keeps the old value for some openings."""
+
+    def __init__(self, *, late, **kw):
+        super().__init__(**kw)
+        self.late = late
+        self.pending: dict[str, bool] | None = None
+
+    async def tap(self, x, y):
+        name, before = self._hit(x, y), dict(self.saved)
+        if name == "settings_row" and self.pending is not None:
+            if self.late == 0:
+                self.saved, self.pending = self.pending, None
+                self.staged = dict(self.saved)
+            self.late -= 1
+        await super().tap(x, y)
+        if name == "save":
+            self.pending, self.saved = self.saved, before
+            self.staged = dict(before)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("key", "enabled"), [
+    ("climate_at_unlock", True), ("climate_zone_front_left", False),
+])
+async def test_a_saved_value_that_shows_late_is_awaited(key, enabled):
+    phone = LatePhone(late=2)
+    channel = _channel(phone)
+    assert await channel.set_climate_setting(key, enabled) is True
+    assert phone.taps.count("save") == 1
+    assert channel._nav_cache[key] is enabled
+    assert phone.screen == "overview" and not phone.dirty
+
+
+@pytest.mark.asyncio
+async def test_a_saved_value_that_never_shows_fails_after_a_few_looks():
+    phone = LatePhone(late=99)
+    with pytest.raises(CompanionWriteBlocked, match="after saving"):
+        await _channel(phone).set_climate_setting("climate_at_unlock", True)
+    assert phone.taps.count("save") == 1
+    assert phone.taps.count("settings_row") == 1 + channel_mod._SAVED_READS
+    assert phone.screen == "overview"
