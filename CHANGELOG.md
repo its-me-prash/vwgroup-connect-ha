@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
+
 ### Hinzugefügt / Added
 
 - **Companion (ADB): more commands on We Connect 4.12.3 (#968).** The charge limit, charging start and stop, *Refresh vehicle data*, the departure timer switches, climate at unlock, automatic window heating, and the climate zones were only enabled up to app 4.8.1, so Home Assistant refused them on 4.12.3. Three things needed a fix there: a saved climate setting can show its old value for several seconds, so it is now read again before the command reports a failure; the climate settings are also found when the automatic window heating is off; and the timer switches now accept a car with two timers instead of three. All tested live on an ID.7 with the app in English. Editing a departure timer's time and window heating alone stay closed on 4.12.3. Contributed by @mlegner.
