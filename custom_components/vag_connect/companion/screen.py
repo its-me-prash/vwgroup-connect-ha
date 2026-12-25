@@ -387,7 +387,7 @@ def find_compose_charge_cta(nodes: list[UiNode], action: str) -> UiNode | None:
     same bounds. The opposite action's label on screen means this is not a
     sheet we know, so it refuses too. Nothing here is a fixed pixel; the tap
     point comes from the live node. Reachable only behind the per-action
-    ``app_versions`` gate, which does not list 4.12.3 until a live test has.
+    ``app_versions`` gate.
     """
     labels = COMPOSE_CHARGE_LABELS.get(action)
     if labels is None:
@@ -444,6 +444,15 @@ def find_node_for(nodes: list[UiNode], spec: "ActionSelector") -> UiNode | None:
         ]
         if len(inside) == 1:
             candidates.append(inside[0])
+        elif len(inside) == 2:
+            # 4.12.3 (ID.7, live): with the automatic window heating off, the card
+            # has a second row of the same width, the mode, above Settings.
+            upper, lower = sorted(inside, key=lambda n: n.bounds or (0, 0, 0, 0))
+            if (
+                upper.bounds and lower.bounds and upper.bounds[::2] == lower.bounds[::2]
+                and upper.bounds[3] <= lower.bounds[1]
+            ):
+                candidates.append(lower)
     if not candidates:
         return None
     clickable = [n for n in candidates if n.clickable and n.tap_point]

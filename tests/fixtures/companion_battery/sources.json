@@ -140,5 +140,35 @@
     "original_file": "vag_connect_ui_charge_mode_now_later.xml",
     "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
     "note": "VW ID.3 2021, We Connect 4.12.3, German. 'Ladeverfahren' screen: Sofortladen, Erweiterte Optionen, Laden zu bevorzugten Zeiten. Read-only evidence, nothing taps it yet."
+  },
+  {
+    "fixture": "vw_4123_settings.xml",
+    "contributor": "mlegner",
+    "source": "Local ADB capture, 2026-12-21, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400",
+    "note": "Vehicle Settings, top of the list: toolbar, categories and charge limit row only; the car's name and all other rows omitted."
+  },
+  {
+    "fixture": "vw_4123_overview_settings.xml",
+    "contributor": "mlegner",
+    "source": "Local ADB capture, 2026-12-21, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400",
+    "note": "Overview with the Settings row: tiles and Settings row only; the car's name and all other rows omitted."
+  },
+  {
+    "fixture": "vw_4123_en_charge_not_ready.xml",
+    "contributor": "mlegner",
+    "source": "Local ADB capture, 2026-12-22, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400",
+    "note": "Charge sheet, plugged in without power: Start greyed out; labelled nodes and the button only."
+  },
+  {
+    "fixture": "vw_4123_en_charge_running.xml",
+    "contributor": "mlegner",
+    "source": "Local ADB capture, 2026-12-22, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400",
+    "note": "Charge sheet while charging; labelled nodes and the button only."
+  },
+  {
+    "fixture": "vw_4123_en_charge_stopped.xml",
+    "contributor": "mlegner",
+    "source": "Local ADB capture, 2026-12-22, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400",
+    "note": "Charge sheet after Stop: Start enabled; labelled nodes and the button only."
   }
 ]

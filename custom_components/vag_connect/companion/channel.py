@@ -89,6 +89,7 @@ from .departure import (
     TIMER_SAVE,
     WEEKDAYS,
     TimerPage,
+    all_timers_read,
     departure_rows,
     find_toolbar_text,
     page_fields,
@@ -163,6 +164,7 @@ _SLIDER_TRIES = 3                  # charge-limit taps, each read back, before
                                    # giving up without saving
 _SLIDER_READS = 3                  # dumps per slider tap to see it redrawn
 _SAVE_POLLS = 15                   # dumps to wait for the app to confirm a save
+_SAVED_READS = 6                   # looks at Climate Settings for a saved value
 _SYNC_SCROLLS = 3                  # swipes down vehicle Settings to reach
                                    # "Synchronise now" (one is enough on 4.3.2)
 _SCREEN_TRIES = 5                  # dumps to wait for the screen a tap should
@@ -2095,8 +2097,7 @@ class CompanionChannel:
             await self._t.tap(*save.tap_point)
             staged = None
             after = await self._await_climate_settings_saved(nav, name)
-            page = await self._open_climate_settings(nav, after)
-            seen, page = await self._read_climate_setting(key, page)
+            seen = await self._read_saved_climate_setting(key, enabled, nav, after)
             if seen != enabled:
                 raise CompanionWriteBlocked(
                     f"the app shows the {name} {'on' if seen else 'off'} after saving, "
@@ -2243,6 +2244,27 @@ class CompanionChannel:
             f"the app did not confirm saving the {name}; check it in the app"
         )
 
+    async def _read_saved_climate_setting(
+        self, key: str, enabled: bool, nav: NavReadSelector, nodes: list[UiNode]
+    ) -> bool:
+        """The setting after Save, reopening the page until it shows ``enabled`` (bounded).
+
+        On 4.12.3 the page still showed the old value 13 s after Save, although the change
+        was accepted (ID.7, live), so one early look would report a failure.
+        """
+        seen = not enabled
+        for attempt in range(_SAVED_READS):
+            if attempt:
+                # Zones → Settings → sheet; nothing is staged, so BACK drops nothing.
+                for _ in range(1 if key in CLIMATE_TOGGLES else 2):
+                    await self._t.key_back()
+                nodes, _cleared = await self._dump_and_clear_overlays()
+            page = await self._open_climate_settings(nav, nodes)
+            seen, _page = await self._read_climate_setting(key, page)
+            if seen == enabled:
+                break
+        return seen
+
     async def _leave_climate_settings(self, key: str, staged: bool | None) -> None:
         """Back to the overview without saving anything left staged.
 
@@ -2337,9 +2359,9 @@ class CompanionChannel:
                 )
             # A row is found by position; an unread row would shift the rest.
             rows = departure_rows(listing)
-            if len(rows) != 3:
+            if not all_timers_read(listing, rows):
                 raise CompanionWriteBlocked(
-                    "could not read all three timers on the Departure times screen; "
+                    "could not read all timers on the Departure times screen; "
                     "nothing was sent"
                 )
             # The page shows no timer number: its time, checked against the

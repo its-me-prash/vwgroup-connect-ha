@@ -3258,10 +3258,14 @@ class VWEUClient(CariadBaseClient):
         x-securityToken + the vendor content-type. Refresh-once on 401.
         v2.15.12 (#584): ``for_command`` bills refreshes to the command budget."""
         await self._mbb_ensure_fresh(for_command=for_command)
-        headers = self._mbb_headers({
-            "Content-Type": content_type,
-            "x-securityToken": sec_token,
-        })
+        _h: dict[str, str] = {"Content-Type": content_type}
+        # #2835 — a no-S-PIN command (e.g. rheating stop, P_QSTOPACT) posts with
+        # no SecToken. Sending an empty x-securityToken would be rejected, so
+        # omit the header entirely when there is no token — this matches the
+        # gateway, which accepts the stop action with no x-securityToken at all.
+        if sec_token:
+            _h["x-securityToken"] = sec_token
+        headers = self._mbb_headers(_h)
         data = body.encode("utf-8") if isinstance(body, str) else None
         async with self._session.post(url, data=data, headers=headers) as resp:
             text = await resp.text()
@@ -3280,6 +3284,25 @@ class VWEUClient(CariadBaseClient):
                 return {}
             return loaded if isinstance(loaded, dict) else {}
 
+    def _eudp_command_refused(self, vin: str, spec: Any) -> bool:
+        """#1766 / #2835 — True when a command must be refused because this
+        car's operationList came from the EU-DP host (``mal-3a``) and the
+        command is not yet safe to send there.
+
+        A no-S-PIN command (``spec.needs_spin`` False, e.g. rheating stop)
+        never touches the S-PIN counter, so it carries no PIN-lock risk and is
+        always allowed. An S-PIN command is allowed only for a VIN explicitly
+        opted in and confirmed for the EU-DP command path
+        (``mbb_eudp_command_optin_vins``, empty by default) — because a wrong
+        S-PIN on this host, verified beyond one car for nobody, locks the
+        vehicle PIN. A car whose list came from the legacy host is unaffected.
+        """
+        if vin not in getattr(self, "mbb_eudp_oplist_vins", ()):
+            return False
+        if not spec.needs_spin:
+            return False
+        return vin not in getattr(self, "mbb_eudp_command_optin_vins", ())
+
     async def _command_mbb_op(
         self, vin: str, command_name: str, *, spin: str = "",
         body_override: str | None = None,
@@ -3293,6 +3316,7 @@ class VWEUClient(CariadBaseClient):
         """
         from .._mbb import (  # noqa: PLC0415
             MBB_COMMANDS,
+            MBB_EUDP_SETTER_BASE,
             MBB_SETTER_BASE,
             build_mbb_action_url,
             build_mbb_completed_body,
@@ -3311,18 +3335,25 @@ class VWEUClient(CariadBaseClient):
         spec = MBB_COMMANDS.get(command_name)
         if spec is None:
             raise VehicleCommandError(command_name, "unknown MBB command")
-        if vin in getattr(self, "mbb_eudp_oplist_vins", ()):
-            # #1766 — the EU-DP list is used for reads only. The S-PIN legs have
-            # never been checked against that host, and wrong S-PIN attempts
-            # lock the vehicle PIN, so refuse before anything is sent.
+        if self._eudp_command_refused(vin, spec):
+            # #1766 / #2835 — the EU-DP operationList was read-only. The gate now
+            # opens narrowly (see _eudp_command_refused): a no-S-PIN command
+            # (rheating stop) carries no PIN-lock risk and is allowed; an S-PIN
+            # command is allowed only for an opted-in, confirmed VIN. Everything
+            # else is refused before anything is sent — a wrong S-PIN on this
+            # host, verified beyond one car for nobody, locks the vehicle PIN.
             raise VehicleCommandError(
                 command_name,
                 "MBB commands are not available for this car yet (its service "
-                "list comes from the EU-DP host, which is read-only for now)")
-        pin = spin or self._spin
-        if not pin:
-            raise SpinError(f"S-PIN required for MBB {command_name}")
-        validate_spin_format(pin)
+                "list comes from the EU-DP host, which stays read-only for "
+                "S-PIN commands until this car is opted in; only the no-S-PIN "
+                "stop is enabled there for now)")
+        pin = ""
+        if spec.needs_spin:
+            pin = spin or self._spin
+            if not pin:
+                raise SpinError(f"S-PIN required for MBB {command_name}")
+            validate_spin_format(pin)
 
         # operationList → per-service host (generic) + granted gate
         oplist = await self._get_mbb_operationlist(vin, for_command=True)
@@ -3356,11 +3387,13 @@ class VWEUClient(CariadBaseClient):
         # costs when lost is a locked vehicle PIN, which is why the second gate
         # exists at all. Same message as the early gate on purpose: the user's
         # situation is identical, only our bookkeeping differed.
-        if vin in getattr(self, "mbb_eudp_oplist_vins", ()):
+        if self._eudp_command_refused(vin, spec):
             raise VehicleCommandError(
                 command_name,
                 "MBB commands are not available for this car yet (its service "
-                "list comes from the EU-DP host, which is read-only for now)")
+                "list comes from the EU-DP host, which stays read-only for "
+                "S-PIN commands until this car is opted in; only the no-S-PIN "
+                "stop is enabled there for now)")
         if oplist is None:
             # #2161 — the list never arrived. Do not blame the car for a service
             # list we do not have, and say what happens next: after a plain HTTP
@@ -3419,37 +3452,50 @@ class VWEUClient(CariadBaseClient):
             _cmd_svc.license_status if _cmd_svc else None,
             _cmd_svc.license_expiry if _cmd_svc else None,
         )
-        setter = MBB_SETTER_BASE
-        # Leg 1 — operation-specific SecToken challenge
-        try:
-            ch = await self._mbb_get(
-                build_mbb_op_auth_url(setter, vin, spec.service_id, spec.operation_id),
-                for_command=True)
-        except APIError as _e:
-            # A locked S-PIN 403s here (mbbc.rolesandrights.securityPinLocked)
-            # before any challenge — surface a clear S-PIN message, not a raw 403.
-            if body_has_marker(_e, "securitypinlocked"):
+        # #2835 — per-car setter: an EU-DP car's S-PIN legs run on
+        # MBB_EUDP_SETTER_BASE (mal-3a), where its operationList lives;
+        # mal-1a 401s for such a car. Others keep the legacy setter.
+        setter = (
+            MBB_EUDP_SETTER_BASE
+            if vin in getattr(self, "mbb_eudp_oplist_vins", ())
+            else MBB_SETTER_BASE
+        )
+        sec = ""
+        if spec.needs_spin:
+            # Leg 1 — operation-specific SecToken challenge
+            try:
+                ch = await self._mbb_get(
+                    build_mbb_op_auth_url(setter, vin, spec.service_id, spec.operation_id),
+                    for_command=True)
+            except APIError as _e:
+                # A locked S-PIN 403s here (mbbc.rolesandrights.securityPinLocked)
+                # before any challenge — surface a clear S-PIN message, not a raw 403.
+                if body_has_marker(_e, "securitypinlocked"):
+                    raise SpinError(
+                        "S-PIN is locked (too many wrong tries) — unlock it by "
+                        "entering the correct S-PIN in the brand app, then retry."
+                    ) from _e
+                raise
+            level1, challenge, remaining = parse_mbb_spin_challenge(ch)
+            if not level1 or not challenge:
+                raise VehicleCommandError(command_name, "SecToken challenge missing")
+            if spin_tries_low(remaining):
                 raise SpinError(
-                    "S-PIN is locked (too many wrong tries) — unlock it by "
-                    "entering the correct S-PIN in the brand app, then retry."
-                ) from _e
-            raise
-        level1, challenge, remaining = parse_mbb_spin_challenge(ch)
-        if not level1 or not challenge:
-            raise VehicleCommandError(command_name, "SecToken challenge missing")
-        if spin_tries_low(remaining):
-            raise SpinError(
-                f"S-PIN has only {remaining} attempt(s) left — refusing to risk "
-                "a lockout. Verify your S-PIN in the brand app first.")
-        # Leg 2 — submit hashed S-PIN
-        comp = await self._mbb_post_json(
-            build_mbb_spin_completed_url(setter),
-            build_mbb_completed_body(level1, challenge, compute_spin_hash(pin, challenge)),
-            for_command=True)
-        sec = parse_mbb_completed_token(comp)
-        if not sec:
-            raise VehicleCommandError(command_name, "SecToken completion returned no token")
-        # Leg 3 — the action on the service's own host
+                    f"S-PIN has only {remaining} attempt(s) left — refusing to risk "
+                    "a lockout. Verify your S-PIN in the brand app first.")
+            # Leg 2 — submit hashed S-PIN
+            comp = await self._mbb_post_json(
+                build_mbb_spin_completed_url(setter),
+                build_mbb_completed_body(level1, challenge, compute_spin_hash(pin, challenge)),
+                for_command=True)
+            _tok = parse_mbb_completed_token(comp)
+            if not _tok:
+                raise VehicleCommandError(command_name, "SecToken completion returned no token")
+            sec = _tok
+        # Leg 3 — the action on the service's own host. #2835: a no-S-PIN
+        # command (rheating stop) reaches here with sec="" and posts with no
+        # x-securityToken; legs 1-2 never ran, so nothing touched the S-PIN
+        # counter — that is why the stop carries no PIN-lock risk.
         url = build_mbb_action_url(base, spec.action_subpath)
         try:
             resp = await self._mbb_post_action(
@@ -3461,6 +3507,13 @@ class VWEUClient(CariadBaseClient):
             # surface as a raw 403/400 traceback. Both are measured, not guessed:
             # he instrumented all three legs and then captured the official app.
             raise_if_leg3_refusal(_e, command_name)
+            # #2835 — the per-VIN command cooldown (a second command too soon)
+            # comes back 429 RS.business.1003; say "wait", not a raw 429.
+            if _e.status == 429 or body_has_marker(_e, "rs.business.1003"):
+                raise VehicleCommandError(
+                    command_name,
+                    "a previous command was sent too recently — wait about "
+                    "20 seconds and try again") from _e
             raise
         request_id = parse_mbb_action_request_id(resp)
         # NOTE: we deliberately do NOT poll for confirmation on the climater/
@@ -4010,19 +4063,16 @@ class VWEUClient(CariadBaseClient):
         target temperature (``target_c`` kept for signature parity, unused). The
         S-PIN is sent when configured.
         """
-        # v2.15.12 (#584 follow-up) — on a legacy MBB-primary entry
-        # ``self._access_token`` is the MBB bearer, which the CARIAD BFF
-        # below rejects with "400 missing or invalid auth header". There is
-        # no verified MBB aux-heating (rheating) route yet, so rather than
-        # leak the wrong bearer to the wrong backend, fail cleanly with a
-        # clear message. (Non-MBB entries fall through to the BFF as before.)
-        if self._mbb_command_target() is not None:
-            raise VehicleCommandError(
-                "command_start_aux_heating",
-                "remote auxiliary heating is not available on the legacy "
-                "Car-Net two-way path yet — this vehicle uses MBB, which has "
-                "no verified aux-heating command",
-            )
+        # #2835 — a legacy MBB-primary entry's ``_access_token`` is the MBB
+        # bearer, which the CARIAD BFF below rejects. Route such a car through
+        # the durable rheating path (@realResi, #584: P_QSACT, performAction
+        # body on the per-car setter) instead of the BFF. The EU-DP gate in
+        # _command_mbb_op refuses a car not opted in for the S-PIN start, so
+        # this never fires a blind S-PIN. Non-MBB entries use the BFF as before.
+        _tgt = self._mbb_command_target()
+        if _tgt is not None:
+            await _tgt._command_mbb_op(vin, "aux_heating_start", spin=spin)
+            return
         _pin = spin or self._spin
         body: dict[str, Any] = {"duration_min": int(duration_min)}
         if _pin:
@@ -4036,15 +4086,13 @@ class VWEUClient(CariadBaseClient):
         #752) with an empty body — matching a working myAudi client's stop.
         v2 fallback on 404 via ``_post_command``.
         """
-        # v2.15.12 (#584 follow-up) — same MBB-primary guard as start: don't
-        # leak the MBB bearer to the CARIAD BFF; fail cleanly instead.
-        if self._mbb_command_target() is not None:
-            raise VehicleCommandError(
-                "command_stop_aux_heating",
-                "remote auxiliary heating is not available on the legacy "
-                "Car-Net two-way path yet — this vehicle uses MBB, which has "
-                "no verified aux-heating command",
-            )
+        # #2835 — route MBB-primary cars through the durable rheating stop
+        # (P_QSTOPACT, no S-PIN, no SecToken → no PIN-lock risk) instead of
+        # failing; non-MBB cars keep the CARIAD BFF path.
+        _tgt = self._mbb_command_target()
+        if _tgt is not None:
+            await _tgt._command_mbb_op(vin, "aux_heating_stop")
+            return
         await self._post_command(vin, "auxiliaryheating/stop", json={})
 
     async def command_set_departure_timer(

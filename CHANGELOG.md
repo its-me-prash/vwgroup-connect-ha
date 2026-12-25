@@ -46,9 +46,20 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Per-car MBB capability report in diagnostics (#2834).** The config-entry diagnostics now carry an `mbb_capability` section that lists, per car, which MBB services the car actually grants: for each service its id, whether it is enabled, its licence status and expiry, and the operations that are grantable right now — enabled service *and* permission granted, the same signal the command path checks, so it reflects what the car would allow rather than what the raw list claims. It is derived purely from the operationList the integration already caches, so it makes no network call and sends no command. Keyed by the masked VIN; it carries neither the VIN nor any per-service invocation URL. <!-- no-credit: maintainer groundwork for the MBB epic (#2833), no external reporter -->
+- **Aux pre-heater over the EU-DP MBB command path, stop first (#2835).** On a Car-Net car whose service list comes from the EU-DP host (`mal-3a`), the integration can now send the aux pre-heater **stop**: it needs no S-PIN, so it touches the vehicle-PIN counter at no point and carries no lock risk, and it is routed on the car's own host instead of the legacy one that refuses the car's service list. The S-PIN **start** is wired on the same per-car path but stays behind an explicit, confirmed-car opt-in (none by default) — a wrong S-PIN on this host would lock the vehicle PIN, so it is not opened blindly. The second-too-soon command cooldown (`429 RS.business.1003`) now surfaces as a clear "wait about 20 seconds" message. Grounded on @realResi's physically-confirmed recipe for a Car-Net Passat; thanks to @realResi for the end-to-end capture and the standalone test script.
+
 ### Geändert / Changed
 
 - **Companion (ADB): commands no longer wait for a running read (#968).** A read that is under way now stops after its current page when a command waits. The skipped pages keep their last values until the next poll, and their `companion_read_at` attribute keeps showing when they were read. After a charge limit change only the overview is read again, because the app has already shown the saved limit. A command within 60 s of the last one is still refused, but the error now says how many seconds to wait. Contributed by @mlegner.
+
+## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
+
+### Hinzugefügt / Added
+
+- **Companion (ADB): more commands on We Connect 4.12.3 (#968).** The charge limit, charging start and stop, *Refresh vehicle data*, the departure timer switches, climate at unlock, automatic window heating, and the climate zones were only enabled up to app 4.8.1, so Home Assistant refused them on 4.12.3. Three things needed a fix there: a saved climate setting can show its old value for several seconds, so it is now read again before the command reports a failure; the climate settings are also found when the automatic window heating is off; and the timer switches now accept a car with two timers instead of three. All tested live on an ID.7 with the app in English. Editing a departure timer's time and window heating alone stay closed on 4.12.3. Contributed by @mlegner.
 
 ## [5.17.0] - 2026-12-23 — "Straight answers / Klare Auskunft"
 

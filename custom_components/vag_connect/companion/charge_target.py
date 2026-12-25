@@ -32,7 +32,7 @@ from .screen import UiNode
 
 _LOGGER = logging.getLogger(__name__)
 
-CHARGE_TARGET_APP_VERSIONS = ("4.8.1", "4.6.4", "4.3.2")
+CHARGE_TARGET_APP_VERSIONS = ("4.12.3", "4.8.1", "4.6.4", "4.3.2")
 TARGET_MIN = 50
 TARGET_MAX = 100
 TARGET_STEP = 10
