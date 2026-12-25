@@ -1395,8 +1395,8 @@ class VehicleData:
     # `battery_state_report.charge_target_time`: ISO-8601 timestamp the
     # pack is expected to reach its charge target (charging analog of
     # ``climatisation_ready_at``). ``max_number_users``: seat/account
-    # capacity of the vehicle profile (diagnostic). Both portal-only,
-    # brand-restricted via _DATA_PRESENT_REQUIRED in sensor.py.
+    # capacity of the vehicle profile (diagnostic). My Porsche also
+    # supplies charge_target_time via CHARGING_SUMMARY.
     charge_target_time: str | None = None
     max_number_users: int | None = None
 

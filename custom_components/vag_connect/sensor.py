@@ -2690,8 +2690,8 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         suggested_display_precision=1,
     ),
     # v2.17.1 (Scout #701, VW ID.7) — EU-portal charge-target time
-    # (ISO ts) + vehicle-profile user capacity. Both portal-only,
-    # brand-restricted via _DATA_PRESENT_REQUIRED. Diagnostic category.
+    # (ISO ts) + vehicle-profile user capacity. My Porsche also provides
+    # the charge ETA. Both sensors require data to be present.
     VagSensorDescription(
         key="charge_target_time",
         translation_key="charge_target_time",
@@ -4978,9 +4978,9 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     "newer_empty_portal_files",
     "last_no_data_at",
     "no_data_count",
-    # v2.17.1 (Scout #701, VW ID.7) — EU-portal-only interior temp,
+    # v2.17.1 (Scout #701, VW ID.7) — EU-portal interior temp,
     # HV-battery-derived charge-target time + profile user capacity.
-    # Non-portal cars leave these None → no phantom entity.
+    # Only create these sensors when the source provides a value.
     "cabin_temp",
     "charge_target_time",
     "max_number_users",
