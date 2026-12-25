@@ -51,6 +51,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 - **Per-car MBB capability report in diagnostics (#2834).** The config-entry diagnostics now carry an `mbb_capability` section that lists, per car, which MBB services the car actually grants: for each service its id, whether it is enabled, its licence status and expiry, and the operations that are grantable right now — enabled service *and* permission granted, the same signal the command path checks, so it reflects what the car would allow rather than what the raw list claims. It is derived purely from the operationList the integration already caches, so it makes no network call and sends no command. Keyed by the masked VIN; it carries neither the VIN nor any per-service invocation URL. <!-- no-credit: maintainer groundwork for the MBB epic (#2833), no external reporter -->
 - **Aux pre-heater over the EU-DP MBB command path, stop first (#2835).** On a Car-Net car whose service list comes from the EU-DP host (`mal-3a`), the integration can now send the aux pre-heater **stop**: it needs no S-PIN, so it touches the vehicle-PIN counter at no point and carries no lock risk, and it is routed on the car's own host instead of the legacy one that refuses the car's service list. The S-PIN **start** is wired on the same per-car path but stays behind an explicit, confirmed-car opt-in (none by default) — a wrong S-PIN on this host would lock the vehicle PIN, so it is not opened blindly. The second-too-soon command cooldown (`429 RS.business.1003`) now surfaces as a clear "wait about 20 seconds" message. Grounded on @realResi's physically-confirmed recipe for a Car-Net Passat; thanks to @realResi for the end-to-end capture and the standalone test script.
 
+### Behoben / Fixed
+
+- **Read Porsche departure timers (follow-up to #2188).** The three timer slots now show the enabled state and time reported by My Porsche. The charging calendar shows a one-off departure once and recurring departures on their selected weekdays. Verified a one-off departure on a Cayenne Electric. Thanks @dei79.
+
 ## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
 
 ### Hinzugefügt / Added

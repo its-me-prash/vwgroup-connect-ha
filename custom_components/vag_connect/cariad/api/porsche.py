@@ -174,6 +174,49 @@ _TRIGGER = re.compile(
 )
 
 
+_DEPARTURE_DAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY")
+
+
+def _read_departures(data: VehicleData, value: object) -> None:
+    """Read the DEPARTURES list by the same IDs used by command_set_departure_timer.
+
+    [Inference] Weekdays follow the My Porsche 21.26.46 test fixture.
+    Only a one-off departure has been verified on a Cayenne Electric.
+    """
+    entries = value.get("list") if isinstance(value, dict) else None
+    if not isinstance(entries, list):
+        return
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        slot = str(entry.get("id"))
+        if slot not in ("1", "2", "3"):
+            continue
+        enabled = entry.get("isEnabled")
+        if isinstance(enabled, bool):
+            setattr(data, f"departure_timer_{slot}_enabled", enabled)
+        raw = entry.get("triggerDateTimeWithOffset")
+        if not isinstance(raw, str):
+            continue
+        try:
+            trigger = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        # Keep the vehicle's wall clock, including across midnight in UTC.
+        if trigger.tzinfo is not None:
+            setattr(data, f"departure_timer_{slot}_time", trigger.strftime("%H:%M"))
+            setattr(data, f"departure_timer_{slot}_at", trigger.isoformat())
+            # [Inference] The fixture uses full English weekday names.
+            repeat = entry.get("repeatOn")
+            names = (
+                {day.upper() for day in repeat if isinstance(day, str)}
+                if isinstance(repeat, list) else set()
+            )
+            days = [day[:3].lower() for day in _DEPARTURE_DAYS if day in names]
+            setattr(data, f"departure_timer_{slot}_repeat", bool(days))
+            setattr(data, f"departure_timer_{slot}_weekdays", ",".join(days) or None)
+
+
 def _departure_trigger(current: object, wanted: str) -> str:
     """Return the ``triggerDateTimeWithOffset`` for a requested departure time.
 
@@ -657,6 +700,8 @@ class PorscheClient:
                 and item.get("key")
                 and v(item, "status", "isEnabled", default=True)
             }
+
+            _read_departures(d, m.get("DEPARTURES"))
 
             # v4.7.8 (#1337) — Porsche Connect contract state. Requested all along
             # but never parsed: a car whose contract lapsed reports its identity
