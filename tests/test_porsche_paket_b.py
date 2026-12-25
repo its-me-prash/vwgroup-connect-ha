@@ -24,7 +24,8 @@ Shapes from My Porsche 21.26.46:
 """
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -265,8 +266,21 @@ class TestAcLimitSlider:
 
 class TestChargeTargetTime:
     @pytest.mark.asyncio
+    async def test_sensor_reports_the_same_instant(self) -> None:
+        from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
+
+        d = await _status([_m("CHARGING_SUMMARY", {
+            "status": "CHARGING", "targetDateTimeWithOffset": "2027-05-04T18:45:00+02:00",
+        })])
+        coord = MagicMock()
+        coord.data = coord.vehicles = {_VIN: d.to_dict()}
+        desc = next(item for item in SENSOR_DESCRIPTIONS if item.key == "charge_target_time")
+        sensor = VagConnectSensor(coord, _VIN, desc)
+        assert sensor.native_value == datetime.fromisoformat("2027-05-04T16:45:00+00:00")
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("status, timestamp", [
-        ("CHARGING", "2026-12-25T15:26:58+01:00"),
+        ("CHARGING", "2027-01-15T17:45:00+01:00"),
         ("CHARGING_AC", "2026-07-10T18:30:00Z"),
         ("CHARGING_DC", "2026-07-10T18:30:00+02:00"),
     ])
@@ -282,12 +296,12 @@ class TestChargeTargetTime:
         {"showTimestamp": False}, {"status": "NOT_PLUGGED"},
         {"status": "CHARGING_PAUSED"}, {"targetDateTimeWithOffset": None},
         {"targetDateTimeWithOffset": "1970-01-01T00:00:00Z"},
-        {"targetDateTimeWithOffset": "2026-12-25T15:26:58"},
+        {"targetDateTimeWithOffset": "2027-01-15T17:45:00"},
         {"targetDateTimeWithOffset": "invalid"}, {"targetDateTimeWithOffset": 42},
     ])
     async def test_ignores_unusable_eta(self, override: dict) -> None:
         d = await _status([_m("CHARGING_SUMMARY", {
-            "status": "CHARGING", "targetDateTimeWithOffset": "2026-12-25T15:26:58+01:00",
+            "status": "CHARGING", "targetDateTimeWithOffset": "2027-01-15T17:45:00+01:00",
             **override,
         })])
         assert d.charge_target_time is None

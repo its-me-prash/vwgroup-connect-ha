@@ -735,7 +735,7 @@ class PorscheClient:
                 d.is_charging = d.charging_state.upper() in (
                     "CHARGING", "CHARGING_AC", "CHARGING_DC"
                 )
-            # My Porsche can hide the forecast or retain it after charging stops.
+            # [Inference] Ignore hidden forecasts and timestamps outside active charging.
             # Keep the vehicle's UTC offset for the timestamp sensor and calendar.
             eta = v(ch, "targetDateTimeWithOffset")
             if d.is_charging and v(ch, "showTimestamp") is not False and isinstance(eta, str):
