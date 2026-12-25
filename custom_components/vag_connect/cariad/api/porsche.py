@@ -735,6 +735,17 @@ class PorscheClient:
                 d.is_charging = d.charging_state.upper() in (
                     "CHARGING", "CHARGING_AC", "CHARGING_DC"
                 )
+            # My Porsche can hide the forecast or retain it after charging stops.
+            # Keep the vehicle's UTC offset for the timestamp sensor and calendar.
+            eta = v(ch, "targetDateTimeWithOffset")
+            if d.is_charging and v(ch, "showTimestamp") is not False and isinstance(eta, str):
+                try:
+                    target_at = datetime.fromisoformat(eta)
+                except ValueError:
+                    pass
+                else:
+                    if target_at.tzinfo is not None and target_at.year > 1970:
+                        d.charge_target_time = eta
             # My Porsche 21.26.46: CHARGING_SUMMARY.reason is
             # {error?, warning?, pause?}. The most severe one present wins.
             _reason = v(ch, "reason")
