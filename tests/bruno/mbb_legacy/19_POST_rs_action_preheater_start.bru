@@ -1,0 +1,61 @@
+meta {
+  name: POST rs action preheater START (Standheizung starten — S-PIN)
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{rheating_base}}/action
+  body: xml
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mbb_access_token}}
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/vnd.vwg.mbb.RemoteStandheizung_v2_0_2+xml
+  x-securityToken: {{sectoken}}
+  X-App-Name: Volkswagen
+  X-App-Version: 3.63.2
+  User-Agent: Volkswagen/3.63.2-android/14
+}
+
+body:xml {
+  <?xml version="1.0" encoding="UTF-8" ?>
+  <performAction xmlns="http://audi.de/connect/rs">
+    <quickstart><active>true</active></quickstart>
+  </performAction>
+}
+
+docs {
+  rheating_v1 — remote auxiliary (fuel) pre-heater START.
+
+  GROUNDING: @realResi's physically-confirmed capture (#584, 2020 VW Passat B8
+  Diesel, factory Webasto). This is the action POST that follows the 3-leg
+  S-PIN SecToken flow; it is NOT the climater <action><type> form (that returns
+  400 gw.error.validation on this service). Mapped in _mbb.py as
+  MBB_COMMANDS["aux_heating_start"], grounding = tester-trace.
+
+  HOST: the service's own invocationUrl base on the EU-DP host
+  (mal-3a.prd.eu.dp.vwg-connect.com/api/bs/rs/v1/vehicles/{vin}), NOT the legacy
+  mal-1a host — the EU-DP car's operationList and S-PIN legs live on mal-3a.
+  {{rheating_base}} stands for that per-car base.
+
+  OPERATION: the SecToken leg-1 (security-pin-auth-requested) authorizes
+  operation P_QSACT. START carries directory extAuth:SPIN, so it needs the
+  S-PIN and the resulting x-securityToken header. Writing a wrong S-PIN on this
+  host locks the vehicle PIN, so the integration keeps START behind an explicit
+  per-car opt-in (#2835).
+
+  BODY ALIAS: the element is a short alias (<quickstart>), not the remoteCommand
+  name. Content type application/vnd.vwg.mbb.RemoteStandheizung_v2_0_2+xml.
+
+  COOLDOWN: a second command too soon → 429 RS.business.1003 (≈20 s spacing).
+
+  EXPECTED (202): a performAction response with an actionId / queued state.
+
+  STOP VARIANT: see 20_POST_rs_action_preheater_stop (P_QSTOPACT, no S-PIN).
+}
