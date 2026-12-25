@@ -585,5 +585,6 @@ class TestPresetShape:
         assert {a.action for a in _VW.actions} - {a.action for a in battery | settings} - set(departure) == {
             "start_climate", "stop_climate", "start_window_heating",
             "stop_window_heating", "set_climate_temperature",
+            "lock_doors", "unlock_doors",  # sent only if allowed in the options
         }
         assert CLIMATE_APP_VERSIONS == ("4.12.3", "4.8.1", "4.6.4", "4.3.2")

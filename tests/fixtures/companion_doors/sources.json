@@ -1,0 +1,20 @@
+[
+  {
+    "fixture": "vw_4123_en_overview.xml",
+    "contributor": "mlegner",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "Local ADB capture, 2026-12-21, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400. Overview, locked: the tiles and the Vehicle row only."
+  },
+  {
+    "fixture": "vw_4123_en_vehicle_sheet.xml",
+    "contributor": "mlegner",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "Local ADB capture, 2026-12-21, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400. Vehicle sheet, locked: labels, slider track and handle."
+  },
+  {
+    "fixture": "vw_4123_en_spin_unlock.xml",
+    "contributor": "mlegner",
+    "source": "https://github.com/its-me-prash/vwgroup-connect-ha/issues/968",
+    "note": "Local ADB capture, 2026-12-21, VW ID.7, We Connect 4.12.3 (English), Pixel 8, 1080x2400. S-PIN page for unlocking, empty: labels and entry field."
+  }
+]

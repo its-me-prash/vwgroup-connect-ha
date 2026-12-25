@@ -112,6 +112,14 @@ from .charging_locations import (
     settings_icon,
 )
 from .app_sync import find_sync_button
+from .doors import (
+    SPIN_RE,
+    doors_locked_on,
+    find_door_slider,
+    find_vehicle_row,
+    has_entry_field,
+    spin_page_locks,
+)
 from .sync_time import find_sync_line
 from .charge_target import (
     ChargeTargetRow,
@@ -182,6 +190,15 @@ _WALK_NO_TILE_S = 6 * 3600         # re-read a trip walk this often while the
                                    # Driving data tile is not on the overview
 _WALK_SETTLE_S = 10 * 60           # new car data counts once the sync time has
                                    # stood still this long: the car is parked
+
+_OVERVIEW_ONLY = "overview"        # no page has this name, so the read after a
+                                   # command that saw its own result opens none
+
+_DOORS_WAIT_S = 150.0              # for the car to confirm a lock command; it once
+                                   # took over a minute
+_DOORS_POLL_S = 0.5
+_SPIN_LOOKS = 7                    # dumps that may still show the S-PIN page after
+                                   # typing before it counts as refused
 
 
 _LIMIT_REASON = (
@@ -1979,6 +1996,104 @@ class CompanionChannel:
                 )
         raise CompanionWriteBlocked(
             "the app did not confirm saving the charge limit; check it in the app"
+        )
+
+    async def set_doors_locked(
+        self, locked: bool, spin: str, confirmed: Callable[[], None] | None = None
+    ) -> None:
+        """Lock or unlock the doors; returns once the app shows the new state.
+
+        ``confirmed`` runs as soon as it does, before the walk back. Nothing reaches the car
+        before the S-PIN is typed, and it is typed once: VW blocks an S-PIN after several
+        wrong tries. It is never logged, and no message raised here contains it.
+        """
+        if not SPIN_RE.fullmatch(spin or ""):
+            raise CompanionWriteBlocked("the S-PIN needs four digits; nothing was sent")
+        if not getattr(self._t, "can_type", True):
+            raise CompanionWriteBlocked(
+                "this connection to the phone cannot type the S-PIN; nothing was sent"
+            )
+        async with self._screen_lock:
+            await self._set_doors_locked_serialized(locked, spin, confirmed)
+
+    async def _set_doors_locked_serialized(
+        self, locked: bool, spin: str, confirmed: Callable[[], None] | None
+    ) -> None:
+        _spec, nodes = await self._command_gate("lock_doors" if locked else "unlock_doors")
+        row = find_vehicle_row(nodes)
+        if row is None or row.tap_point is None:
+            raise CompanionWriteBlocked(
+                "could not find the Vehicle row on the overview (locking needs the app in "
+                "English); nothing was sent"
+            )
+        if doors_locked_on(nodes) is locked:
+            self._nav_only.add(_OVERVIEW_ONLY)
+            return  # nothing to change, nothing sent
+        home = False
+        typed = False
+        try:
+            await self._t.tap(*row.tap_point)
+            nodes = await self._await_screen(lambda n: find_door_slider(n) is not None)
+            self._stop_on_limit(nodes)
+            slider = find_door_slider(nodes)
+            if slider is None:
+                raise CompanionWriteBlocked("could not find the lock slider; nothing was sent")
+            if slider.locked is locked:
+                return
+            await self._t.swipe(*slider.start, *slider.end, 600)
+            nodes = await self._await_screen(lambda n: spin_page_locks(n) is not None)
+            self._stop_on_limit(nodes)
+            if spin_page_locks(nodes) is not locked:
+                raise CompanionWriteBlocked(
+                    "the app did not ask for the S-PIN for this command; nothing was sent"
+                )
+            self._stamp_write()
+            typed = True
+            await self._t.shell(f"input text {spin}")
+            home = await self._await_doors(locked)
+            self._nav_only.add(_OVERVIEW_ONLY)
+            if confirmed is not None:
+                confirmed()
+        except CompanionTransportError as err:
+            tail = "check whether the car is locked" if typed else "nothing was sent"
+            raise CompanionWriteBlocked(f"{err}; {tail}") from err
+        finally:
+            if not home:
+                await self._return_to_overview(4)
+
+    def _stop_on_limit(self, nodes: list[UiNode]) -> None:
+        if self._limit_on_screen(nodes):
+            self._trip_rate_limit()
+            raise CompanionWriteBlocked(_LIMIT_REASON)
+
+    async def _await_doors(self, locked: bool) -> bool:
+        """Wait, without tapping, until the app shows the wanted door state.
+
+        Returns whether it shows it on the overview.
+        """
+        until = self._now() + _DOORS_WAIT_S
+        spin_looks = 0
+        while self._now() < until:
+            await asyncio.sleep(_DOORS_POLL_S)
+            try:
+                nodes = parse_ui_dump(await self._t.dump_ui())
+            except CompanionTransportError:
+                # The app animates while the car works, and a moving screen
+                # gives no dump; a dropped connection gets one new try.
+                await self._reconnect_for_cleanup()
+                continue
+            self._stop_on_limit(nodes)
+            if doors_locked_on(nodes) is locked:
+                return find_vehicle_row(nodes) is not None
+            spin_looks += has_entry_field(nodes)
+            if spin_looks >= _SPIN_LOOKS:
+                raise CompanionWriteBlocked(
+                    "the app still asks for the S-PIN, so it was probably wrong; it was not "
+                    "typed again. Check it in the app before the next try"
+                )
+        raise CompanionWriteBlocked(
+            f"the app did not confirm that the car is {'locked' if locked else 'unlocked'}; "
+            "check the car"
         )
 
     async def set_climate_setting(self, key: str, enabled: bool) -> bool:
