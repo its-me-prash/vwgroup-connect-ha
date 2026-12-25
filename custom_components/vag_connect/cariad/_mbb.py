@@ -946,6 +946,25 @@ _MBB_CHARGER_STOP = (
     "<action><type>stop</type></action>"
 )
 
+# #2835 — aux pre-heater (rheating_v1). Grounded on @realResi's physically-
+# confirmed recipe (#584, 2026-12-23, 2020 VW Passat B8 Diesel, factory
+# Webasto, EU-DP host mal-3a): the gateway validates the BODY SHAPE, and the
+# climater <action><type> form returns 400 gw.error.validation for this
+# service. The element is a short alias (<quickstart>/<quickstop>), not the
+# remoteCommand name. Start needs the S-PIN (directory extAuth:SPIN); stop has
+# no extAuth → no S-PIN and no SecToken, so it carries no PIN-lock risk.
+MBB_RHEATING_ACTION_CT = "application/vnd.vwg.mbb.RemoteStandheizung_v2_0_2+xml"
+_MBB_RHEATING_START = (
+    '<?xml version="1.0" encoding="UTF-8" ?>'
+    '<performAction xmlns="http://audi.de/connect/rs">'
+    "<quickstart><active>true</active></quickstart></performAction>"
+)
+_MBB_RHEATING_STOP = (
+    '<?xml version="1.0" encoding="UTF-8" ?>'
+    '<performAction xmlns="http://audi.de/connect/rs">'
+    "<quickstop><active>false</active></quickstop></performAction>"
+)
+
 
 @dataclass
 class MbbCommandSpec:
@@ -957,6 +976,10 @@ class MbbCommandSpec:
     action_subpath: str          # appended to the service base (e.g. "climater/actions")
     content_type: str
     body: str | None             # XML string, or None for empty body
+    # #2835 — False for a command the gateway accepts with no S-PIN / no
+    # SecToken (e.g. rheating stop). Such a command never touches the S-PIN
+    # counter, so it carries no PIN-lock risk and the EU-DP gate opens for it.
+    needs_spin: bool = True
 
 
 # The supported durable commands, keyed by a stable name the coordinator uses.
@@ -983,6 +1006,16 @@ MBB_COMMANDS: dict[str, MbbCommandSpec] = {
     "charge_target_soc": MbbCommandSpec(
         "rbatterycharge_v1", "P_SETTINGS", "charger/actions",
         MBB_CHARGER_ACTION_CT, None),
+    # #2835 — aux pre-heater. action_subpath is the service base's own "action"
+    # (not "<service>/actions"), confirmed on @realResi's car. Stop first:
+    # P_QSTOPACT needs no S-PIN (needs_spin=False), so the EU-DP gate opens for
+    # it; P_QSACT (start) keeps needs_spin=True and stays behind the opt-in.
+    "aux_heating_start": MbbCommandSpec(
+        "rheating_v1", "P_QSACT", "action",
+        MBB_RHEATING_ACTION_CT, _MBB_RHEATING_START),
+    "aux_heating_stop": MbbCommandSpec(
+        "rheating_v1", "P_QSTOPACT", "action",
+        MBB_RHEATING_ACTION_CT, _MBB_RHEATING_STOP, needs_spin=False),
 }
 
 
