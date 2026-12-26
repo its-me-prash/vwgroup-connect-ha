@@ -448,7 +448,8 @@ that cannot be closed) yields no values rather than wrong ones, and the last val
 - the preset is not verified, or the app version cannot be read, or the build is **not listed** for that
   command (see the table; newer builds keep reads, never commands);
 - the request-limit pause is running (except one probe sync per 4 h);
-- less than 60 s have passed since the previous command (also after a restart);
+- less than 60 s have passed since the previous command (also after a restart); the error says how
+  many seconds to wait;
 - the app's string table is unavailable and the UI language cannot be confirmed as English, German or
   Spanish (the request-limit alert could not be recognised);
 - the app is not on the overview, or shows an alert instead.
@@ -469,6 +470,25 @@ that cannot be closed) yields no values rather than wrong ones, and the last val
 **How a command runs.** One command at a time, sharing the screen lock with polls. The channel brings
 the app forward, refreshes the version gate, passes the gate above, taps along the shortest path, reads
 every step back, and returns with the app's own up or close controls where there are any (Android BACK is the fallback, since from a shallow stack it can leave the app). After a command only the cache of the paths it touched is dropped; other paths keep their cadence.
+
+**A command does not wait for a whole read.** While a command waits, a read that is under way stops after
+its current page and returns to the overview. The pages it skipped keep their last values and are read on
+the next poll. How old such a value is shows in the entity's `companion_read_at` attribute, which only a
+read of its page moves. If the skipped page belonged to an earlier command's read-back, the read after the
+waiting command includes it.
+
+**What is read after a command.** The refresh right after a command reads the overview and only this:
+
+| Command | Page read again |
+|---|---|
+| Start/stop charging | charge detail |
+| Charge Target | none (the app showed the saved limit before the command returned) |
+| Climate start, stop and temperature | climate detail |
+| Climate at unlock, Automatic window heating, Climate zones | climate settings |
+| Departure timers | departure times |
+
+A page is only read if its switch is on. All other pages are read on the next poll, as in
+[2.5](#25-polling-and-refresh-behaviour).
 
 **What "accepted" means.** A tap is not a confirmed vehicle result. Climate Start/Stop count as accepted when the sheet closes or the button flips; charging Start/Stop count as delivered when no request-limit alert is detected. The real state comes from the next poll. A command that meets the app's
 request-limit alert trips the pause and fails with a reason that says to start the car.
@@ -700,8 +720,8 @@ exception); 60 s minimum gap; language/limit-detection prerequisite; overview on
   Every command narrows this further (4.6.4 and 4.3.2, or 4.6.4 only); see [2.6](#26-commands). A command
   may also list a newer build itself once it was verified live on it: 4.8.1 is listed per command, not in
   the preset, so builds between 4.6.4 and 4.8.1 (none verified) keep their reads. Overlay dismissal and recovery to the overview can run before the final language check.
-- **Serialised.** One command at a time, under the same lock as polls; a command waiting for a walk holds
-  until it finishes.
+- **Serialised.** One command at a time, under the same lock as polls. A waiting command makes a read stop
+  after its current page (`command_first`), so it waits for one page, not for the whole read.
 - **Read-back everywhere.** Each tap's effect is read from the next dump; a mismatch stops the command and cancels staged changes where the cleanup succeeds. Earlier taps may already have sent a request (a moved climate dial), and cancellation is not guaranteed after a transport failure.
 - **Errors** carry fixed reasons, never free text quoted from the screen, and the relay reports only fixed
   codes.
