@@ -1207,6 +1207,14 @@ _VW_CLIMATE_SETTING_ACTIONS = tuple(
 )
 _VW = replace(_VW, actions=_VW.actions + _VW_CLIMATE_SETTING_ACTIONS)
 
+# The slider on the Vehicle sheet has no id and no label, so ``companion.doors`` finds it by
+# its shape. 4.12.3: 2026-12-21 and 22, ID.7, English, both directions live.
+DOOR_LOCK_APP_VERSIONS: tuple[str, ...] = ("4.12.3",)
+_VW = replace(_VW, actions=_VW.actions + (
+    ActionSelector(action="lock_doors", app_versions=DOOR_LOCK_APP_VERSIONS),
+    ActionSelector(action="unlock_doors", app_versions=DOOR_LOCK_APP_VERSIONS),
+))
+
 # ── The four unverified brands — structure present, selectors best-effort ────
 #
 # These read what they can and refuse writes (``verified=False`` → not
@@ -1652,6 +1660,8 @@ def coerce(parse: str, raw: str | None) -> object | None:
 # command names. Only actions listed here can ever be dispatched.
 ACTION_TO_COMMAND: dict[str, str] = {
     "set_charge_target": "command_set_target_soc",
+    "lock_doors": "command_lock",
+    "unlock_doors": "command_unlock",
     "start_climate": "command_start_climate",
     "stop_climate": "command_stop_climate",
     "start_charging": "command_start_charging",

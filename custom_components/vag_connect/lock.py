@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from homeassistant.components.lock import LockEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_CODE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -39,7 +40,7 @@ async def async_setup_entry(
         if coordinator.command_capability_supported(vin, "command_lock") is False:
             return []
         # v3.0.0a1 — the client must actually implement the command, or the
-        # entity would raise AttributeError on press (companion/ADB has no lock).
+        # entity would raise AttributeError on press (companion/ADB: only if allowed in the options).
         if not coordinator.command_method_available("command_lock"):
             return []
         return [VagDoorLock(coordinator, vin)]
@@ -60,11 +61,38 @@ class VagDoorLock(VagConnectEntity, LockEntity):
         super().__init__(coordinator, vin, "door_lock")
 
     @property
+    def code_format(self) -> str | None:
+        """Ask for the S-PIN on the companion channel if none is stored; its app always wants it."""
+        if not self.coordinator.is_companion() or self.coordinator._spin_from_entry(self._vin):
+            return None
+        return r"^\d{4}$"
+
+    @property
     def is_locked(self) -> bool | None:
         return self._vehicle.get("doors_locked")
 
     async def async_lock(self, **kwargs: object) -> None:
+        if self.coordinator.is_companion():
+            await self._through_the_app(True, kwargs.get(ATTR_CODE))
+            return
         await self.coordinator.async_lock(self._vin)
 
     async def async_unlock(self, **kwargs: object) -> None:
+        if self.coordinator.is_companion():
+            await self._through_the_app(False, kwargs.get(ATTR_CODE))
+            return
         await self.coordinator.async_unlock(self._vin)
+
+    async def _through_the_app(self, lock: bool, code: object) -> None:
+        """Run a command that takes up to minutes, showing that it is under way."""
+        busy = "_attr_is_locking" if lock else "_attr_is_unlocking"
+        setattr(self, busy, True)
+        self.async_write_ha_state()
+        try:
+            await self.coordinator.async_companion_doors(
+                self._vin, lock=lock, code=str(code) if code else None,
+                confirmed=lambda: setattr(self, busy, False),
+            )
+        finally:
+            setattr(self, busy, False)
+            self.async_write_ha_state()

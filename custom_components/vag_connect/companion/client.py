@@ -98,6 +98,9 @@ _RICH_CLIMATE_ONLY = (
     "climatisation_at_unlock", "climatisation_mode",
 )
 
+# Sent only while the options allow it.
+_LOCK_COMMANDS = ("command_lock", "command_unlock")
+
 # VehicleData flags that default to False; only the opt-in departure-times
 # read supplies them.
 _UNREAD_FLAGS = (
@@ -112,6 +115,8 @@ class CompanionClient:
     # in diagnostics. A class default so it holds for any instance, including
     # the relay path overriding it below.
     _source_channel = "companion_adb"
+    # Off unless the coordinator passes the owner's option.
+    _lock_allowed: Callable[[], bool] = staticmethod(lambda: False)
 
     def __init__(
         self,
@@ -129,7 +134,9 @@ class CompanionClient:
         addon_token: str = "",
         relay_broker: object | None = None,
         nav_opt_ins: "frozenset[str] | set[str] | None" = None,
+        lock_allowed: Callable[[], bool] = lambda: False,
     ) -> None:
+        self._lock_allowed = lock_allowed
         self._brand = brand.lower()
         self._vin = vin.upper()
         preset = PRESETS.get(self._brand)
@@ -268,7 +275,12 @@ class CompanionClient:
     # -- the command surface --------------------------------------------------
 
     def supports_command(self, command_name: str) -> bool:
-        """Expose only commands with an actual control in this brand preset."""
+        """Expose only commands with an actual control in this brand preset.
+
+        Lock and unlock also need the owner's consent in the options, asked anew each time.
+        """
+        if command_name in _LOCK_COMMANDS and not self._lock_allowed():
+            return False
         return any(
             ACTION_TO_COMMAND.get(a.action) == command_name
             for a in PRESETS[self._brand].actions
@@ -436,6 +448,34 @@ class CompanionClient:
                 self.climate_targets.app_dial_c = target
 
         await self._climate_command("command_set_climate_temperature", run)
+
+    async def command_lock(
+        self, vin: str, spin: str | None = None,
+        confirmed: Callable[[], None] | None = None, **_k: Any,
+    ) -> None:
+        await self._set_doors_locked("command_lock", True, spin, confirmed)
+
+    async def command_unlock(
+        self, vin: str, spin: str | None = None,
+        confirmed: Callable[[], None] | None = None, **_k: Any,
+    ) -> None:
+        await self._set_doors_locked("command_unlock", False, spin, confirmed)
+
+    async def _set_doors_locked(
+        self, command: str, locked: bool, spin: str | None,
+        confirmed: Callable[[], None] | None,
+    ) -> None:
+        from ..cariad.exceptions import VehicleCommandError  # noqa: PLC0415
+
+        if not self.supports_command(command):
+            raise VehicleCommandError(
+                command, "locking and unlocking through the companion app is switched off in "
+                "this entry's options, or not available for this brand; nothing was sent"
+            )
+        try:
+            await self._channel.set_doors_locked(locked, spin or "", confirmed)
+        except CompanionWriteBlocked as err:
+            raise VehicleCommandError(command, str(err)) from err
 
     async def command_start_charging(self, vin: str, *_a: Any, **_k: Any) -> None:
         await self._dispatch("command_start_charging")

@@ -66,6 +66,9 @@ CONF_COMPANION_WAKE_SLEEP        = "companion_wake_sleep"
 # relaunch (slower, and can re-hit the app's backend sync), so a user opts in
 # only after confirming the freeze on their own device.
 CONF_COMPANION_CLOSE_APP         = "companion_close_app"
+# Lock and unlock through the app. Off by default: with a stored S-PIN, whoever can use Home
+# Assistant can open the car without a code.
+CONF_COMPANION_ALLOW_LOCK        = "companion_allow_lock"
 # v2.27.0 (#968) — route the companion channel through the ADB Bridge add-on
 # instead of talking ADB to the phone directly. Android 11+ wireless debugging
 # needs TLS + pairing, which the pure-python transport cannot do, so a modern

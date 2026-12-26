@@ -2491,6 +2491,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 read_charge_detail=_companion_opt(CONF_COMPANION_READ_CHARGE_DETAIL),
                 wake_sleep=_companion_opt(CONF_COMPANION_WAKE_SLEEP),
                 close_app=_companion_opt(CONF_COMPANION_CLOSE_APP),
+                lock_allowed=self.companion_lock_allowed,
                 # #968 — when set, host/port above address the ADB Bridge
                 # add-on rather than the phone (Android 11+ wireless debugging
                 # needs the real adb binary, which the add-on bundles).
@@ -10180,7 +10181,35 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 return dict(self.vehicles)
 
 
+    async def async_companion_doors(
+        self, vin: str, *, lock: bool, code: str | None = None,
+        confirmed: Callable[[], None] | None = None,
+    ) -> None:
+        """Lock or unlock through the companion app, with ``code`` or the stored S-PIN.
+
+        The new state is shown once the app shows it, never before: a car shown as locked
+        while it is open is worse than a slow answer. ``confirmed`` runs at that moment.
+        """
+        spin = code or self._spin_from_entry(vin)
+        if not spin:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="spin_required",
+            )
+
+        def shown() -> None:
+            if confirmed is not None:
+                confirmed()
+            self._optimistic_set(vin, {"doors_locked": lock})
+
+        await self._cariad_cmd(
+            vin, "command_lock" if lock else "command_unlock", spin=spin, confirmed=shown,
+        )
+
     async def async_lock(self, vin: str) -> None:
+        if self.is_companion():
+            await self.async_companion_doors(vin, lock=True)
+            return
         # SEAT/CUPRA lock requires a SecToken obtained from S-PIN verify.
         # Surface the missing-PIN case before the API call so HA shows a
         # clean translation key rather than a low-level SpinError trace.
@@ -10222,6 +10251,9 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         )
 
     async def async_unlock(self, vin: str) -> None:
+        if self.is_companion():
+            await self.async_companion_doors(vin, lock=False)
+            return
         # v2.17.5 (#759) — per-VIN S-PIN override, else the shared per-entry
         # S-PIN (Options over Data). Same result as before for single-S-PIN setups.
         spin = self._spin_from_entry(vin)
@@ -11109,6 +11141,15 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         from .const import CONF_STRATEGY, STRATEGY_COMPANION_ADB  # noqa: PLC0415
 
         return bool(self.entry.data.get(CONF_STRATEGY) == STRATEGY_COMPANION_ADB)
+
+    def companion_lock_allowed(self) -> bool:
+        """Whether the options allow locking through the app; read anew for every command."""
+        from .const import CONF_COMPANION_ALLOW_LOCK  # noqa: PLC0415
+
+        options = dict(getattr(self.entry, "options", None) or {})
+        return bool(options.get(
+            CONF_COMPANION_ALLOW_LOCK, self.entry.data.get(CONF_COMPANION_ALLOW_LOCK, False)
+        ))
 
     def _companion_adb_live(self) -> bool:
         """#2826 (donjo3) — True when the ADB Bridge add-on currently has a phone

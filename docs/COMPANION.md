@@ -83,7 +83,7 @@ controls. The whole contract is **screen in, taps out**.
 
 - **No root, no tokens, no traffic.** The Companion does not read the app's storage or
   credentials, does not intercept network traffic and stores no VW login. The phone is
-  already signed in. The entry stores the ADB key (`<config>/.storage/vag_connect_adbkey`), any add-on or agent token, and any S-PIN typed into the setup form (which the Companion does not use).
+  already signed in. The entry stores the ADB key (`<config>/.storage/vag_connect_adbkey`), any add-on or agent token, and any S-PIN typed into the setup form or the options (used only for lock and unlock, see [2.6](#26-commands)).
 - **Why it exists.** Volkswagen's backends are increasingly closed to third parties, and the EU Data Act portal delivers a thin slice of data (no GPS and no commands on VW EU cars; see the README's Known limitations). On the cars this fork targets, the app shows more than those channels and accepts commands they do not. The Companion is a last-resort channel for that.
 - **Trade-offs.** It is slow (a walk takes seconds to tens of seconds), fragile against
   app updates (hence the version gates in [3.6](#36-the-command-pipeline)), it needs a
@@ -120,7 +120,7 @@ These are the rules the code is held to. They explain most of the behaviour belo
 | **volkswagen** | Verified on a real device. Reads, nav reads and controls. This document is about this preset. |
 | audi, skoda, seat, cupra | Unverified (`verified=False`), no nav reads and no actions. They read what the overview narrates and **refuse every tap and every control** until a confirmed screen map from a real device exists. CUPRA's overview selectors already come from a real-device dump. |
 
-Not offered at all: **lock and unlock**. See [2.6](#26-commands).
+**Lock and unlock** are switched off until the owner allows them in the options. See [2.6](#26-commands).
 
 ### 1.4 Document map
 
@@ -185,8 +185,8 @@ switches, departure timers (switch, time, days, Repeat), *Refresh vehicle data*,
 
 **Adding the entry.** Add the integration, choose *Companion phone (ADB)* in the hub menu, and enter
 the brand (default *volkswagen*), the phone's address and port (or the add-on's), and the VIN as the
-app shows it. The setup form also has an S-PIN field and the add-on and agent options; the S-PIN is
-**not used** by the Companion. ADB and add-on setup connects to the phone, reads the selected brand's app version and checks that the app is installed; relay setup only validates its token. New add-on setups need a token, and an agent token must be at least 32 characters with enough variety (a generated one is offered). The entry stores any S-PIN entered.
+app shows it. The setup form also has an S-PIN field and the add-on and agent options; leave the
+S-PIN empty unless you have read [Lock and unlock](#26-commands). ADB and add-on setup connects to the phone, reads the selected brand's app version and checks that the app is installed; relay setup only validates its token. New add-on setups need a token, and an agent token must be at least 32 characters with enough variety (a generated one is offered). The entry stores any S-PIN entered.
 
 **After setup**
 
@@ -473,14 +473,32 @@ every step back, and returns with the app's own up or close controls where there
 **What "accepted" means.** A tap is not a confirmed vehicle result. Climate Start/Stop count as accepted when the sheet closes or the button flips; charging Start/Stop count as delivered when no request-limit alert is detected. The real state comes from the next poll. A command that meets the app's
 request-limit alert trips the pause and fails with a reason that says to start the car.
 
-> [!NOTE]
-> **Lock and unlock are not offered, deliberately.** The lock state is a read-only sensor.
+**Lock and unlock (off by default).** Without the option *Companion: allow locking and unlocking*, there is
+no lock entity, `vag_connect.lock` and `vag_connect.unlock` are refused, and the lock state is a read-only
+sensor. Turning the option on creates the lock entity after a reload; turning it off refuses commands at
+once. It works on VW app 4.12.3 in English. If your brand's backend supports remote lock, use that channel.
 
-**Lock and unlock are not offered, deliberately.** Unlocking needs the S-PIN, which would have to be typed
-into the phone over ADB and stored in Home Assistant; the app's lock control is a slider with no stable
-target; a misread tap sends the opposite command; and repeated attempts risk an S-PIN lockout and spend
-the car's budget. The lock state is a read-only sensor. If your brand's backend supports remote lock, use
-that channel.
+> [!WARNING]
+> **Think twice before storing the S-PIN.** With an S-PIN in the options, everyone and everything that can use
+> Home Assistant (people, automations, scripts, voice assistants the lock is exposed to) can unlock the car
+> without a code. The S-PIN is stored in plain text in `.storage/core.config_entries` and in every backup.
+>
+> With the field empty, the lock entity asks for the S-PIN each time, and nothing is stored in the options.
+> Home Assistant's recorder still keeps the typed code, as part of the service call event in its database.
+>
+> Either way the S-PIN goes to the phone over ADB, or over plain HTTP to the ADB Bridge add-on.
+
+The app asks for the S-PIN on both commands. What keeps a command from doing the wrong thing:
+
+- If the app already shows the wanted state, nothing is tapped.
+- The slider is found by its shape. If its position does not match the state shown, nothing is dragged.
+- The S-PIN is typed only on the S-PIN page for the wanted direction, and only once. An S-PIN the app
+  refuses is never retried, because Volkswagen blocks it after several wrong tries.
+- The command succeeds, and Home Assistant shows the new state, only when the app shows it. The car can
+  need more than a minute; after 150 s the command fails and says to check the car. The refresh after a
+  successful command reads only the overview.
+- The S-PIN is not logged by the integration, and no error message contains it.
+- The agent relay cannot type text, so it refuses both commands before touching the screen.
 
 ### 2.7 The car's request budget
 
@@ -793,7 +811,8 @@ unvalidated. Tests exercise label variations and a synthetic 24-hour picker deri
   address.
 - **Screen dumps are untrusted input.** A dump containing an XML DOCTYPE or ENTITY declaration is refused
   before parsing; text from the screen is never quoted into error messages; relay errors are fixed codes.
-- **Unsafe by design, therefore absent:** lock/unlock, anything that needs the S-PIN, and answering the app's
+- **Off until the owner allows it:** lock/unlock, the only commands that need the S-PIN ([2.6](#26-commands)).
+- **Unsafe by design, therefore absent:** answering the app's
   rating prompt or the "air conditioning using battery?" question.
 
 ### 3.11 Tests and fixtures

@@ -200,6 +200,8 @@ class NetworkAdbTransport:
 
     # -- operations -----------------------------------------------------------
 
+    can_type = True
+
     async def shell(self, cmd: str, timeout_s: float = 10.0) -> str:
         if self._device is None:
             raise CompanionTransportError("not connected")
