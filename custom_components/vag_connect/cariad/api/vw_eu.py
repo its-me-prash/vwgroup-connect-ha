@@ -3301,7 +3301,14 @@ class VWEUClient(CariadBaseClient):
             return False
         if not spec.needs_spin:
             return False
-        return vin not in getattr(self, "mbb_eudp_command_optin_vins", ())
+        # The opt-in set is normalised to upper-case VINs by the coordinator
+        # (``_apply_mbb_eudp_command_optin``); normalise ``vin`` the same way so a
+        # correctly entered opt-in is honoured whatever case the VIN reaches here
+        # in. The oplist check above is left raw on purpose — it is populated with
+        # this same ``vin`` (one source, so case-consistent), and upper-casing only
+        # one side of it could wrongly read a car as off the EU-DP host.
+        return vin.strip().upper() not in getattr(
+            self, "mbb_eudp_command_optin_vins", ())
 
     async def _command_mbb_op(
         self, vin: str, command_name: str, *, spin: str = "",
