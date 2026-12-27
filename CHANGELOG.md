@@ -50,6 +50,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Read Porsche departure timers (follow-up to #2188).** The three timer slots now show the enabled state and time reported by My Porsche. The charging calendar shows a one-off departure once and recurring departures on their selected weekdays. Verified a one-off departure on a Cayenne Electric. Thanks @dei79.
 
+### Hinzugefügt / Added
+
+- **Vehicle Data Scout reports (follow-up to #409 and #412).** When a report and its encoded issue URL fit within GitHub's limit, the full field table is kept as before. When they do not, the fields are grouped by endpoint and parent path and reduced to a masked sample per group before the existing truncation guard runs, so an oversized report stays within the URL limit while still showing a representative value for every brand and endpoint. Thanks @dei79.
+
 ## [5.18.0b4] - 2026-12-30 — "Portal move / Der Portal-Umzug"
 
 ### Behoben / Fixed
