@@ -4629,6 +4629,7 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         # companion entry (both default OFF: each TAPS the phone, so a user opts
         # in only after confirming the flow on their own device).
         from .const import (  # noqa: PLC0415
+            CONF_COMPANION_ALLOW_LOCK,
             CONF_COMPANION_CLOSE_APP,
             CONF_COMPANION_WAKE_SLEEP,
             CONF_STRATEGY,
@@ -4651,6 +4652,14 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                     current_data.get(CONF_COMPANION_CLOSE_APP, False),
                 ),
             )] = _BOOL_SELECTOR
+            if current_data.get(CONF_BRAND) == "volkswagen":
+                schema[vol.Optional(
+                    CONF_COMPANION_ALLOW_LOCK,
+                    default=current_options.get(
+                        CONF_COMPANION_ALLOW_LOCK,
+                        current_data.get(CONF_COMPANION_ALLOW_LOCK, False),
+                    ),
+                )] = _BOOL_SELECTOR
             # The companion nav reads (charge detail, Vehicle Health, climate,
             # parking position, ...) are switches on the settings device, so
             # they apply without a reload.

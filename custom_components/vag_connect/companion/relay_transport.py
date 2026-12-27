@@ -64,6 +64,8 @@ class AgentRelayTransport(NetworkAdbTransport):
         """The current phone agent cannot expose compiled app resources."""
         return {}
 
+    can_type = False  # no verb types text, so no S-PIN
+
     async def shell(self, cmd: str, timeout_s: float = 10.0) -> str:
         raise CompanionTransportError(
             "the companion agent speaks a fixed set of screen verbs, not a "

@@ -55,7 +55,8 @@ async def async_setup_entry(
     def _build_for_vin(vin: str, vehicle: dict) -> list:
         entities: list = []
         drop_unsendable_controls(hass, coordinator, "switch", vin)
-        if _supported(vin, "command_lock"):
+        # No toggle beside the companion's lock entity, which can ask for the S-PIN.
+        if _supported(vin, "command_lock") and not coordinator.is_companion():
             entities.append(VagLockSwitch(coordinator, vin))
         if coordinator.is_companion():
             # The climate entity runs both (its presets); see entity_twins.
