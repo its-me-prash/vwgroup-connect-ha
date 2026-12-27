@@ -146,6 +146,27 @@ def test_optin_does_not_open_no_spin_or_non_eudp():
     assert client._eudp_command_refused(VIN, MBB_COMMANDS["aux_heating_start"]) is False
 
 
+def test_optin_is_case_robust_against_vin_casing():
+    # #2837 crosscheck hardening: the coordinator upper-cases the opt-in set, so
+    # the gate must honour a valid opt-in even when the VIN reaches it lower-cased.
+    # The oplist is populated from the same vin, so it stays case-consistent — this
+    # exercises only the opt-in comparison, never the oplist (fail-open) side.
+    start = MBB_COMMANDS["aux_heating_start"]   # needs_spin True
+    lower = VIN.lower()
+    client = VWEUClient.__new__(VWEUClient)
+    client.mbb_eudp_oplist_vins = {lower}       # same source as the gate's vin
+    client.mbb_eudp_command_optin_vins = set()
+    # owner opts the VIN in; the coordinator upper-cases it
+    c = _coord(options={CONF_MBB_EUDP_COMMAND_OPTIN_VINS: lower}, client=client)
+    asyncio.run(c._apply_mbb_eudp_command_optin())
+    assert client.mbb_eudp_command_optin_vins == {VIN}
+    # the gate receives the lower-cased vin but must still open (opt-in honoured)
+    assert client._eudp_command_refused(lower, start) is False
+    # a different EU-DP car, not opted in, still stays refused
+    client.mbb_eudp_oplist_vins = {lower, VIN2.lower()}
+    assert client._eudp_command_refused(VIN2.lower(), start) is True
+
+
 # ── options flow: field shown only when the command channel is armed ─────────
 
 def _entry(data=None, options=None):
