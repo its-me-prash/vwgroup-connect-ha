@@ -455,7 +455,7 @@ class ClimateController:
 
     async def _gate(self) -> None:
         """The channel's write gates, plus the climate-specific version map."""
-        from .channel import _WRITE_MIN_INTERVAL_S  # noqa: PLC0415
+        from .channel import _WRITE_MIN_INTERVAL_S, gap_reason  # noqa: PLC0415
 
         ch = self._ch
         if not ch.preset.writable:
@@ -485,10 +485,7 @@ class ClimateController:
         if ch._last_write_at is not None:
             since = ch._now() - ch._last_write_at
             if since < _WRITE_MIN_INTERVAL_S:
-                raise self._blocked(
-                    f"a command was sent {int(since)}s ago; the companion channel "
-                    f"keeps at least {int(_WRITE_MIN_INTERVAL_S)}s between commands"
-                )
+                raise self._blocked(gap_reason(since))
         if ch._live_app_version not in CLIMATE_APP_VERSIONS:
             # Rule 9: the mode picker and the dial are walked with geometry from
             # the listed builds, so a newer one is refused before any tap.

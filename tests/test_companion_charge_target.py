@@ -219,6 +219,7 @@ async def test_set_target_taps_slider_saves_and_returns():
     assert kinds(phone) == ["settings", "slider", "save", "toolbar"]
     assert phone.saved == 60 and phone.where == "overview" and phone.backs == 0
     assert channel._nav_cache == {"target_soc": 60, "odometer_km": 307}
+    assert channel._nav_only == {"overview"}  # the next read opens no page
     with pytest.raises(CompanionWriteBlocked, match="between"):
         await channel.set_charge_target(70)
 

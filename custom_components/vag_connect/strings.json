@@ -306,6 +306,7 @@
           "eu_data_act_auto_kickoff": "EU Data Act: auto-kickoff Custom Data Request",
           "supplementary_authproxy": "Add or refresh a Volkswagen.de read channel (merge extra data)",
           "vweu_device_grant": "Add VW EU Two-Way — commands + live reads (BETA)",
+          "mbb_eudp_command_optin_vins": "Opt in a VIN to MBB remote commands (EXPERIMENTAL)",
           "hide_empty_entities": "Hide entities without data",
           "supplementary_eu_portal": "Add or refresh the EU Data Act portal read channel",
           "remove_supplementary_authproxy": "Remove the vw.de read channel",
@@ -351,6 +352,7 @@
           "abrp_api_key": "A developer/partner key you register with iternio (we don't ship one). Identifies the integration. Never logged.",
           "abrp_user_token": "The 'Generic' token from the ABRP app: Settings -> your car -> Live Data. Never logged.",
           "vweu_device_grant": "Volkswagen only, BETA. Adds two-way control (lock/unlock, climate, charging) and live CARIAD reads by signing in with your Volkswagen ID. Volkswagen only issues a 1-hour token here, so your password is stored to renew it automatically — it is sent only to Volkswagen's own login server and is never written to logs or diagnostics. If you would rather not store a password, use the read-only channels instead. Ticking this opens the sign-in step.",
+          "mbb_eudp_command_optin_vins": "Volkswagen/Car-Net, EXPERIMENTAL. For a car whose service list comes from the EU Data Act host, remote commands that need the S-PIN stay blocked by default — a wrong S-PIN on that host can lock the vehicle PIN. Enter the VIN(s) of your own car, separated by spaces or commas, to allow S-PIN commands for them, and only for a car you can confirm yourself. The no-S-PIN stop (auxiliary heating) is always allowed and ignores this. Leave empty to keep S-PIN commands blocked.",
           "keep_raw_datasets": "Only useful on the EU Data Act portal channel. When on, the last few raw dataset ZIPs the portal delivers are kept on disk (under .storage, per vehicle and size-capped) so a wrong or missing value can be reproduced from the exact bytes your car sent. These files contain your GPS, VIN and telemetry, so it is off by default; turn it on only while troubleshooting.",
           "cache_render_images": "Off by default. When on, copies of the car pictures are saved in the www/vehicles folder of your Home Assistant, so your own dashboard cards can show them at /local/vehicles/. Home Assistant serves that folder without any login, so anyone who can reach your Home Assistant can open these files. The car picture entities do not need the copies and work either way. When off, nothing is saved and copies this integration saved earlier are removed. A change takes effect after the integration reloads or Home Assistant restarts.",
           "show_maintainer_notices": "Shows notices from the project as Repairs cards, for example when an update fixes a broken sign-in. The signed list is fetched from this project's GitHub repository about twice a day, after Home Assistant starts, and when you switch this on, change an entry's brand, or add, remove, enable or disable an entry. No data from the integration is sent; GitHub sees your IP address and the time. Turning this off on any entry turns it off for all entries.",
@@ -745,6 +747,18 @@
       },
       "battery_12v_current_a": {
         "name": "12V battery current"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12V battery internal resistance"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V battery reference internal resistance"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V battery power health"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V battery taught-in capacity"
       },
       "outside_humidity_pct": {
         "name": "Outside humidity"

@@ -3275,6 +3275,16 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                     "vw.de cred-relogin apply skipped (%s)", type(exc).__name__
                 )
 
+            # #2837 (#1766/#2835) — thread the owner's EU-DP MBB S-PIN command
+            # opt-in onto the command client(s). Fail-closed, idempotent, live.
+            try:
+                await self._apply_mbb_eudp_command_optin()
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.debug(
+                    "MBB EU-DP command opt-in apply skipped (%s)",
+                    type(exc).__name__,
+                )
+
             # Skip vehicles the user has disabled in HA so a deactivated car
             # stops consuming the daily request budget. Reassigning here means
             # both the gather and the zip below use the filtered list.
@@ -4911,6 +4921,51 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             conn = getattr(client, attr, None)
             if conn is not None and hasattr(conn, "allow_cred_relogin"):
                 conn.allow_cred_relogin = allow
+
+    async def _apply_mbb_eudp_command_optin(self) -> None:
+        """#2837 (#1766/#2835) — thread the owner's per-VIN opt-in for the EU-DP
+        MBB S-PIN command path onto the command-capable client(s). A car whose
+        operationList came from the EU-DP host (``mal-3a``) keeps its S-PIN
+        commands refused — a wrong S-PIN on that host can lock the vehicle PIN —
+        until the owner opts their own VIN in. Read options-then-data (the update
+        listener folds options→data and blanks options, so an options-only read
+        would lose a saved value). Fail-closed: anything missing or garbled → an
+        empty set → refused. Idempotent, fail-soft; mirrors ``_apply_cred_relogin``
+        so a live toggle takes effect without a restart. Set on the client itself
+        (MBB-primary) AND its MBB sub-connectors (a read-only primary with the
+        command channel/fallback armed alongside) — the gate runs on whichever
+        object dispatches the command."""
+        from .const import CONF_MBB_EUDP_COMMAND_OPTIN_VINS  # noqa: PLC0415
+
+        raw = self.entry.options.get(
+            CONF_MBB_EUDP_COMMAND_OPTIN_VINS,
+            self.entry.data.get(CONF_MBB_EUDP_COMMAND_OPTIN_VINS),
+        )
+        vins: set[str] = set()
+        if isinstance(raw, str):
+            vins = {
+                v.strip().upper()
+                for v in raw.replace(",", " ").split()
+                if v.strip()
+            }
+        elif isinstance(raw, (list, tuple, set)):
+            vins = {
+                str(v).strip().upper()
+                for v in raw
+                if isinstance(v, str) and v.strip()
+            }
+        # else (None, int, dict, …) → empty set, the fail-closed default.
+
+        client = self._cariad_client
+        if client is None:
+            return
+        for obj in (
+            client,
+            getattr(client, "_mbb_command", None),
+            getattr(client, "_mbb_fallback", None),
+        ):
+            if obj is not None:
+                obj.mbb_eudp_command_optin_vins = set(vins)
 
     def _skoda_official_mode(self) -> str:
         """The configured Škoda official-API source mode (#1286). Options-then-data

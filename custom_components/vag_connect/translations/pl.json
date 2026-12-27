@@ -323,6 +323,7 @@
           "test_cohort": "Pomóż ulepszać VW Group Connect (dobrowolna grupa testowa)",
           "vwde_cred_relogin": "Volkswagen.de: zaloguj ponownie zapisanym hasłem, gdy sesja internetowa wygaśnie",
           "vweu_device_grant": "Dodaj VW EU Two-Way — polecenia + odczyty na żywo (BETA)",
+          "mbb_eudp_command_optin_vins": "Zezwól na VIN dla zdalnych poleceń MBB (EKSPERYMENTALNE)",
           "remove_vweu_twoway": "Usuń VW EU Two-Way (przywróć poprzedni kanał)",
           "skoda_official_api_key": "Oficjalny klucz API Škoda — dodaje oficjalne API producenta jako źródło danych na żywo (i przełączanie awaryjne)",
           "clear_skoda_official_key": "Wyczyść zapisany oficjalny klucz API Škoda (nowy zostanie utworzony automatycznie, jeśli Twoje logowanie to obsługuje)",
@@ -357,6 +358,7 @@
           "test_cohort": "Domyślnie wyłączone. Włącz tę opcję, aby integracja mogła próbować eksperymentalnych odczytów danych z Twojego samochodu — na przykład trwającej próby odzyskania pozycji GPS w samochodach Volkswagena z UE — i od czasu do czasu wyświetlać powiadomienie (które możesz zamknąć) z prośbą o udostępnienie pliku diagnostycznego, dzięki czemu nowa funkcja może zostać potwierdzona dla Twojego modelu. 5.2.1+: nigdy nie zawiera numeru VIN, danych GPS, tokenów ani adresu e-mail. Właśnie w ten sposób odblokowywane są nowe funkcje — dla Twojego samochodu i wszystkich, którzy jeżdżą tym samym modelem — a w każdej chwili możesz ją z powrotem wyłączyć.",
           "vwde_cred_relogin": "Domyślnie wyłączone. Dotyczy tylko kanału odczytu Volkswagen.de. Gdy ciche wznowienie sesji się nie powiedzie, integracja loguje się ponownie przy użyciu już zapisanego hasła zamiast prosić o ponowne dodanie kanału. Może to sprawić, że Volkswagen wyśle najwyżej jeden kod e-mail co 15 minut; jeśli kod jest wymagany, nie można go wprowadzić automatycznie i pojawi się prośba o ponowne dodanie kanału.",
           "vweu_device_grant": "Tylko Volkswagen, BETA. Dodaje sterowanie dwukierunkowe (ryglowanie/odryglowanie, klimatyzacja, ładowanie) oraz odczyty na żywo z CARIAD po zalogowaniu się przy użyciu Volkswagen ID. Volkswagen wydaje tutaj token ważny tylko 1 godzinę, więc Twoje hasło jest przechowywane, aby móc odnawiać go automatycznie — jest wysyłane wyłącznie do własnego serwera logowania Volkswagena i nigdy nie trafia do logów ani diagnostyki. Jeśli wolisz nie przechowywać hasła, użyj zamiast tego kanałów tylko do odczytu. Zaznaczenie tej opcji otwiera krok logowania.",
+          "mbb_eudp_command_optin_vins": "Tylko Volkswagen/Car-Net, EKSPERYMENTALNE. W przypadku samochodu, którego lista usług pochodzi z hosta EU Data Act, zdalne polecenia wymagające S-PIN pozostają domyślnie zablokowane — błędny S-PIN na tym hoście może zablokować PIN pojazdu. Wpisz tutaj VIN własnego samochodu (kilka oddziel spacjami lub przecinkami), aby zezwolić na polecenia z S-PIN, i tylko dla samochodu, który możesz samodzielnie potwierdzić. Polecenie zatrzymania, które nie wymaga S-PIN, nigdy nie jest blokowane i ignoruje tę opcję. Pozostaw puste, aby polecenia z S-PIN pozostały zablokowane.",
           "spritmonitor_setup": "Zapisuje każdą zakończoną sesję ładowania jako wpis w dzienniku Twojego pojazdu w Spritmonitor.de. Nic nie jest wysyłane, dopóki w kolejnych krokach nie wybierzesz pojazdu Spritmonitor dla samochodu."
         }
       },
@@ -628,6 +630,18 @@
       },
       "battery_12v_current_a": {
         "name": "Prąd akumulatora 12 V"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "Rezystancja wewnętrzna akumulatora 12 V"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Referencyjna rezystancja wewnętrzna akumulatora 12 V"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "Stan mocy akumulatora 12 V"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Wyuczona pojemność akumulatora 12 V"
       },
       "outside_humidity_pct": {
         "name": "Wilgotność zewnętrzna"

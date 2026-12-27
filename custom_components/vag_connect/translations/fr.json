@@ -323,6 +323,7 @@
           "test_cohort": "Aider à améliorer VW Group Connect (groupe de test volontaire)",
           "vwde_cred_relogin": "Volkswagen.de : se reconnecter avec le mot de passe enregistré quand la session web expire",
           "vweu_device_grant": "Ajouter VW EU bidirectionnel — commandes + lectures en direct (BÊTA)",
+          "mbb_eudp_command_optin_vins": "Autoriser un VIN pour les commandes à distance MBB (EXPÉRIMENTAL)",
           "remove_vweu_twoway": "Supprimer VW EU bidirectionnel (revenir au canal précédent)",
           "skoda_official_api_key": "Clé API officielle Škoda — ajoute l'API officielle du constructeur comme source de données en direct (et bascule)",
           "clear_skoda_official_key": "Effacer la clé API officielle Škoda enregistrée (une nouvelle est créée automatiquement si votre connexion le permet)",
@@ -357,6 +358,7 @@
           "test_cohort": "Désactivé par défaut. Activez cette option pour autoriser l'intégration à tenter des relevés expérimentaux sur votre voiture — comme la tentative en cours de récupérer la position GPS des Volkswagen de l'UE — et à afficher de temps en temps une notification, que vous pouvez fermer, vous proposant de partager un fichier de diagnostic afin de confirmer une nouvelle fonctionnalité pour votre modèle. 5.2.1+: ni VIN, ni GPS, ni jetons, ni adresse e-mail n'y figurent jamais. C'est ainsi que de nouvelles fonctionnalités sont débloquées pour votre voiture et pour tous ceux qui conduisent le même modèle — et vous pouvez la désactiver à tout moment.",
           "vwde_cred_relogin": "Désactivé par défaut. N'affecte que le canal de lecture Volkswagen.de. Lorsque la reprise silencieuse de la session échoue, l'intégration se reconnecte avec le mot de passe que vous avez déjà enregistré au lieu de vous demander de rajouter le canal. Cela peut amener Volkswagen à envoyer au plus un code par e-mail toutes les 15 minutes ; si un code est requis, il ne peut pas être saisi automatiquement, et il vous sera demandé de rajouter le canal.",
           "vweu_device_grant": "Volkswagen uniquement, BÊTA. Ajoute le contrôle bidirectionnel (verrouillage/déverrouillage, climatisation, charge) et les lectures CARIAD en direct en vous connectant avec votre Volkswagen ID. Volkswagen n'émet ici qu'un jeton d'une heure ; votre mot de passe est donc stocké pour le renouveler automatiquement — il est envoyé uniquement au serveur de connexion de Volkswagen et n'est jamais écrit dans les journaux ni les diagnostics. Si vous préférez ne pas stocker de mot de passe, utilisez plutôt les canaux en lecture seule. Cocher cette case ouvre l'étape de connexion.",
+          "mbb_eudp_command_optin_vins": "Volkswagen/Car-Net uniquement, EXPÉRIMENTAL. Pour une voiture dont la liste de services provient du serveur EU Data Act, les commandes à distance qui nécessitent le S-PIN restent bloquées par défaut — un S-PIN erroné sur ce serveur peut verrouiller le PIN du véhicule. Saisissez ici le VIN de votre propre voiture (séparez-en plusieurs par des espaces ou des virgules) pour autoriser les commandes S-PIN, et uniquement pour une voiture que vous pouvez confirmer vous-même. La commande d'arrêt qui ne nécessite pas de S-PIN n'est jamais bloquée et ignore cette option. Laissez vide pour garder les commandes S-PIN bloquées.",
           "spritmonitor_setup": "Enregistre chaque session de recharge terminée comme une entrée dans le carnet de votre véhicule sur Spritmonitor.de. Rien n'est envoyé tant que vous n'avez pas choisi un véhicule Spritmonitor pour une voiture aux étapes suivantes."
         }
       },
@@ -628,6 +630,18 @@
       },
       "battery_12v_current_a": {
         "name": "Courant batterie 12 V"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "Résistance interne batterie 12 V"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Résistance interne de référence batterie 12 V"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "État de puissance batterie 12 V"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Capacité apprise batterie 12 V"
       },
       "outside_humidity_pct": {
         "name": "Humidité extérieure"

@@ -160,6 +160,14 @@ CONF_MBB_COMMANDS_BLOCKED_REASON = "mbb_commands_blocked_reason"  # str: see abo
 # 2026-08 — this keeps a two-way Audi commandable if VW ever does the same. Reuses
 # the CONF_MBB_COMMAND_TOKENS / _CLIENT_ID / _VINS storage (same durable bearer).
 CONF_MBB_COMMAND_FALLBACK     = "mbb_command_fallback"     # bool: MBB armed as BFF-refusal fallback?
+# #2837 / #1766 / #2835 — per-car opt-in for the EU-DP MBB S-PIN command path.
+# A car whose operationList came from the EU-DP host (mal-3a) keeps its S-PIN
+# commands refused (a wrong S-PIN on that host, confirmed beyond one car for
+# nobody, can lock the vehicle PIN) until the OWNER opts their own VIN in here.
+# Empty default = nobody opted in. The coordinator threads the VIN set onto the
+# command client's ``mbb_eudp_command_optin_vins``; the gate reads it. A no-S-PIN
+# command (e.g. rheating stop) is never gated and ignores this. Set via Options.
+CONF_MBB_EUDP_COMMAND_OPTIN_VINS = "mbb_eudp_command_optin_vins"  # VIN(s): opted in for S-PIN on mal-3a
 # 2026-08 — VW EU Two-Way (modern CARIAD BFF) via device-grant client 650d46ca.
 # Its 1h Bearer is BFF-whitelisted for reads+commands (the surface vw_eu.py
 # drives), unlike the DAG-dead app client / read-only portal client. Because the
