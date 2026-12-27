@@ -23,7 +23,7 @@ from homeassistant.core import Context  # noqa: E402
 from homeassistant.helpers import llm  # noqa: E402
 
 from custom_components.vag_connect import llm as vag_llm  # noqa: E402
-from custom_components.vag_connect.const import DOMAIN  # noqa: E402
+from custom_components.vag_connect.const import CONF_BRAND, DOMAIN  # noqa: E402
 
 VIN = "TMBJJ7NX1M0000005"
 _ROOT = Path(__file__).resolve().parents[1] / "custom_components/vag_connect"
@@ -54,6 +54,23 @@ def _hass(service_result: dict | None = None) -> MagicMock:
     hass = MagicMock()
     hass.services.async_call = AsyncMock(return_value=service_result)
     return hass
+
+
+def _hass_with_brands(*brands: str, disabled: tuple[str, ...] = ()) -> MagicMock:
+    """A hass whose vag_connect config entries carry the given brands (#2872)."""
+    hass = MagicMock()
+    entries = []
+    for brand in brands:
+        entry = MagicMock()
+        entry.data = {CONF_BRAND: brand}
+        entry.disabled_by = "user" if brand in disabled else None
+        entries.append(entry)
+    hass.config_entries.async_entries = MagicMock(return_value=entries)
+    return hass
+
+
+def _assist_tools(hass: MagicMock):
+    return vag_llm.async_get_tools(hass, _ctx(), llm.LLM_API_ASSIST)
 
 
 def test_tool_classes_names_and_services() -> None:
@@ -114,7 +131,9 @@ async def test_command_tool_does_not_request_response() -> None:
 
 @pytest.mark.asyncio
 async def test_custom_api_instance_exposes_all_tools() -> None:
-    api = vag_llm.VagConnectLLMAPI(hass=MagicMock(), id=DOMAIN, name="VW Group Connect")
+    api = vag_llm.VagConnectLLMAPI(
+        hass=_hass_with_brands("skoda"), id=DOMAIN, name="VW Group Connect"
+    )
     inst = await api.async_get_api_instance(_ctx())
     assert {t.name for t in inst.tools} == {
         "vag_connect__skoda_ask_assistant",
@@ -130,6 +149,57 @@ async def test_custom_api_instance_exposes_all_tools() -> None:
 
 def test_platform_hook_is_inert_for_non_assist_api() -> None:
     assert vag_llm.async_get_tools(MagicMock(), _ctx(), "some_other_api") is None
+
+
+# ── #2872: the tools and prompt only when a Škoda is configured ──────────────
+
+
+@pytest.mark.asyncio
+async def test_custom_api_is_empty_without_a_skoda() -> None:
+    """Path B is explicitly selected, but with no Škoda there are no tools to offer
+    and the 'This home has a Škoda vehicle' prompt would be false."""
+    api = vag_llm.VagConnectLLMAPI(
+        hass=_hass_with_brands("volkswagen"), id=DOMAIN, name="VW Group Connect"
+    )
+    inst = await api.async_get_api_instance(_ctx())
+    assert inst.tools == []
+    assert inst.api_prompt == ""
+
+
+def test_assist_hook_is_silent_without_a_skoda() -> None:
+    """A VW-only home (and a home with no entries) gets nothing folded into Assist.
+    The brand gate runs before the LLMTools import, so this holds on every HA build."""
+    assert _assist_tools(_hass_with_brands("volkswagen")) is None
+    assert _assist_tools(_hass_with_brands()) is None
+
+
+def test_a_disabled_skoda_entry_does_not_count() -> None:
+    assert _assist_tools(_hass_with_brands("skoda", disabled=("skoda",))) is None
+
+
+def test_assist_hook_adds_tools_when_a_skoda_is_configured() -> None:
+    try:
+        from homeassistant.components.llm import LLMTools  # noqa: F401,PLC0415
+    except ImportError:
+        pytest.skip("this HA build has no LLMTools (Path A unavailable)")
+    out = _assist_tools(_hass_with_brands("skoda"))
+    assert out is not None
+    assert {t.name for t in out.tools} == {
+        "vag_connect__skoda_ask_assistant",
+        "vag_connect__skoda_send_destination",
+        "vag_connect__skoda_set_location_target_soc",
+    }
+    assert "Škoda" in out.prompt
+
+
+def test_assist_hook_adds_tools_for_a_mixed_fleet_with_a_skoda() -> None:
+    try:
+        from homeassistant.components.llm import LLMTools  # noqa: F401,PLC0415
+    except ImportError:
+        pytest.skip("this HA build has no LLMTools (Path A unavailable)")
+    out = _assist_tools(_hass_with_brands("volkswagen", "skoda"))
+    assert out is not None
+    assert len(out.tools) == 3
 
 
 def test_route_details_surfaced_and_registration_wired() -> None:

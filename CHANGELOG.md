@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **The Škoda LLM tools and prompt are no longer added to Assist in homes without a Škoda (#2872).** `async_get_tools` folded the three `vag_connect__skoda_*` tools and the "This home has a Škoda vehicle" prompt into every conversation agent's default Assist API, regardless of brand and even when the VW Group Connect API was not selected for the agent. A home with only VW, Audi, SEAT, CUPRA or Porsche accounts therefore carried three unusable tools and a false prompt on every LLM call (roughly 400 to 500 extra tokens, worst on small local models), with no way to switch them off while keeping Assist. Both registration paths — the Assist platform hook and the explicitly selectable `VagConnectLLMAPI` — now expose the tools and the prompt only when a non-disabled Škoda config entry is present, and a mixed fleet that includes a Škoda still gets them. The brand gate runs before the optional `LLMTools` import, so the "no Škoda" case stays correct on every supported Home Assistant build. Thanks to @angoyd.
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
