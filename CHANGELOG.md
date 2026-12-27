@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.18.0b2] - 2026-12-27 — "The remote / Die Fernbedienung"
+
 ### Hinzugefügt / Added
 
 - **Companion (ADB): lock and unlock on We Connect 4.12.3, off by default (#968).** The new option *Companion: allow locking and unlocking* adds a lock entity that drags the slider in the VW app and types the S-PIN. With no S-PIN stored, Home Assistant asks for it each time. **Warning:** a stored S-PIN is in plain text in the configuration and backups, and lets everyone and everything that can use Home Assistant unlock the car without a code. A refused S-PIN is never typed again, and the new state is shown only once the app shows it. An earlier version was tested live in both directions on an ID.7 with the app in English; other languages and app versions are refused. Contributed by @mlegner.
@@ -58,7 +60,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Geändert / Changed
 
-- **Companion (ADB): a climate setting that wasn't saved is reported sooner (#968).** After Save, a command now looks for the new value at most three times instead of six. In the live tests on We Connect 4.12.3 it showed at the second look at the latest, and each further look took about 10 s. Contributed by @mlegner.
+- **Companion (ADB): a climate setting that wasn't saved is reported faster (#968).** After Save, a command now looks for the new value at most three times instead of six. In the live tests on We Connect 4.12.3 it showed at the second look at the latest, and each further look took about 10 s. Contributed by @mlegner.
 
 - **Companion (ADB): commands no longer wait for a running read (#968).** A read that is under way now stops after its current page when a command waits. The skipped pages keep their last values until the next poll, and their `companion_read_at` attribute keeps showing when they were read. After a charge limit change only the overview is read again, because the app has already shown the saved limit. A command within 60 s of the last one is still refused, but the error now says how many seconds to wait. Contributed by @mlegner.
 
