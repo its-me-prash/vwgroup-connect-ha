@@ -10,6 +10,12 @@ rejects it. There is no verified MBB aux-heating (rheating) route, so instead
 of leaking the wrong bearer the command now fails cleanly on MBB entries.
 
 Non-MBB (portal / BFF / Audi) entries keep the existing BFF path unchanged.
+
+#2835 superseded the hard block: an MBB-primary car now ROUTES aux heating
+through the durable rheating path (``_command_mbb_op``) instead of raising. The
+load-bearing property this file still guards is unchanged — the MBB bearer must
+never reach the CARIAD BFF — so these tests now assert the route happens and the
+BFF is never touched.
 """
 
 from __future__ import annotations
@@ -17,10 +23,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
-
 from custom_components.vag_connect.cariad.api.vw_eu import VWEUClient
-from custom_components.vag_connect.cariad.exceptions import VehicleCommandError
 from custom_components.vag_connect.cariad.models import TokenSet
 
 
@@ -42,21 +45,35 @@ async def _boom(*a: Any, **k: Any) -> None:  # pragma: no cover
     raise AssertionError("CARIAD BFF must NOT be called on an MBB entry")
 
 
-def test_start_aux_heating_blocked_on_mbb_entry(monkeypatch) -> None:
-    """MBB-primary → raise VehicleCommandError, never touch the BFF."""
+def test_start_aux_heating_routes_to_mbb_not_bff(monkeypatch) -> None:
+    """#2835 superseded the hard block: an MBB-primary car now ROUTES aux
+    heating through the durable rheating path (_command_mbb_op), it still must
+    never touch the CARIAD BFF (which would reject the MBB bearer)."""
     c = _client()
     monkeypatch.setattr(c, "_mbb_command_target", lambda: c)
     c._post_command = _boom
-    with pytest.raises(VehicleCommandError):
-        asyncio.run(c.command_start_aux_heating("VINX"))
+    routed: list[tuple] = []
+
+    async def _cap(vin, name, **kw):
+        routed.append((vin, name))
+
+    monkeypatch.setattr(c, "_command_mbb_op", _cap)
+    asyncio.run(c.command_start_aux_heating("VINX", spin="1234"))
+    assert routed == [("VINX", "aux_heating_start")]
 
 
-def test_stop_aux_heating_blocked_on_mbb_entry(monkeypatch) -> None:
+def test_stop_aux_heating_routes_to_mbb_not_bff(monkeypatch) -> None:
     c = _client()
     monkeypatch.setattr(c, "_mbb_command_target", lambda: c)
     c._post_command = _boom
-    with pytest.raises(VehicleCommandError):
-        asyncio.run(c.command_stop_aux_heating("VINX"))
+    routed: list[tuple] = []
+
+    async def _cap(vin, name, **kw):
+        routed.append((vin, name))
+
+    monkeypatch.setattr(c, "_command_mbb_op", _cap)
+    asyncio.run(c.command_stop_aux_heating("VINX"))
+    assert routed == [("VINX", "aux_heating_stop")]
 
 
 def test_start_aux_heating_hits_bff_on_non_mbb_entry(monkeypatch) -> None:
