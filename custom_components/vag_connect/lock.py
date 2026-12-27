@@ -62,8 +62,8 @@ class VagDoorLock(VagConnectEntity, LockEntity):
 
     @property
     def code_format(self) -> str | None:
-        """Ask for the S-PIN on the companion channel if none is stored; its app always wants it."""
-        if not self.coordinator.is_companion() or self.coordinator._spin_from_entry(self._vin):
+        """Companion asks for the S-PIN every time; it is never the stored one (#968)."""
+        if not self.coordinator.is_companion():
             return None
         return r"^\d{4}$"
 

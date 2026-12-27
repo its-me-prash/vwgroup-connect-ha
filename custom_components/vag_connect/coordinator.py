@@ -10240,12 +10240,14 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         self, vin: str, *, lock: bool, code: str | None = None,
         confirmed: Callable[[], None] | None = None,
     ) -> None:
-        """Lock or unlock through the companion app, with ``code`` or the stored S-PIN.
+        """Lock or unlock through the companion app with the typed ``code``.
 
+        The S-PIN is typed into the app each time and is never read from the stored
+        config (#968): the API path's stored S-PIN must not be typed into the UI unasked.
         The new state is shown once the app shows it, never before: a car shown as locked
         while it is open is worse than a slow answer. ``confirmed`` runs at that moment.
         """
-        spin = code or self._spin_from_entry(vin)
+        spin = code
         if not spin:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
