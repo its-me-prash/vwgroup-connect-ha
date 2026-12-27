@@ -321,6 +321,7 @@
           "test_cohort": "Ayuda a mejorar VW Group Connect (grupo de pruebas voluntario)",
           "vwde_cred_relogin": "Volkswagen.de: volver a iniciar sesión con la contraseña guardada cuando caduque la sesión web",
           "vweu_device_grant": "Añadir VW EU bidireccional — comandos + lecturas en vivo (BETA)",
+          "mbb_eudp_command_optin_vins": "Habilitar un VIN para los comandos remotos MBB (EXPERIMENTAL)",
           "remove_vweu_twoway": "Eliminar VW EU bidireccional (volver al canal anterior)",
           "skoda_official_api_key": "Clave API oficial de Škoda — añade la API oficial del fabricante como fuente de datos en vivo (y conmutación por error)",
           "clear_skoda_official_key": "Borrar la clave API oficial de Škoda guardada (se crea una nueva automáticamente si tu inicio de sesión lo permite)",
@@ -354,6 +355,7 @@
           "test_cohort": "Desactivado de forma predeterminada. Actívalo para permitir que la integración pruebe lecturas experimentales en tu coche —como el intento en curso de recuperar la ubicación GPS de los Volkswagen de la UE— y para que, de vez en cuando, te muestre una notificación que puedes descartar pidiéndote que compartas un archivo de diagnóstico con el que confirmar una nueva función para tu modelo. 5.2.1+: nunca se incluye el VIN, el GPS, tokens ni tu correo electrónico. Así es como se desbloquean nuevas funciones para tu coche y para todos los que conducen el mismo modelo, y puedes volver a desactivarlo cuando quieras.",
           "vwde_cred_relogin": "Desactivado de forma predeterminada. Solo afecta al canal de lectura de Volkswagen.de. Cuando la reanudación silenciosa de la sesión falla, la integración vuelve a iniciar sesión con la contraseña que ya guardaste en lugar de pedirte que vuelvas a añadir el canal. Esto puede hacer que Volkswagen envíe como máximo un código por correo electrónico cada 15 minutos; si se requiere un código, no se puede introducir automáticamente, por lo que se te pedirá que vuelvas a añadir el canal.",
           "vweu_device_grant": "Solo Volkswagen, BETA. Añade control bidireccional (bloqueo/desbloqueo, climatización, carga) y lecturas CARIAD en vivo iniciando sesión con tu Volkswagen ID. Aquí Volkswagen solo emite un token de 1 hora, así que tu contraseña se almacena para renovarlo automáticamente — solo se envía al propio servidor de inicio de sesión de Volkswagen y nunca se escribe en los registros ni en los diagnósticos. Si prefieres no almacenar una contraseña, usa los canales de solo lectura en su lugar. Al marcar esta casilla se abre el paso de inicio de sesión.",
+          "mbb_eudp_command_optin_vins": "Solo Volkswagen/Car-Net, EXPERIMENTAL. En un coche cuya lista de servicios procede del host de la EU Data Act, los comandos remotos que necesitan el S-PIN permanecen bloqueados de forma predeterminada — un S-PIN incorrecto en ese host puede bloquear el PIN del vehículo. Introduce aquí el VIN de tu propio coche (separa varios con espacios o comas) para permitir los comandos con S-PIN, y solo para un coche que puedas confirmar tú mismo. El comando de parada que no necesita S-PIN nunca se bloquea e ignora esta opción. Déjalo vacío para mantener bloqueados los comandos con S-PIN.",
           "spritmonitor_setup": "Anota cada sesión de carga terminada como una entrada en el registro de tu vehículo en Spritmonitor.de. No se envía nada hasta que elijas un vehículo de Spritmonitor para un coche en los pasos siguientes."
         }
       },
@@ -625,6 +627,18 @@
       },
       "battery_12v_current_a": {
         "name": "Corriente de la batería de 12 V"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "Resistencia interna de la batería de 12 V"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Resistencia interna de referencia de la batería de 12 V"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "Salud de potencia de la batería de 12 V"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Capacidad aprendida de la batería de 12 V"
       },
       "outside_humidity_pct": {
         "name": "Humedad exterior"

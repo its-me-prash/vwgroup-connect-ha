@@ -865,6 +865,45 @@ def mbb_operation_granted(
     return False
 
 
+def build_mbb_capability_report(
+    oplist: MbbOperationList | None,
+) -> list[dict]:
+    """#2834 — per-car MBB capability summary, read-only.
+
+    For each service in a parsed operationList, report the service id, whether
+    it is enabled, its licence status/expiry, and the operations that are
+    actually grantable right now — enabled service AND permission granted, the
+    same signal ``mbb_operation_granted`` uses, so the report matches what the
+    command path would allow rather than what the raw list claims.
+
+    minimal: derived purely from an operationList already in hand; Upgrade: a
+    sensor attribute, if owners need it in the UI. Carries neither the VIN nor
+    the per-service invocation URL — a capability summary needs neither, and
+    both would leak host/PII into diagnostics. No network call, no command.
+    """
+    if oplist is None:
+        return []
+    report: list[dict] = []
+    for sid, svc in oplist.services.items():
+        granted = [
+            op["id"]
+            for op in svc.operations
+            if isinstance(op, dict)
+            and isinstance(op.get("id"), str)
+            and mbb_operation_granted(oplist, sid, op["id"])
+        ]
+        report.append(
+            {
+                "service_id": sid,
+                "enabled": svc.enabled,
+                "license_status": svc.license_status,
+                "license_expiry": svc.license_expiry,
+                "granted_operations": granted,
+            }
+        )
+    return report
+
+
 # ── v2.15.0a7 — MBB write-command action recipes (SecToken + per-service) ────
 #
 # Grounded against upstream audi_services.py (legacy MBB action paths +
@@ -907,6 +946,36 @@ _MBB_CHARGER_STOP = (
     "<action><type>stop</type></action>"
 )
 
+# #2835 — aux pre-heater (rheating_v1). Grounded on @realResi's physically-
+# confirmed recipe (#584, 2026-12-23, 2020 VW Passat B8 Diesel, factory
+# Webasto, EU-DP host mal-3a): the gateway validates the BODY SHAPE, and the
+# climater <action><type> form returns 400 gw.error.validation for this
+# service. The element is a short alias (<quickstart>/<quickstop>), not the
+# remoteCommand name. Start needs the S-PIN (directory extAuth:SPIN); stop has
+# no extAuth → no S-PIN and no SecToken, so it carries no PIN-lock risk.
+MBB_RHEATING_ACTION_CT = "application/vnd.vwg.mbb.RemoteStandheizung_v2_0_2+xml"
+_MBB_RHEATING_START = (
+    '<?xml version="1.0" encoding="UTF-8" ?>'
+    '<performAction xmlns="http://audi.de/connect/rs">'
+    "<quickstart><active>true</active></quickstart></performAction>"
+)
+_MBB_RHEATING_STOP = (
+    '<?xml version="1.0" encoding="UTF-8" ?>'
+    '<performAction xmlns="http://audi.de/connect/rs">'
+    "<quickstop><active>false</active></quickstop></performAction>"
+)
+
+
+# #2836 — grounding source of a command recipe (service/operation/body/CT).
+# The "Judge" gate: a command is dispatched only when it is grounded by a
+# captured request fixture, a tester-confirmed trace, or an open-source upstream
+# implementation; anything else is UNCONFIRMED and is never wired into
+# MBB_COMMANDS (enforced by tests/test_2836_mbb_command_surface.py).
+MBB_GROUND_FIXTURE = "fixture"            # a captured bruno-style request fixture
+MBB_GROUND_TESTER_TRACE = "tester-trace"  # a community tester's physical capture
+MBB_GROUND_UPSTREAM = "upstream"          # an open-source reference implementation
+MBB_GROUND_UNCONFIRMED = "unconfirmed"    # neither — must not be dispatched
+
 
 @dataclass
 class MbbCommandSpec:
@@ -918,33 +987,143 @@ class MbbCommandSpec:
     action_subpath: str          # appended to the service base (e.g. "climater/actions")
     content_type: str
     body: str | None             # XML string, or None for empty body
+    # #2835 — False for a command the gateway accepts with no S-PIN / no
+    # SecToken (e.g. rheating stop). Such a command never touches the S-PIN
+    # counter, so it carries no PIN-lock risk and the EU-DP gate opens for it.
+    needs_spin: bool = True
+    # #2836 — how this recipe is grounded. Defaults to UNCONFIRMED so a new
+    # command cannot be dispatched silently: the gate test fails until it is set
+    # to a real source.
+    grounding: str = MBB_GROUND_UNCONFIRMED
 
 
 # The supported durable commands, keyed by a stable name the coordinator uses.
 MBB_COMMANDS: dict[str, MbbCommandSpec] = {
+    # #2836 — climate/charge/window are grounded on the open-source audi_services
+    # reference (legacy MBB action paths + content types) and the SecToken leg is
+    # live-confirmed for rclima/rbatterycharge → MBB_GROUND_UPSTREAM.
     "climate_start": MbbCommandSpec(
         "rclima_v1", "P_START_CLIMA_NOSET", "climater/actions",
-        MBB_CLIMATER_ACTION_CT, _MBB_CLIMATER_START),
+        MBB_CLIMATER_ACTION_CT, _MBB_CLIMATER_START,
+        grounding=MBB_GROUND_UPSTREAM),
     "climate_stop": MbbCommandSpec(
         "rclima_v1", "P_STOP", "climater/actions",
-        MBB_CLIMATER_ACTION_CT, _MBB_CLIMATER_STOP),
+        MBB_CLIMATER_ACTION_CT, _MBB_CLIMATER_STOP,
+        grounding=MBB_GROUND_UPSTREAM),
     "window_heat_start": MbbCommandSpec(
         "rclima_v1", "P_START_WND", "climater/actions",
-        MBB_CLIMATER_ACTION_CT, _MBB_WINDOWHEAT_START),
+        MBB_CLIMATER_ACTION_CT, _MBB_WINDOWHEAT_START,
+        grounding=MBB_GROUND_UPSTREAM),
     "window_heat_stop": MbbCommandSpec(
         "rclima_v1", "P_STOP_WND", "climater/actions",
-        MBB_CLIMATER_ACTION_CT, _MBB_WINDOWHEAT_STOP),
+        MBB_CLIMATER_ACTION_CT, _MBB_WINDOWHEAT_STOP,
+        grounding=MBB_GROUND_UPSTREAM),
     "charge_start": MbbCommandSpec(
         "rbatterycharge_v1", "P_START", "charger/actions",
-        MBB_CHARGER_ACTION_CT, _MBB_CHARGER_START),
+        MBB_CHARGER_ACTION_CT, _MBB_CHARGER_START,
+        grounding=MBB_GROUND_UPSTREAM),
     "charge_stop": MbbCommandSpec(
         "rbatterycharge_v1", "P_STOP", "charger/actions",
-        MBB_CHARGER_ACTION_CT, _MBB_CHARGER_STOP),
+        MBB_CHARGER_ACTION_CT, _MBB_CHARGER_STOP,
+        grounding=MBB_GROUND_UPSTREAM),
     # body is supplied at call time via build_mbb_charger_settings_body(soc).
     "charge_target_soc": MbbCommandSpec(
         "rbatterycharge_v1", "P_SETTINGS", "charger/actions",
-        MBB_CHARGER_ACTION_CT, None),
+        MBB_CHARGER_ACTION_CT, None,
+        grounding=MBB_GROUND_UPSTREAM),
+    # #2835 — aux pre-heater. action_subpath is the service base's own "action"
+    # (not "<service>/actions"), confirmed on @realResi's car. Stop first:
+    # P_QSTOPACT needs no S-PIN (needs_spin=False), so the EU-DP gate opens for
+    # it; P_QSACT (start) keeps needs_spin=True and stays behind the opt-in.
+    # Grounded on @realResi's physical #584 capture → MBB_GROUND_TESTER_TRACE.
+    "aux_heating_start": MbbCommandSpec(
+        "rheating_v1", "P_QSACT", "action",
+        MBB_RHEATING_ACTION_CT, _MBB_RHEATING_START,
+        grounding=MBB_GROUND_TESTER_TRACE),
+    "aux_heating_stop": MbbCommandSpec(
+        "rheating_v1", "P_QSTOPACT", "action",
+        MBB_RHEATING_ACTION_CT, _MBB_RHEATING_STOP, needs_spin=False,
+        grounding=MBB_GROUND_TESTER_TRACE),
 }
+
+
+# #2836 — the full grounded MBB command surface, as a table the command specs
+# can be built from. It is a superset of MBB_COMMANDS: it also lists grounded
+# operations that are mapped but NOT yet wired into live dispatch (the
+# departure-timer arm/disarm @realResi confirmed in #584), so the map captures
+# "which functions exist and how they are called" rather than only what we
+# dispatch today. ``command`` is the MBB_COMMANDS key when dispatched, else None.
+@dataclass(frozen=True, slots=True)
+class MbbSurfaceEntry:
+    """One operation on the MBB command surface, grounded or explicitly not."""
+
+    command: str | None          # MBB_COMMANDS key if dispatched, else None
+    service_id: str
+    operation_id: str
+    needs_spin: bool
+    content_type: str
+    body_shape: str              # short human descriptor, not a dispatchable body
+    grounding: str
+
+
+def _surface_from_commands() -> list[MbbSurfaceEntry]:
+    """The dispatched slice of the surface, derived from MBB_COMMANDS so the two
+    can never drift (the body descriptor is the root element of the spec body)."""
+    shape = {
+        "rclima_v1": "action/<type>",
+        "rbatterycharge_v1": "action/<type>",
+        "rheating_v1": "performAction/<quickstart|quickstop>",
+    }
+    out: list[MbbSurfaceEntry] = []
+    for name, spec in MBB_COMMANDS.items():
+        out.append(MbbSurfaceEntry(
+            command=name,
+            service_id=spec.service_id,
+            operation_id=spec.operation_id,
+            needs_spin=spec.needs_spin,
+            content_type=spec.content_type,
+            body_shape=shape.get(spec.service_id, "?"),
+            grounding=spec.grounding,
+        ))
+    return out
+
+
+# Grounded but NOT dispatched: the departure-timer write path @realResi confirmed
+# on the same rheating_v1 service/host in #584. Arming (P_DTACT) takes the 3-leg
+# S-PIN; writing the schedule disarmed (P_DTDEACT) needs none (202). Mapped here
+# so a future sub-issue can build the specs from a grounded recipe; command=None
+# keeps them out of live dispatch until then.
+_MBB_SURFACE_NOT_DISPATCHED: tuple[MbbSurfaceEntry, ...] = (
+    MbbSurfaceEntry(
+        command=None, service_id="rheating_v1", operation_id="P_DTACT",
+        needs_spin=True, content_type=MBB_RHEATING_ACTION_CT,
+        body_shape="performAction/departureTimers", grounding=MBB_GROUND_TESTER_TRACE),
+    MbbSurfaceEntry(
+        command=None, service_id="rheating_v1", operation_id="P_DTDEACT",
+        needs_spin=False, content_type=MBB_RHEATING_ACTION_CT,
+        body_shape="performAction/departureTimers", grounding=MBB_GROUND_TESTER_TRACE),
+)
+
+MBB_COMMAND_SURFACE: tuple[MbbSurfaceEntry, ...] = (
+    tuple(_surface_from_commands()) + _MBB_SURFACE_NOT_DISPATCHED
+)
+
+
+def mbb_command_surface() -> list[dict]:
+    """#2836 — the MBB command surface as plain dict rows (for diagnostics/docs
+    and the round-trip test). Read-only; derives from MBB_COMMAND_SURFACE."""
+    return [
+        {
+            "command": e.command,
+            "service_id": e.service_id,
+            "operation_id": e.operation_id,
+            "needs_spin": e.needs_spin,
+            "content_type": e.content_type,
+            "body_shape": e.body_shape,
+            "grounding": e.grounding,
+        }
+        for e in MBB_COMMAND_SURFACE
+    ]
 
 
 def build_mbb_action_url(service_base: str, action_subpath: str) -> str:

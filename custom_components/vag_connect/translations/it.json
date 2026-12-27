@@ -321,6 +321,7 @@
           "test_cohort": "Aiutaci a migliorare VW Group Connect (gruppo di test ad adesione volontaria)",
           "vwde_cred_relogin": "Volkswagen.de: accedi di nuovo con la password salvata quando la sessione web scade",
           "vweu_device_grant": "Aggiungi VW EU Two-Way — comandi + letture in tempo reale (BETA)",
+          "mbb_eudp_command_optin_vins": "Abilita un VIN per i comandi remoti MBB (SPERIMENTALE)",
           "remove_vweu_twoway": "Rimuovi VW EU Two-Way (torna al canale precedente)",
           "skoda_official_api_key": "Chiave API ufficiale Škoda — aggiunge l'API ufficiale del costruttore come fonte dati in tempo reale (e failover)",
           "clear_skoda_official_key": "Cancella la chiave API ufficiale Škoda memorizzata (ne viene creata una nuova automaticamente se il tuo accesso lo consente)",
@@ -354,6 +355,7 @@
           "test_cohort": "Disattivato per impostazione predefinita. Attivalo per permettere all'integrazione di provare letture sperimentali sulla tua auto — come il tentativo, tuttora in corso, di recuperare la posizione GPS per le auto Volkswagen europee — e di mostrarti ogni tanto una notifica (che puoi chiudere) in cui ti chiede di condividere un file di diagnostica, così da confermare una nuova funzionalità per il tuo modello. 5.2.1+: non vengono mai inclusi VIN, GPS, token o indirizzo email. È così che si sbloccano nuove funzioni per la tua auto e per tutti quelli che guidano lo stesso modello, e puoi disattivarlo di nuovo in qualsiasi momento.",
           "vwde_cred_relogin": "Disattivato per impostazione predefinita. Riguarda solo il canale di lettura Volkswagen.de. Quando il ripristino silenzioso della sessione fallisce, l'integrazione accede di nuovo con la password che hai già salvato invece di chiederti di aggiungere di nuovo il canale. Questo può far sì che Volkswagen invii al massimo un codice via e-mail ogni 15 minuti; se è richiesto un codice, non può essere inserito automaticamente e ti verrà chiesto di aggiungere di nuovo il canale.",
           "vweu_device_grant": "Solo Volkswagen, BETA. Aggiunge il controllo bidirezionale (blocca/sblocca, clima, ricarica) e le letture CARIAD in tempo reale accedendo con il tuo Volkswagen ID. Qui Volkswagen rilascia solo un token di 1 ora, quindi la tua password viene memorizzata per rinnovarlo automaticamente — è inviata solo al server di login di Volkswagen e non viene mai scritta nei log o nella diagnostica. Se preferisci non memorizzare una password, usa invece i canali in sola lettura. Selezionando questa opzione si apre il passaggio di accesso.",
+          "mbb_eudp_command_optin_vins": "Solo Volkswagen/Car-Net, SPERIMENTALE. Per un'auto il cui elenco servizi proviene dall'host EU Data Act, i comandi remoti che richiedono il S-PIN restano bloccati per impostazione predefinita — un S-PIN errato su quell'host può bloccare il PIN del veicolo. Inserisci qui il VIN della tua auto (separa più VIN con spazi o virgole) per consentire i comandi con S-PIN, e solo per un'auto che puoi verificare di persona. Il comando di arresto che non richiede il S-PIN non viene mai bloccato e ignora questa opzione. Lascia vuoto per mantenere bloccati i comandi con S-PIN.",
           "spritmonitor_setup": "Registra ogni sessione di ricarica conclusa come voce nel registro del tuo veicolo su Spritmonitor.de. Non viene inviato nulla finché nei passaggi successivi non scegli un veicolo Spritmonitor per un'auto."
         }
       },
@@ -631,6 +633,18 @@
       },
       "battery_12v_current_a": {
         "name": "Corrente batteria 12 V"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "Resistenza interna batteria 12 V"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Resistenza interna di riferimento batteria 12 V"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "Salute di potenza batteria 12 V"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Capacità appresa batteria 12 V"
       },
       "outside_humidity_pct": {
         "name": "Umidità esterna"
