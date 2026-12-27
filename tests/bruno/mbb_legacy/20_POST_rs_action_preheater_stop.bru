@@ -1,0 +1,51 @@
+meta {
+  name: POST rs action preheater STOP (Standheizung stoppen — ohne S-PIN)
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{rheating_base}}/action
+  body: xml
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mbb_access_token}}
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/vnd.vwg.mbb.RemoteStandheizung_v2_0_2+xml
+  X-App-Name: Volkswagen
+  X-App-Version: 3.63.2
+  User-Agent: Volkswagen/3.63.2-android/14
+}
+
+body:xml {
+  <?xml version="1.0" encoding="UTF-8" ?>
+  <performAction xmlns="http://audi.de/connect/rs">
+    <quickstop><active>false</active></quickstop>
+  </performAction>
+}
+
+docs {
+  rheating_v1 — remote auxiliary (fuel) pre-heater STOP.
+
+  GROUNDING: @realResi's physically-confirmed capture (#584). Mapped in
+  _mbb.py as MBB_COMMANDS["aux_heating_stop"], grounding = tester-trace.
+
+  NO S-PIN: operation P_QSTOPACT has no directory extAuth, so STOP needs NO
+  S-PIN and NO SecToken — note there is no x-securityToken header here (unlike
+  the START fixture 19). Because no S-PIN leg runs, STOP never touches the
+  vehicle-PIN counter and carries no lock risk, which is why the #1766 EU-DP
+  gate opens for it while START stays behind an opt-in (#2835).
+
+  HOST: same per-car EU-DP base as START ({{rheating_base}} =
+  mal-3a.prd.eu.dp.vwg-connect.com/api/bs/rs/v1/vehicles/{vin}).
+
+  BODY ALIAS: <quickstop> (short alias), content type
+  application/vnd.vwg.mbb.RemoteStandheizung_v2_0_2+xml.
+
+  EXPECTED (202): a performAction response with an actionId / queued state.
+}

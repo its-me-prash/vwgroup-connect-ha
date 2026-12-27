@@ -321,6 +321,7 @@
           "test_cohort": "Auta parantamaan VW Group Connectia (vapaaehtoinen testiryhmä)",
           "vwde_cred_relogin": "Volkswagen.de: kirjaudu uudelleen tallennetulla salasanalla, kun verkkoistunto vanhenee",
           "vweu_device_grant": "Lisää VW EU Two-Way — komennot + live-lukemat (BETA)",
+          "mbb_eudp_command_optin_vins": "Salli VIN MBB-etäkomennoille (KOKEELLINEN)",
           "remove_vweu_twoway": "Poista VW EU Two-Way (palaa edelliseen kanavaan)",
           "skoda_official_api_key": "Virallinen Škoda-API-avain — lisää valmistajan virallisen API:n live-tietolähteeksi (ja vikasietona)",
           "clear_skoda_official_key": "Tyhjennä tallennettu virallinen Škoda-API-avain (uusi luodaan automaattisesti, jos kirjautumisesi tukee sitä)",
@@ -354,6 +355,7 @@
           "test_cohort": "Oletuksena pois päältä. Kun otat tämän käyttöön, integraatio saa tehdä autoosi kokeellisia lukupyyntöjä — kuten parhaillaan käynnissä olevaa yritystä hakea GPS-sijainti Volkswagenin EU-autoille — ja näyttää silloin tällöin suljettavan ilmoituksen, jossa sinua pyydetään jakamaan diagnostiikkatiedosto, jotta uusi ominaisuus voidaan varmistaa juuri sinun automallillesi. 5.2.1+: mukana ei koskaan ole VIN-tunnusta, GPS-sijaintia, tokeneita eikä sähköpostia. Juuri näin uudet ominaisuudet avautuvat sekä sinun autoosi että kaikille muille samaa mallia ajaville, ja voit halutessasi kytkeä sen milloin tahansa takaisin pois päältä.",
           "vwde_cred_relogin": "Oletuksena pois päältä. Vaikuttaa vain Volkswagen.de-lukukanavaan. Kun istunnon hiljainen jatkaminen epäonnistuu, integraatio kirjautuu uudelleen jo tallentamallasi salasanalla sen sijaan, että pyytäisi lisäämään kanavan uudelleen. Tämä voi saada Volkswagenin lähettämään enintään yhden sähköpostikoodin 15 minuutin välein; jos koodia vaaditaan, sitä ei voi syöttää automaattisesti, ja sinua pyydetään lisäämään kanava uudelleen.",
           "vweu_device_grant": "Vain Volkswagen, BETA. Lisää kaksisuuntaisen ohjauksen (lukitus/avaus, ilmastointi, lataus) ja live-CARIAD-lukemat kirjautumalla Volkswagen ID -tunnuksellasi. Volkswagen myöntää tätä kautta vain 1 tunnin tunnisteen, joten salasanasi tallennetaan sen automaattista uusimista varten — se lähetetään vain Volkswagenin omalle kirjautumispalvelimelle eikä sitä koskaan kirjata lokeihin tai diagnostiikkaan. Jos et halua tallentaa salasanaa, käytä sen sijaan vain luku -kanavia. Tämän rastittaminen avaa kirjautumisvaiheen.",
+          "mbb_eudp_command_optin_vins": "Vain Volkswagen/Car-Net, KOKEELLINEN. Autolla, jonka palveluluettelo tulee EU Data Act -palvelimelta, S-PIN:iä vaativat etäkomennot pysyvät oletuksena estettyinä — väärä S-PIN tällä palvelimella voi lukita ajoneuvon PIN-koodin. Syötä tähän oman autosi VIN (erota useampi välilyönnein tai pilkuin), jotta sallit sille S-PIN-komennot, ja vain autolle, jonka voit itse vahvistaa. Pysäytyskomento, joka ei vaadi S-PIN:iä, ei koskaan esty ja jättää tämän huomiotta. Jätä tyhjäksi pitääksesi S-PIN-komennot estettyinä.",
           "spritmonitor_setup": "Kirjaa jokaisen päättyneen latauksen merkinnäksi ajoneuvosi lokiin Spritmonitor.de-palvelussa. Mitään ei lähetetä, ennen kuin valitset seuraavissa vaiheissa autolle Spritmonitor-ajoneuvon."
         }
       },
@@ -631,6 +633,18 @@
       },
       "battery_12v_current_a": {
         "name": "12 V akun virta"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12 V akun sisäinen vastus"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12 V akun sisäisen vastuksen vertailuarvo"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12 V akun tehokunto"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12 V akun opetettu kapasiteetti"
       },
       "outside_humidity_pct": {
         "name": "Ulkoilman kosteus"

@@ -321,6 +321,7 @@
           "test_cohort": "Pomozte vylepšit VW Group Connect (dobrovolná testovací skupina)",
           "vwde_cred_relogin": "Volkswagen.de: při vypršení webové relace se znovu přihlásit uloženým heslem",
           "vweu_device_grant": "Přidat VW EU Two-Way — příkazy + živé čtení dat (BETA)",
+          "mbb_eudp_command_optin_vins": "Povolit VIN pro vzdálené příkazy MBB (EXPERIMENTÁLNÍ)",
           "remove_vweu_twoway": "Odebrat VW EU Two-Way (návrat k předchozímu kanálu)",
           "skoda_official_api_key": "Oficiální klíč API Škoda — přidá oficiální API výrobce jako živý zdroj dat (a zálohu)",
           "clear_skoda_official_key": "Vymazat uložený oficiální klíč API Škoda (nový se vytvoří automaticky, pokud to vaše přihlášení podporuje)",
@@ -354,6 +355,7 @@
           "test_cohort": "Ve výchozím nastavení vypnuto. Když tuto možnost zapnete, integrace bude moci na vašem voze zkoušet experimentální čtení dat — třeba právě probíhající pokus o získání polohy GPS u vozů Volkswagen v EU — a občas vám zobrazí upozornění (které lze zavřít) s prosbou o sdílení diagnostického souboru, aby se pro váš model mohla potvrdit nová funkce. 5.2.1+: nikdy to neobsahuje VIN, GPS, tokeny ani e-mail. Právě takto se odemykají nové funkce pro váš vůz i pro všechny, kdo jezdí stejným modelem — a kdykoli to zase můžete vypnout.",
           "vwde_cred_relogin": "Ve výchozím nastavení vypnuto. Týká se pouze čtecího kanálu Volkswagen.de. Když tiché obnovení relace selže, integrace se znovu přihlásí heslem, které jste již uložili, místo aby vás žádala o opětovné přidání kanálu. Kvůli tomu může Volkswagen poslat nejvýše jeden e-mailový kód každých 15 minut; pokud je kód vyžadován, nelze jej zadat automaticky a budete požádáni o opětovné přidání kanálu.",
           "vweu_device_grant": "Pouze Volkswagen, BETA. Přidává obousměrné ovládání (zamknout/odemknout, klimatizace, nabíjení) a živé čtení dat z CARIAD po přihlášení pomocí vašeho Volkswagen ID. Volkswagen zde vydává pouze hodinový token, takže se vaše heslo uloží, aby jej integrace mohla automaticky obnovovat — odesílá se výhradně na přihlašovací server samotného Volkswagenu a nikdy se nezapisuje do logů ani diagnostiky. Pokud heslo raději ukládat nechcete, použijte místo toho kanály jen pro čtení. Zaškrtnutím této volby se otevře krok přihlášení.",
+          "mbb_eudp_command_optin_vins": "Pouze Volkswagen/Car-Net, EXPERIMENTÁLNÍ. U vozu, jehož seznam služeb pochází z hostitele EU Data Act, zůstávají vzdálené příkazy vyžadující S-PIN ve výchozím stavu zablokované — chybná S-PIN na tomto hostiteli může zamknout PIN vozidla. Zadejte sem VIN svého vlastního vozu (více oddělte mezerami nebo čárkami), abyste pro něj povolili příkazy s S-PIN, a to pouze u vozu, který si dokážete sami ověřit. Příkaz zastavení, který S-PIN nevyžaduje, se nikdy neblokuje a tuto volbu ignoruje. Ponecháním prázdného pole zůstanou příkazy s S-PIN zablokované.",
           "spritmonitor_setup": "Zapíše každé dokončené nabíjení jako záznam v deníku vašeho vozidla na Spritmonitor.de. Nic se neodesílá, dokud v dalších krocích nevyberete pro auto vozidlo ve Spritmonitoru."
         }
       },
@@ -625,6 +627,18 @@
       },
       "battery_12v_current_a": {
         "name": "Proud 12V baterie"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "Vnitřní odpor 12V baterie"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Referenční vnitřní odpor 12V baterie"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "Výkonové zdraví 12V baterie"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Naučená kapacita 12V baterie"
       },
       "outside_humidity_pct": {
         "name": "Vnější vlhkost"
