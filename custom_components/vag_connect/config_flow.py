@@ -64,6 +64,7 @@ from .const import (
     CONF_MEB_COMMANDS_UNAVAILABLE,
     CONF_MBB_COMMAND_CLIENT_ID,
     CONF_MBB_COMMAND_TOKENS,
+    CONF_MBB_EUDP_COMMAND_OPTIN_VINS,
     CONF_MBB_VINS,
     CONF_READ_ONLY,
     CONF_SCAN_INTERVAL,
@@ -4516,6 +4517,31 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                 schema[vol.Optional(
                     "clear_skoda_official_key", default=False,
                 )] = _BOOL_SELECTOR
+        # #2837 (#1766/#2835) — opt-in for the EU-DP MBB S-PIN command path.
+        # Shown only when the MBB command channel is armed (the EU-DP-portal-
+        # primary case the #1766 gate holds back). A car on the EU-DP host
+        # (``mal-3a``) keeps its S-PIN commands refused until the owner lists its
+        # VIN here — a wrong S-PIN on that host can lock the vehicle PIN, so this
+        # is experimental and strictly per-car and opt-in. No-S-PIN commands
+        # (e.g. aux-heating stop) are never gated and ignore this. Options-then-
+        # data so a saved value survives the options→data fold; persists as a
+        # plain field (no transient fold), the coordinator normalizes it.
+        if bool(
+            current_options.get(
+                CONF_MBB_COMMAND_CHANNEL,
+                current_data.get(CONF_MBB_COMMAND_CHANNEL, False),
+            )
+        ):
+            _cur_optin = current_options.get(
+                CONF_MBB_EUDP_COMMAND_OPTIN_VINS,
+                current_data.get(CONF_MBB_EUDP_COMMAND_OPTIN_VINS, ""),
+            )
+            if isinstance(_cur_optin, (list, tuple, set)):
+                _cur_optin = " ".join(str(v) for v in _cur_optin)
+            schema[vol.Optional(
+                CONF_MBB_EUDP_COMMAND_OPTIN_VINS,
+                default=str(_cur_optin or ""),
+            )] = TextSelector(TextSelectorConfig())
         # v2.17.5 (#759) — one optional S-PIN field per known VIN, shown only
         # when the account has more than one vehicle (each may carry its own
         # S-PIN). Empty leaves that vehicle on the shared CONF_SPIN above; values
