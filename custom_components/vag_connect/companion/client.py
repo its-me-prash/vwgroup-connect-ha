@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Awaitable, Callable
@@ -320,13 +321,16 @@ class CompanionClient:
         # Charge commands hold the channel's own lock where it has one; share it
         # so a climate walk and a charge walk can never overlap either.
         channel_lock = getattr(self._channel, "_screen_lock", None)
+        # A read holds the lock below, so tell it first that a command waits.
+        command_first = getattr(self._channel, "command_first", nullcontext)
         try:
-            async with self._screen():
-                if isinstance(channel_lock, asyncio.Lock):
-                    async with channel_lock:
+            with command_first():
+                async with self._screen():
+                    if isinstance(channel_lock, asyncio.Lock):
+                        async with channel_lock:
+                            await run()
+                    else:
                         await run()
-                else:
-                    await run()
         except CompanionWriteBlocked as err:
             raise VehicleCommandError(command_name, str(err)) from err
 

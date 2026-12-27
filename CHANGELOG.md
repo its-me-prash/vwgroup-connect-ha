@@ -59,6 +59,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 - **Companion (ADB): a climate setting that wasn't saved is reported sooner (#968).** After Save, a command now looks for the new value at most three times instead of six. In the live tests on We Connect 4.12.3 it showed at the second look at the latest, and each further look took about 10 s. Contributed by @mlegner.
 
+- **Companion (ADB): commands no longer wait for a running read (#968).** A read that is under way now stops after its current page when a command waits. The skipped pages keep their last values until the next poll, and their `companion_read_at` attribute keeps showing when they were read. After a charge limit change only the overview is read again, because the app has already shown the saved limit. A command within 60 s of the last one is still refused, but the error now says how many seconds to wait. Contributed by @mlegner.
+
 ## [5.18.0b1] - 2026-12-24 — "Companion catches up / Die App zieht nach"
 
 ### Hinzugefügt / Added
