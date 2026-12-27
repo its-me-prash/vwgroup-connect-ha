@@ -46,6 +46,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
+
+### Behoben / Fixed
+
+- **Companion (ADB) lock/unlock now asks for the S-PIN every time and never falls back to a stored one (#2858, #968).** 5.18.0b2 shipped the companion lock so that, when an S-PIN was stored in the config (where the API lock path reads it), the entity skipped the prompt and typed the stored S-PIN into the app. That contradicts the feature's review guard — opt-in with no stored S-PIN and a prompt each time — and meant an S-PIN kept for the SEAT/CUPRA/Audi API path could be typed into the app without being asked for. The companion lock entity now always prompts for the four-digit S-PIN and uses only the typed code; the stored S-PIN is never read on this path. Because a typed code is required, the `lock`/`unlock` service and the lock switch no longer act on companion cars — they cannot prompt — so use the lock entity instead. The API lock path (SEAT/CUPRA/Audi/VW/Škoda), which must read the stored S-PIN, is unchanged. The non-English option descriptions still carry the old wording and follow in a separate translation pass. <!-- no-credit: maintainer hardening to match the #968 review guard -->
+
 ## [5.18.0b2] - 2026-12-27 — "The remote / Die Fernbedienung"
 
 ### Hinzugefügt / Added

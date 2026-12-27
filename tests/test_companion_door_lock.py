@@ -259,7 +259,7 @@ def test_the_option_is_read_from_options_then_data(data, options, allowed):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("service", ["lock", "unlock"])
 @pytest.mark.parametrize(("stored", "typed", "used"), [
-    ("", SPIN, SPIN), (SPIN, None, SPIN), ("1111", SPIN, SPIN),
+    ("", SPIN, SPIN), ("1111", SPIN, SPIN),  # typed is used; a stored S-PIN is ignored (#968)
 ])
 async def test_the_entity_asks_for_a_code_and_shows_only_what_the_app_shows(
     service, stored, typed, used,
@@ -281,28 +281,53 @@ async def test_the_entity_asks_for_a_code_and_shows_only_what_the_app_shows(
 
     coordinator._cariad_cmd = command
     coordinator._optimistic_set = lambda vin, fields: pushed.append((vin, fields))
-    assert entity.code_format == (None if stored else r"^\d{4}$")
+    assert entity.code_format == r"^\d{4}$"  # companion prompts every time, stored or not (#968)
     await getattr(entity, f"async_{service}")(**({"code": typed} if typed else {}))
     assert calls == [(f"command_{service}", used)]
     assert pushed == [("VIN", {"doors_locked": locks})]
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("service", ["lock", "unlock"])
+async def test_the_companion_never_uses_a_stored_spin(service):
+    """#968 — a stored S-PIN (e.g. configured for the API path) is never typed by the
+    companion: with no code entered the entity refuses rather than falling back to it."""
+    coordinator = _coordinator(**{CONF_SPIN: SPIN})
+    coordinator.vehicles = {"VIN": {}}
+    calls: list = []
+
+    async def command(vin, method, spin, confirmed):
+        calls.append((method, spin))
+
+    coordinator._cariad_cmd = command
+    coordinator._optimistic_set = lambda vin, fields: None
+    entity = object.__new__(VagDoorLock)
+    entity.coordinator, entity._vin = coordinator, "VIN"
+    entity.async_write_ha_state = lambda: None
+    assert entity.code_format == r"^\d{4}$"  # prompts even though a S-PIN is stored
+    with pytest.raises(ServiceValidationError):
+        await getattr(entity, f"async_{service}")()  # no code → refuse, never the stored one
+    assert calls == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("service", ["async_lock", "async_unlock"])
-async def test_the_service_needs_a_stored_spin(service):
+async def test_the_companion_service_path_refuses_without_a_typed_code(service):
+    """#968 — the lock/unlock service and the lock switch cannot prompt, so companion
+    lock/unlock refuses rather than silently using a stored S-PIN, with or without one set."""
     calls = []
 
     async def command(vin, method, **kwargs):
-        calls.append(kwargs["spin"])
+        calls.append(kwargs.get("spin"))
 
     coordinator = _coordinator()
     coordinator._cariad_cmd = command
     with pytest.raises(ServiceValidationError):
-        await getattr(coordinator, service)("VIN")
-    assert calls == []
+        await getattr(coordinator, service)("VIN")        # no stored S-PIN → refuse
     coordinator.entry.data[CONF_SPIN] = SPIN
-    await getattr(coordinator, service)("VIN")
-    assert calls == [SPIN]
+    with pytest.raises(ServiceValidationError):
+        await getattr(coordinator, service)("VIN")        # stored S-PIN → still refuse (never used)
+    assert calls == []
 
 
 @pytest.mark.asyncio
