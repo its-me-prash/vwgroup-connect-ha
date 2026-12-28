@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **MBB lock/unlock now honour the EU-DP opt-in gate before any S-PIN leg (#584, #2835, #2837).** Lock and unlock over the classic Car-Net RLU flow (`_command_rlu_mbb`) ran the three-leg S-PIN handshake even for a car whose operationList comes from the EU-DP host (`mal-3a`) and that was never opted in. The #1766/#2835 opt-in gate already refuses S-PIN commands there for climate, charge and heating — because a wrong S-PIN on that host, verified beyond one car for nobody, can lock the vehicle PIN — but the lock/unlock path had no such gate, so it carried the exact risk the gate exists to prevent (@realResi, #584). `_command_rlu_mbb` now refuses before leg 1 unless the VIN is in `mbb_eudp_command_optin_vins`; a legacy-host car is unaffected (the gate returns False for it). No-S-PIN commands and non-EU-DP cars are untouched. <!-- no-credit: maintainer safety fix extending the #2835 gate to the lock/unlock path -->
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
