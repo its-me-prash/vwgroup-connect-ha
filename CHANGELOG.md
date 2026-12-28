@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Hinzugefügt / Added
+
+- **Read-only MBB capability probe for grounding the command path per car (#584, #2833).** A maintainer/tester tool under `scripts/` that turns a car's `operationList` — as the diagnostics (#2834) or the MBB harness already capture it — plus any safe GET results into a redacted per-VIN capability row: per service the grant, operation ids, host era (legacy Car-Net vs modern We Connect, read from the host, not guessed from the model year), the GET status and short error code, and a verdict. The granted-but-not-usable split is explicit: a service ENABLED in the operationList can still answer 403 `CF.security.9007` / rolesandrights on the data plane (the FIND_CAR system-id block), a distinct verdict from a plain deny. Read-only by construction — no command, no S-PIN, no network; command services are flagged but only ever carry a GET result, and the host URL is reduced to its era so no VIN leaks. The live GET loop that fetches the operationList itself is a later step; v1 classifies a captured one. <!-- no-credit: maintainer tooling for the #584 capability-matrix groundwork -->
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
