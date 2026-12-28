@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **The companion (ADB) connectivity sensor now reports the real phone link, not just that the channel is armed (#2826, donjo3).** The per-source connectivity sensor's on/off state read the channel's `armed` flag, which stays True while the ADB Bridge add-on is configured — so on a companion entry the sensor kept showing "Connected" even once the phone was asleep and the add-on's `/health` reported no phone. 5.17.0's #2831 fix already made the `active`/`last_active` *attributes* reflect the phone link, but the on/off state did not, and donjo3 re-confirmed the stuck "Connected" on 5.17.0. The companion channel now carries a `connected` verdict from the add-on's `/health` (via `_companion_adb_live`), and the connectivity sensor reads it for that channel: connected → on, reachable-but-no-phone or unreachable → off, and not-yet-probed stays on so startup never shows a false disconnect. Cloud read channels have no `connected` key and keep the armed semantics unchanged. <!-- no-credit: maintainer fix for a reporter-found bug -->
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
