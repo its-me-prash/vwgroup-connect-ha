@@ -68,20 +68,37 @@ def test_read_ops_are_not_commands(op_id: str) -> None:
 
 # ── _op_writes: the HTTP method is authoritative, the id prefix the fallback ──
 
-def test_write_method_marks_a_command_whatever_the_id() -> None:
-    # #584, @realResi: an operationList gives SET_CUSTOMER_ENFORCEMENT as a PUT.
+def test_write_method_on_the_op_marks_a_command() -> None:
     assert H._op_writes({"id": "SET_CUSTOMER_ENFORCEMENT", "httpMethod": "PUT"}) is True
     assert H._op_writes({"id": "WHATEVER", "method": "POST"}) is True
 
 
-def test_get_method_is_a_read_even_with_a_command_looking_id() -> None:
-    # the method wins where present: a GET is a read.
-    assert H._op_writes({"id": "P_SOMETHING", "httpMethod": "GET"}) is False
+def test_write_method_nested_in_invocation_url_marks_a_command() -> None:
+    # #584, @realResi: a real list carries the method on the operation's own
+    # invocationUrl, one level deeper than the operation dict.
+    assert H._op_writes({
+        "id": "removePairing",
+        "invocationUrl": {"content": "https://x", "method": "DELETE"},
+    }) is True
+    assert H._op_writes({
+        "id": "SET_CUSTOMER_ENFORCEMENT",
+        "invocationUrl": {"content": "https://x", "method": "PUT"},
+    }) is True
+
+
+def test_a_read_id_stays_a_read_even_with_a_write_method() -> None:
+    # #584, @realResi: statusreport_v1's G_CVDATA is a POST that returns data, so
+    # the G_ read prefix must win over the method.
+    assert H._op_writes({"id": "G_CVDATA", "invocationUrl": {"method": "POST"}}) is False
+    assert H._op_writes({"id": "G_SOMETHING", "httpMethod": "POST"}) is False
 
 
 def test_without_a_method_the_id_prefix_decides() -> None:
     assert H._op_writes({"id": "SET_CUSTOMER_ENFORCEMENT"}) is True
     assert H._op_writes({"id": "G_TRIPDATA"}) is False
+    # no method and no state-changing prefix → stays a non-command (a known
+    # limitation: a methodless camelCase op like revokePrimaryUser reads false).
+    assert H._op_writes({"id": "revokePrimaryUser"}) is False
 
 
 # ── op_granted: only permission "granted" counts ─────────────────────────────
@@ -270,6 +287,23 @@ def test_set_op_exposes_a_command(op: dict[str, Any]) -> None:
     }]}
     row = _by_id(H.build_capability_rows(oplist, {}))["trip_statistic_v1"]
     assert row["exposes_command"] is True
+
+
+def test_build_reads_the_nested_invocation_url_method() -> None:
+    # #584, @realResi: usermanagement_users_v1 grants removePairing as a DELETE
+    # carried on the operation's own invocationUrl — exposes_command must see it.
+    oplist = {"serviceInfo": [{
+        "serviceId": "usermanagement_users_v1",
+        "serviceStatus": {"status": "Enabled"},
+        "invocationUrl": {"content": "https://x/api/bs/uic/v1/vehicles/{vin}"},
+        "operation": [
+            {"id": "getPairingStatus", "permission": "granted",
+             "invocationUrl": {"content": "https://x", "method": "GET"}},
+            {"id": "removePairing", "permission": "granted",
+             "invocationUrl": {"content": "https://x", "method": "DELETE"}},
+        ],
+    }]}
+    assert _by_id(H.build_capability_rows(oplist, {}))["usermanagement_users_v1"]["exposes_command"] is True
 
 
 def test_mixed_permissions_keep_only_granted_ops() -> None:

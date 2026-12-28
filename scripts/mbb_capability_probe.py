@@ -94,11 +94,24 @@ def is_command_op(op_id: str) -> bool:
 
 def _op_writes(op: dict[str, Any]) -> bool:
     """True if an operation changes state: by its HTTP method where the
-    operationList gives one (authoritative), else by its id prefix."""
-    method = str(op.get("httpMethod") or op.get("method") or "").strip().upper()
+    operationList gives one (authoritative), else by its id prefix.
+
+    A ``G_`` id is a read even when the list gives it a write method —
+    statusreport_v1's ``G_CVDATA`` is a POST that returns data (@realResi). The
+    method lives on the operation's own ``invocationUrl`` in a real list, not on
+    the operation dict, so both nestings are accepted (#584, @realResi).
+    """
+    op_id = str(op.get("id") or "")
+    if op_id.strip().upper().startswith("G_"):
+        return False
+    inv = op.get("invocationUrl")
+    inv_method = inv.get("method") if isinstance(inv, dict) else None
+    method = str(
+        op.get("httpMethod") or op.get("method") or inv_method or ""
+    ).strip().upper()
     if method:
         return method in _WRITE_METHODS
-    return is_command_op(str(op.get("id") or ""))
+    return is_command_op(op_id)
 
 
 def host_era(base_uri: str | None) -> str:
