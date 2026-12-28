@@ -3858,6 +3858,17 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         # Only persist / branch when the submit validated cleanly. On an
         # error we fall through to re-show the form (with ``errors``) below.
         if user_input is not None and not errors:
+            # #2877 (@realResi) — the frontend leaves a CLEARED S-PIN field OUT of
+            # the submit, it does not send "". With suggested_value (not default)
+            # nothing re-fills it, so a cleared field is simply missing here and
+            # the options→data fold ({**entry.data, **options}) then keeps the old
+            # value. Make the clear explicit: the shared field (always shown) and
+            # every per-VIN field the form ACTUALLY showed turn a missing key into
+            # "". Only the shown VINs, so a car not yet loaded when the form opened
+            # is never wiped. Must run before the fold below so it sees the "".
+            user_input.setdefault(CONF_SPIN, "")
+            for _shown_vin in getattr(self, "_spin_by_vin_shown", []):
+                user_input.setdefault(f"{CONF_SPIN_BY_VIN}_{_shown_vin}", "")
             # v2.17.5 (#759) — fold the per-VIN S-PIN fields into one
             # CONF_SPIN_BY_VIN dict and drop the transient per-field keys so they
             # never persist as standalone options. Empty fields = shared S-PIN.
@@ -4568,11 +4579,16 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
         )
         if not isinstance(_cur_by_vin, dict):
             _cur_by_vin = {}
+        self._spin_by_vin_shown: list[str] = []
         if isinstance(_vehicles, dict) and len(_vehicles) > 1:
+            self._spin_by_vin_shown = [str(_v) for _v in _vehicles]
             for _vin in _vehicles:
                 schema[vol.Optional(
+                    # #2877 — suggested_value, not default, so a cleared per-VIN
+                    # field stays cleared; the submit turns the resulting missing
+                    # key into "" for these shown VINs (see _spin_by_vin_shown).
                     f"{CONF_SPIN_BY_VIN}_{_vin}",
-                    default=str(_cur_by_vin.get(_vin, "")),
+                    description={"suggested_value": str(_cur_by_vin.get(_vin, ""))},
                 )] = _SPIN_SELECTOR
         # Škoda official public-API keys are VIN-bound (one key per car, minted in
         # the MyŠkoda app, max 5/VIN). A multi-car Škoda account therefore gets one

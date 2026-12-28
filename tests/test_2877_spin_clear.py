@@ -24,9 +24,12 @@ from custom_components.vag_connect.const import (
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
     CONF_SPIN,
+    CONF_SPIN_BY_VIN,
     CONF_USERNAME,
     DEFAULT_SCAN_INTERVAL,
 )
+
+_VIN = "WVWZZZ000000VIN01"
 
 
 def test_credentials_schema_does_not_reinsert_a_stored_spin() -> None:
@@ -55,7 +58,15 @@ def _options_flow(entry_data: dict) -> VagConnectOptionsFlow:
     flow = VagConnectOptionsFlow(entry)
     flow.hass = MagicMock()
     flow.init_data = {}
+    flow.async_create_entry = MagicMock(return_value={"type": "create_entry"})
     return flow
+
+
+def _saved(flow: VagConnectOptionsFlow, user_input: dict) -> dict:
+    """Run an options submit and return the dict handed to async_create_entry —
+    i.e. the options the update listener will fold into entry.data."""
+    asyncio.run(flow.async_step_init(user_input))
+    return flow.async_create_entry.call_args.kwargs["data"]
 
 
 def test_options_schema_does_not_reinsert_a_stored_spin() -> None:
@@ -66,3 +77,40 @@ def test_options_schema_does_not_reinsert_a_stored_spin() -> None:
     # re-inserted "1234"; suggested_value must leave it empty.
     out = schema({CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL})
     assert out.get(CONF_SPIN, "") == ""
+
+
+# ── #2877 effect-level: what reaches async_create_entry is what the fold sees ──
+# The frontend omits a cleared field entirely, so the saved options must carry an
+# explicit "" for the fold ({**entry.data, **options}) to drop the stored value.
+# A schema-output check (out.get(CONF_SPIN, "") == "") is vacuous here: it is also
+# true when the key is simply missing (@realResi, #2882).
+
+def test_options_submit_clears_shared_spin_when_field_omitted() -> None:
+    flow = _options_flow({CONF_BRAND: "volkswagen", CONF_SPIN: "1234"})
+    data = _saved(flow, {CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL})  # S-PIN cleared → omitted
+    assert CONF_SPIN in data
+    assert data[CONF_SPIN] == ""
+
+
+def test_options_submit_keeps_an_unchanged_shared_spin() -> None:
+    # An unchanged suggested_value field IS sent back (non-empty optional), so the
+    # setdefault is a no-op and the value survives.
+    flow = _options_flow({CONF_BRAND: "volkswagen", CONF_SPIN: "1234"})
+    data = _saved(flow, {CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL, CONF_SPIN: "1234"})
+    assert data[CONF_SPIN] == "1234"
+
+
+def test_options_submit_clears_a_shown_per_car_spin() -> None:
+    flow = _options_flow({CONF_BRAND: "volkswagen", CONF_SPIN_BY_VIN: {_VIN: "5678"}})
+    flow._spin_by_vin_shown = [_VIN]  # the form showed this VIN's field
+    data = _saved(flow, {CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL})  # per-car field cleared → omitted
+    assert data[CONF_SPIN_BY_VIN] == {}
+
+
+def test_options_submit_leaves_an_unshown_per_car_spin_untouched() -> None:
+    # The form did not show any per-VIN field (e.g. cars not loaded yet), so a
+    # missing key must NOT be read as "cleared" and must never invent/wipe the map.
+    flow = _options_flow({CONF_BRAND: "volkswagen", CONF_SPIN_BY_VIN: {_VIN: "5678"}})
+    flow._spin_by_vin_shown = []
+    data = _saved(flow, {CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL})
+    assert CONF_SPIN_BY_VIN not in data
