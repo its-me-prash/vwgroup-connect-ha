@@ -194,11 +194,12 @@ def test_portal_authorize_url_is_none_when_the_servlet_does_not_redirect() -> No
 
 def test_portal_authorize_url_is_none_on_a_network_error_for_an_unmigrated_brand() -> None:
     # A non-migrated brand's self-built URL still works, so a transient servlet
-    # failure degrades to None and the caller falls back.
+    # failure degrades to None and the caller falls back. (#2890 moved VW into
+    # the migrated set, so this uses an unmigrated brand — CUPRA.)
     def is_servlet(u: str) -> bool:
         return _eu_data_act._AUTH_START_PATH in u
     conn, _sess = _conn(
-        [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand="volkswagen"
+        [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand="cupra"
     )
     assert asyncio.run(conn._portal_authorize_url({"User-Agent": "x"})) is None
 
@@ -210,12 +211,22 @@ def test_portal_authorize_url_raises_transient_on_a_network_error_for_a_migrated
     # transient it is (UpstreamUnavailableError → retried, not error-reported).
     def is_servlet(u: str) -> bool:
         return _eu_data_act._AUTH_START_PATH in u
-    for brand in ("audi", "skoda", "bentley"):
+    for brand in ("audi", "skoda", "bentley", "volkswagen", "volkswagen_commercial"):
         conn, _sess = _conn(
             [(is_servlet, _Resp(raise_exc=TimeoutError("slow portal")))], brand=brand
         )
         with pytest.raises(_eu_data_act.UpstreamUnavailableError):
             asyncio.run(conn._portal_authorize_url({"User-Agent": "x"}))
+
+
+def test_2890_volkswagen_brands_are_migrated() -> None:
+    # #2890 — VW and VW Commercial Vehicles joined the group.identity migration
+    # around 2026-12-27, so they must take the servlet-first path like the other
+    # migrated brands; otherwise a transient servlet failure falls back to the
+    # old-host self-built URL, which the migrated callback refuses (login reports
+    # OK, then every call is 401).
+    assert "volkswagen" in _eu_data_act._MIGRATED_BRANDS
+    assert "volkswagen_commercial" in _eu_data_act._MIGRATED_BRANDS
 
 
 # ── entry wiring: _login_impl fetches the SERVLET authorize, not the self-built ──

@@ -168,7 +168,14 @@ _EUDA_BRANDS: dict[str, dict[str, str]] = {
 # swallowed into a doomed login that raises a permanent-looking error (#465
 # crosscheck). Keyed on the brand label (``brand.lower()``); a brand NOT listed
 # keeps the working self-built fallback, so a future migration degrades safely.
-_MIGRATED_BRANDS: frozenset[str] = frozenset({"audi", "skoda", "bentley"})
+# #2890 — Volkswagen and VW Commercial Vehicles joined the migration around
+# 2026-12-27; until then the servlet handed VW the old-host authorize, so they
+# were absent here. Added so a transient servlet failure for a now-migrated VW
+# retries instead of falling back to the old-host self-built URL, which the
+# migrated callback refuses — the login reports OK and then every call is 401.
+_MIGRATED_BRANDS: frozenset[str] = frozenset(
+    {"audi", "skoda", "bentley", "volkswagen", "volkswagen_commercial"}
+)
 
 _VEHICLES_PATH = "/proxy_api/consent/me/vehicles"
 _RELATION_PATH = "/proxy_api/vum/v2/users/me/relations/{vin}"

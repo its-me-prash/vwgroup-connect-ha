@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Volkswagen and VW Commercial Vehicles now take the migrated portal-login path (#2890).** The EU Data Act portal moved Volkswagen's login to `group.identity.vwgroup.io` (Auth0) around 27 December 2026, as it did earlier for Audi, Škoda and Bentley. The servlet-driven login already follows whichever identity host the portal returns, so the normal path adapts on its own; but VW was still treated as unmigrated, so a transient servlet failure fell back to the self-built old-host authorize URL, which the migrated callback refuses — the login reported OK and then every following call returned 401. VW and VW Commercial Vehicles now join the migrated set, so a transient servlet failure retries and a servlet that does not answer surfaces the re-auth Repair, instead of a silent 401. The normal servlet path is unchanged. Covered by `tests/test_465_portal_servlet_login_entry.py`; not yet confirmed on a real VW portal car — testers are recruited in #2890. <!-- no-credit: maintainer-found during a portal-migration review; VW/VWN testers recruited in #2890 -->
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
