@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **The API-quota Repair now renders when the backend sends no rate-limit total (#2887).** The `quota_low` / `quota_critical` Repair descriptions always reference `{limit}` and `{pct}`, but when a backend returned `X-RateLimit-Remaining` without `X-RateLimit-Limit` those placeholders were left out, so Home Assistant showed a translation error instead of the warning text. The placeholders are now always supplied, with `?` when the limit is unknown or zero (the safe-divide is kept), so the Repair reads e.g. "50 of ? remaining, ?%". A test now checks every placeholder the real strings reference is supplied even with no limit, so this cannot silently come back. Thanks to @Joassens, who reported it (#465).
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
