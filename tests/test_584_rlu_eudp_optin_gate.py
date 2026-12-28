@@ -35,15 +35,31 @@ class _ReachedLeg1(Exception):
     was passed and execution reached the first network leg."""
 
 
+def _oplist(perm: str = "granted"):
+    """A minimal stand-in operationList: rlu_v1 Enabled with LOCK/UNLOCK at the
+    given permission. Enough for mbb_operation_granted / mbb_operation_denied."""
+    svc = SimpleNamespace(enabled=True, operations=[
+        {"id": "LOCK", "permission": perm},
+        {"id": "UNLOCK", "permission": perm},
+    ])
+    return SimpleNamespace(service=lambda sid: svc if sid == "rlu_v1" else None)
+
+
 def _client(*, eudp: bool, optin: bool = False) -> VWEUClient:
     c = VWEUClient.__new__(VWEUClient)
     c.mbb_eudp_oplist_vins = {VIN} if eudp else set()
     c.mbb_eudp_command_optin_vins = {VIN} if optin else set()
+    c._mbb_oplist_explicit_denial = set()
     c._spin = "1234"  # hex-valid, even length
     c._brand = SimpleNamespace(name="volkswagen")
     c._tokens = None
     c._home_region_cache = {}
     c._mbb_country = lambda **kw: "DE"  # type: ignore[method-assign]
+    # #2879 — the flow now fetches the operationList before leg 1. Default to a
+    # list that grants LOCK/UNLOCK, so an opted-in / legacy car still reaches
+    # leg 1; individual tests override this.
+    c._get_mbb_operationlist = AsyncMock(  # type: ignore[method-assign]
+        return_value=_oplist("granted"))
     # Leg 1. If the gate refuses, this must never be awaited; if it passes,
     # reaching it raises the sentinel so the test sees the gate opened.
     c._mbb_get = AsyncMock(side_effect=_ReachedLeg1())  # type: ignore[method-assign]
@@ -114,4 +130,64 @@ def test_legacy_host_car_is_unaffected(monkeypatch, lock: bool):
     # not an EU-DP car → gate stays out of the way → leg 1 is reached as before
     with pytest.raises(_ReachedLeg1):
         asyncio.run(c._command_rlu_mbb(VIN, spin="1234", lock=lock))
+    c._mbb_get.assert_awaited_once()
+
+
+# ── #2879 gap 1: the early gate can be cold, so re-gate after the fetch ───────
+
+@pytest.mark.parametrize("lock", [True, False])
+def test_cold_marker_refuses_after_the_fetch_fills_it(monkeypatch, lock: bool):
+    # A failed list fetch at start left the EU-DP marker empty, so the early gate
+    # does not know this car is EU-DP. The fetch here fills it; the second gate
+    # must then refuse an un-opted-in car before leg 1.
+    c = _client(eudp=False, optin=False)  # cold: VIN not yet in the marker
+    _patch_home_region(monkeypatch)
+
+    async def _fill(vin, **kw):
+        c.mbb_eudp_oplist_vins.add(vin)  # what the real fetch does for an EU-DP car
+        return _oplist("granted")
+
+    c._get_mbb_operationlist = AsyncMock(side_effect=_fill)
+    with pytest.raises(VehicleCommandError):
+        asyncio.run(c._command_rlu_mbb(VIN, spin="1234", lock=lock))
+    c._mbb_get.assert_not_awaited()
+
+
+# ── #2879 gap 2: an explicitly denied LOCK/UNLOCK is refused up front ─────────
+
+@pytest.mark.parametrize("lock", [True, False])
+def test_explicitly_denied_op_is_refused_before_leg1(monkeypatch, lock: bool):
+    # @realResi: on his EU-DP car leg 1 answers 200 + challenge even for a denied
+    # LOCK/UNLOCK, so attempting it would burn an S-PIN try. An opted-in car with
+    # the op denied must still be refused before leg 1.
+    c = _client(eudp=True, optin=True)
+    _patch_home_region(monkeypatch)
+    c._get_mbb_operationlist = AsyncMock(return_value=_oplist("denied"))
+    with pytest.raises(VehicleCommandError):
+        asyncio.run(c._command_rlu_mbb(VIN, spin="1234", lock=lock))
+    c._mbb_get.assert_not_awaited()
+
+
+def test_missing_operationlist_refuses_before_leg1(monkeypatch):
+    # No list at all (fetch failed, not an explicit gateway refusal) → refuse
+    # rather than attempt blind, mirroring _command_mbb_op.
+    c = _client(eudp=True, optin=True)
+    _patch_home_region(monkeypatch)
+    c._get_mbb_operationlist = AsyncMock(return_value=None)
+    with pytest.raises(VehicleCommandError):
+        asyncio.run(c._command_rlu_mbb(VIN, spin="1234", lock=True))
+    c._mbb_get.assert_not_awaited()
+
+
+def test_missing_grant_stays_advisory_and_reaches_leg1(monkeypatch):
+    # A MISSING grant (op not listed at all) stays advisory, as in
+    # _command_mbb_op — only an EXPLICIT denied is hard-refused. Opted-in car with
+    # an rlu_v1 service that lists neither LOCK nor UNLOCK still reaches leg 1.
+    c = _client(eudp=True, optin=True)
+    _patch_home_region(monkeypatch)
+    svc = SimpleNamespace(enabled=True, operations=[{"id": "OTHER", "permission": "granted"}])
+    c._get_mbb_operationlist = AsyncMock(
+        return_value=SimpleNamespace(service=lambda sid: svc if sid == "rlu_v1" else None))
+    with pytest.raises(_ReachedLeg1):
+        asyncio.run(c._command_rlu_mbb(VIN, spin="1234", lock=True))
     c._mbb_get.assert_awaited_once()
