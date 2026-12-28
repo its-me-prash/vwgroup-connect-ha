@@ -77,41 +77,71 @@ _SYSTEM_ID_MARKERS = (
 )
 
 
-def is_command_op(op_id: str) -> bool:
-    """True if the operation id names a state change (a command), False for a
-    read. A prefix heuristic only; where the operationList carries an HTTP
-    method, ``_op_writes`` uses that instead as the authoritative signal."""
+def _id_command_state(op_id: str) -> str:
+    """Classify an operation from its id alone into one of three states:
+    ``"read"`` (a ``G_…`` id), ``"command"`` (``P_``/``SET_``/``UNSET_`` or a
+    known LOCK/UNLOCK id), or ``"unknown"`` — a method-less id that matches no
+    prefix, e.g. ``revokePrimaryUser`` / ``assignPrimaryUser`` (#2877,
+    @realResi). ``"unknown"`` is deliberately NOT folded into ``"read"``: the id
+    prefix cannot prove such an op is a read. Where an HTTP method is known the
+    caller uses ``_op_command_state`` instead; this is the id-only fallback."""
     u = str(op_id).strip().upper()
     if u.startswith("G_"):
-        return False
-    return (
-        u.startswith("P_")
-        or u.startswith("SET_")
-        or u.startswith("UNSET_")
-        or u in _COMMAND_IDS
-    )
+        return "read"
+    if u.startswith(("P_", "SET_", "UNSET_")) or u in _COMMAND_IDS:
+        return "command"
+    return "unknown"
 
 
-def _op_writes(op: dict[str, Any]) -> bool:
-    """True if an operation changes state: by its HTTP method where the
-    operationList gives one (authoritative), else by its id prefix.
+def is_command_op(op_id: str) -> bool:
+    """True if the operation id names a state change (a command). A method-less
+    id that matches no prefix is NOT a command — but is not a proven read
+    either; ``_id_command_state`` keeps that ``"unknown"`` distinction."""
+    return _id_command_state(op_id) == "command"
 
-    A ``G_`` id is a read even when the list gives it a write method —
-    statusreport_v1's ``G_CVDATA`` is a POST that returns data (@realResi). The
-    method lives on the operation's own ``invocationUrl`` in a real list, not on
-    the operation dict, so both nestings are accepted (#584, @realResi).
+
+def _op_command_state(op: dict[str, Any]) -> str:
+    """Classify one operation into ``"command"``, ``"read"`` or ``"unknown"``.
+
+    The HTTP method decides where the operationList gives one (authoritative);
+    a ``G_`` id is a read even with a write method — statusreport_v1's
+    ``G_CVDATA`` is a POST that returns data (@realResi). The method lives on the
+    operation's own ``invocationUrl`` in a real list, not on the operation dict,
+    so both nestings are accepted (#584, @realResi). With no method the id prefix
+    decides, and an id that matches no prefix is ``"unknown"`` — not proof of a
+    read (#2877, @realResi: 67/107 of his ops carried no method, and
+    ``revokePrimaryUser`` / ``assignPrimaryUser`` match nothing).
     """
     op_id = str(op.get("id") or "")
     if op_id.strip().upper().startswith("G_"):
-        return False
+        return "read"
     inv = op.get("invocationUrl")
     inv_method = inv.get("method") if isinstance(inv, dict) else None
     method = str(
         op.get("httpMethod") or op.get("method") or inv_method or ""
     ).strip().upper()
     if method:
-        return method in _WRITE_METHODS
-    return is_command_op(op_id)
+        return "command" if method in _WRITE_METHODS else "read"
+    return _id_command_state(op_id)
+
+
+def _op_writes(op: dict[str, Any]) -> bool:
+    """True if an operation changes state — a thin bool view of
+    ``_op_command_state`` where ``"unknown"`` counts as not a write."""
+    return _op_command_state(op) == "command"
+
+
+def _exposes_state(states: list[str]) -> str:
+    """Fold the per-operation states of a service's granted ops into the row's
+    ``exposes_command``: ``"yes"`` if any is a command, else ``"unknown"`` if any
+    is unclassifiable, else ``"no"``. A method-less, prefix-less op is surfaced
+    as ``"unknown"`` rather than silently as no-command — the way ``host_era``
+    surfaces an unreadable plane (#2877, @realResi)."""
+    if "command" in states:
+        return "yes"
+    if "unknown" in states:
+        return "unknown"
+    return "no"
 
 
 def host_era(base_uri: str | None) -> str:
@@ -196,7 +226,7 @@ def _row(
     enabled: bool,
     ops: list[str],
     granted_ops: list[str],
-    exposes_command: bool,
+    exposes_command: str,
     era: str,
     read: dict[str, Any] | None,
 ) -> dict[str, Any]:
@@ -259,8 +289,9 @@ def build_capability_rows(
         granted_raw = [o for o in ops_raw if enabled and op_granted(o)]
         granted_ops = [str(o["id"]) for o in granted_raw]
         # Per-operation HTTP method is authoritative here (a raw operationList
-        # carries it); the id prefix is only the fallback.
-        exposes = any(_op_writes(o) for o in granted_raw)
+        # carries it); the id prefix is only the fallback, and an op that is
+        # neither read nor command makes the row "unknown", not "no".
+        exposes = _exposes_state([_op_command_state(o) for o in granted_raw])
         era = host_era(_service_base(svc))
         read = read_results.get(sid)
         rows.append(
@@ -295,8 +326,8 @@ def build_rows_from_reports(reports: list[Any]) -> dict[str, Any]:
         g = rep.get("granted_operations")
         granted_ops = [str(x) for x in g if isinstance(x, str)] if isinstance(g, list) else []
         # The diagnostics lists no HTTP method, so command detection falls back
-        # to the id prefix here.
-        exposes = any(is_command_op(o) for o in granted_ops)
+        # to the id prefix; an op matching no prefix makes the row "unknown".
+        exposes = _exposes_state([_id_command_state(o) for o in granted_ops])
         rows.append(_row(sid, enabled, granted_ops, granted_ops, exposes, "unknown", None))
     return _assemble(rows)
 

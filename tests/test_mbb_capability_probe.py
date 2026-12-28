@@ -262,14 +262,14 @@ def test_denied_command_is_not_exposed() -> None:
     assert rlu["enabled"] is True
     assert rlu["ops"] == ["LOCK", "UNLOCK"]
     assert rlu["granted_ops"] == []
-    assert rlu["exposes_command"] is False
+    assert rlu["exposes_command"] == "no"
 
 
 def test_granted_command_is_exposed() -> None:
     rows = _by_id(H.build_capability_rows(_OPLIST, _READS))
-    assert rows["rclima_v1"]["exposes_command"] is True  # P_START_CLIMA_EL granted
-    assert rows["rbatterycharge_v1"]["exposes_command"] is True
-    assert rows["carfinder_v1"]["exposes_command"] is False  # only a granted read
+    assert rows["rclima_v1"]["exposes_command"] == "yes"  # P_START_CLIMA_EL granted
+    assert rows["rbatterycharge_v1"]["exposes_command"] == "yes"
+    assert rows["carfinder_v1"]["exposes_command"] == "no"  # only a granted G_ read
 
 
 @pytest.mark.parametrize("op", [
@@ -286,7 +286,7 @@ def test_set_op_exposes_a_command(op: dict[str, Any]) -> None:
         "operation": [{"id": "G_TRIPDATA", "permission": "granted"}, op],
     }]}
     row = _by_id(H.build_capability_rows(oplist, {}))["trip_statistic_v1"]
-    assert row["exposes_command"] is True
+    assert row["exposes_command"] == "yes"
 
 
 def test_build_reads_the_nested_invocation_url_method() -> None:
@@ -303,7 +303,80 @@ def test_build_reads_the_nested_invocation_url_method() -> None:
              "invocationUrl": {"content": "https://x", "method": "DELETE"}},
         ],
     }]}
-    assert _by_id(H.build_capability_rows(oplist, {}))["usermanagement_users_v1"]["exposes_command"] is True
+    assert _by_id(H.build_capability_rows(oplist, {}))["usermanagement_users_v1"]["exposes_command"] == "yes"
+
+
+# ── exposes_command is tri-state yes/no/unknown (#2877, @realResi) ────────────
+def test_id_command_state_three_way() -> None:
+    assert H._id_command_state("G_STATUS") == "read"
+    assert H._id_command_state("P_START") == "command"
+    assert H._id_command_state("LOCK") == "command"
+    # a method-less id that matches no prefix is unknown, not a read
+    assert H._id_command_state("revokePrimaryUser") == "unknown"
+    assert H._id_command_state("assignPrimaryUser") == "unknown"
+
+
+def test_op_command_state_method_wins_then_id() -> None:
+    assert H._op_command_state({"id": "x", "httpMethod": "POST"}) == "command"
+    assert H._op_command_state({"id": "x", "method": "GET"}) == "read"
+    # G_ is a read even with a write method
+    assert H._op_command_state({"id": "G_CVDATA", "invocationUrl": {"method": "POST"}}) == "read"
+    # no method, no prefix → unknown
+    assert H._op_command_state({"id": "revokePrimaryUser"}) == "unknown"
+
+
+def test_exposes_state_folding() -> None:
+    assert H._exposes_state(["command", "read", "unknown"]) == "yes"
+    assert H._exposes_state(["read", "unknown"]) == "unknown"
+    assert H._exposes_state(["read", "read"]) == "no"
+    assert H._exposes_state([]) == "no"
+
+
+def test_methodless_prefixless_granted_op_is_unknown() -> None:
+    # #2877, @realResi: usermanagement lists assignPrimaryUser / revokePrimaryUser
+    # with no HTTP method and no command prefix. The row cannot prove these are
+    # reads, so exposes_command is "unknown", not "no".
+    oplist = {"serviceInfo": [{
+        "serviceId": "usermanagement_users_v1",
+        "serviceStatus": {"status": "Enabled"},
+        "invocationUrl": {"content": "https://x/api/bs/uic/v1/vehicles/{vin}"},
+        "operation": [{"id": "revokePrimaryUser", "permission": "granted"}],
+    }]}
+    assert _by_id(H.build_capability_rows(oplist, {}))["usermanagement_users_v1"]["exposes_command"] == "unknown"
+
+
+def test_command_beats_unknown_in_a_row() -> None:
+    oplist = {"serviceInfo": [{
+        "serviceId": "svc",
+        "serviceStatus": {"status": "Enabled"},
+        "invocationUrl": {"content": "https://x/api/bs/svc/v1/vehicles/{vin}"},
+        "operation": [
+            {"id": "assignPrimaryUser", "permission": "granted"},
+            {"id": "P_DO", "permission": "granted"},
+        ],
+    }]}
+    assert _by_id(H.build_capability_rows(oplist, {}))["svc"]["exposes_command"] == "yes"
+
+
+def test_read_plus_unknown_is_unknown() -> None:
+    oplist = {"serviceInfo": [{
+        "serviceId": "svc",
+        "serviceStatus": {"status": "Enabled"},
+        "invocationUrl": {"content": "https://x/api/bs/svc/v1/vehicles/{vin}"},
+        "operation": [
+            {"id": "G_STATUS", "permission": "granted"},
+            {"id": "assignPrimaryUser", "permission": "granted"},
+        ],
+    }]}
+    assert _by_id(H.build_capability_rows(oplist, {}))["svc"]["exposes_command"] == "unknown"
+
+
+def test_diagnostics_methodless_op_is_unknown() -> None:
+    # The diagnostics path (#2834) carries no HTTP method, so a prefix-less op
+    # there is unknown too — not silently no-command.
+    reports = [{"service_id": "usermanagement_users_v1", "enabled": True,
+                "granted_operations": ["assignPrimaryUser"]}]
+    assert _by_id(H.build_rows_from_reports(reports))["usermanagement_users_v1"]["exposes_command"] == "unknown"
 
 
 def test_mixed_permissions_keep_only_granted_ops() -> None:
@@ -323,7 +396,7 @@ def test_mixed_permissions_keep_only_granted_ops() -> None:
     row = _by_id(H.build_capability_rows(oplist, {"rclima_v1": {"http": 200, "err": ""}}))["rclima_v1"]
     assert row["ops"] == ["G_STATUS", "P_START_CLIMA_EL"]
     assert row["granted_ops"] == ["G_STATUS"]
-    assert row["exposes_command"] is False  # the command op is denied
+    assert row["exposes_command"] == "no"  # the command op is denied, G_STATUS reads
     assert row["verdict"] == "usable"  # the granted read answered 200
 
 
@@ -419,7 +492,7 @@ _DIAG_REPORTS = [
 def test_diagnostics_reports_build_rows() -> None:
     rows = _by_id(H.build_rows_from_reports(_DIAG_REPORTS))
     assert rows["rclima_v1"]["verdict"] == "granted_unprobed"
-    assert rows["rclima_v1"]["exposes_command"] is True
+    assert rows["rclima_v1"]["exposes_command"] == "yes"
     assert rows["rlu_v1"]["verdict"] == "granted_no_ops"
     assert rows["statusreport_v1"]["verdict"] == "not_granted"
 
