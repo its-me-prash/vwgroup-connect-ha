@@ -662,7 +662,13 @@ def _credentials_schema(
         vol.Required(CONF_BRAND, default=brand or vol.UNDEFINED): _BRAND_SELECTOR,
         vol.Required(CONF_USERNAME, default=username or vol.UNDEFINED): _USERNAME_SELECTOR,
         vol.Required(CONF_PASSWORD): _PASSWORD_SELECTOR,
-        vol.Optional(CONF_SPIN, default=spin): _SPIN_SELECTOR,
+        # #2877 (@realResi) — a `default` makes the value sticky: HA re-applies it
+        # when the field is submitted empty, so a stored S-PIN could never be
+        # cleared on reconfigure. `suggested_value` only pre-fills the field, so
+        # clearing it persists an empty S-PIN (save reads a missing key as empty).
+        vol.Optional(
+            CONF_SPIN, description={"suggested_value": spin},
+        ): _SPIN_SELECTOR,
     }
     # v2.15.6 (gr6803/#465) — the US/Canada region picker is ONLY meaningful for
     # the volkswagen_na brand (US vs CA pick different MYVW client_id + API
@@ -4113,11 +4119,16 @@ class VagConnectOptionsFlow(VwDeReauthMixin, config_entries.OptionsFlow):
                         current_data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                     ),
                 ): _INTERVAL_SELECTOR,
+                # #2877 (@realResi) — suggested_value, not default: a default is
+                # re-applied on an empty submit, so a stored S-PIN could never be
+                # cleared from the options. suggested_value only pre-fills; a
+                # cleared field then persists as "" and the options->data fold
+                # overrides the stored value (same trap as the per-VIN field).
                 vol.Optional(
                     CONF_SPIN,
-                    default=current_options.get(
+                    description={"suggested_value": current_options.get(
                         CONF_SPIN, current_data.get(CONF_SPIN, "")
-                    ),
+                    )},
                 ): _SPIN_SELECTOR,
                 # Optional nameplate NET battery capacity (kWh) for the
                 # State-of-Health sensor. 0 = off (no SoH). VW ships no SoH field,

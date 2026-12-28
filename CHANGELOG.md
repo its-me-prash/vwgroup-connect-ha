@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **Clearing the shared S-PIN field now actually removes the stored S-PIN (#2877, @realResi).** The S-PIN field in the Options and in Reconfigure pre-filled the stored value with a voluptuous `default`, which Home Assistant re-applies when the field comes back empty — so blanking it and saving wrote the old S-PIN straight back, and the S-PIN could never be removed once set. Both forms now pre-fill with `suggested_value` instead, so a cleared field persists as empty and the options→data fold (and reconfigure's own save) drops the stored S-PIN. Same write-once trap, and same fix, as the per-VIN override in v2.22.2 (#759). <!-- no-credit: maintainer fix for a reporter-found bug -->
+
 ## [5.18.0b3] - 2026-12-27 — "Prompt every time / Jedes Mal nachfragen"
 
 ### Behoben / Fixed
