@@ -60,31 +60,63 @@ from typing import Any
 # one; nothing here sends it. Reads are the ``G_`` family.
 _COMMAND_IDS = {"LOCK", "UNLOCK"}
 
+# The authoritative "this operation writes" signal is the HTTP method the
+# operationList gives per operation; the id prefix is only the fallback for an
+# input that carries no method (the #2834 diagnostics). trip_statistic_v1 grants
+# SET_CUSTOMER_ENFORCEMENT as a PUT, which no ``P_`` prefix catches (#584,
+# @realResi).
+_WRITE_METHODS = {"PUT", "POST", "DELETE", "PATCH"}
+
 # A 403 carrying one of these is the data-plane system-id block (the app client
 # ``XID_APP_VW`` denied), not a plain deny: the service is granted in the
-# operationList yet unusable with this client (#584, Joassens' FIND_CAR 403).
-_SYSTEM_ID_MARKERS = ("cf.security", "rolesandrights", "rolesrights")
+# operationList yet unusable with this client. The ``/fs-car/`` hosts answer the
+# same ``XID_APP_VW`` block as ``RS.security.9007`` / ``VSR.security.9007``, not
+# only ``CF.security.9007`` (#584, Joassens' FIND_CAR 403 and @realResi).
+_SYSTEM_ID_MARKERS = (
+    "cf.security", "rs.security", "vsr.security", "rolesandrights", "rolesrights",
+)
 
 
 def is_command_op(op_id: str) -> bool:
-    """True if the operation changes state (a command), False for a read."""
+    """True if the operation id names a state change (a command), False for a
+    read. A prefix heuristic only; where the operationList carries an HTTP
+    method, ``_op_writes`` uses that instead as the authoritative signal."""
     u = str(op_id).strip().upper()
     if u.startswith("G_"):
         return False
-    return u.startswith("P_") or u in _COMMAND_IDS
+    return (
+        u.startswith("P_")
+        or u.startswith("SET_")
+        or u.startswith("UNSET_")
+        or u in _COMMAND_IDS
+    )
+
+
+def _op_writes(op: dict[str, Any]) -> bool:
+    """True if an operation changes state: by its HTTP method where the
+    operationList gives one (authoritative), else by its id prefix."""
+    method = str(op.get("httpMethod") or op.get("method") or "").strip().upper()
+    if method:
+        return method in _WRITE_METHODS
+    return is_command_op(str(op.get("id") or ""))
 
 
 def host_era(base_uri: str | None) -> str:
-    """The connected-services plane, read from the service host, never assumed.
+    """The connected-services plane, read from the service host only where the
+    host is unambiguous, never assumed.
 
-    ``/fs-car/`` is the legacy Car-Net plane; ``/api/bs/`` (and ``/api/cai/``)
-    the modern We Connect / CARIAD one. An EU Data Act car can expose either, so
-    the host is the only honest signal — the model year is not.
+    ``/fs-car/`` is the classic Car-Net REST plane (legacy). ``/api/cai/`` and
+    the CARIAD hosts (``cariad.digital`` / ``bff.cariad``) are the modern
+    We Connect plane. ``/api/bs/`` is the MBB "business services" plane that
+    BOTH Car-Net and We Connect ride, and that the EU Data Act host (mal-3a)
+    also serves — so the path alone does NOT separate the eras, and we report
+    ``unknown`` rather than guess a car's plane from it (#584, @realResi). The
+    model year is never a signal.
     """
-    u = str(base_uri or "")
+    u = str(base_uri or "").lower()
     if "/fs-car/" in u:
         return "legacy"
-    if "/api/bs/" in u or "/api/cai/" in u:
+    if "/api/cai/" in u or "cariad.digital" in u or "bff.cariad" in u:
         return "modern"
     return "unknown"
 
@@ -151,6 +183,7 @@ def _row(
     enabled: bool,
     ops: list[str],
     granted_ops: list[str],
+    exposes_command: bool,
     era: str,
     read: dict[str, Any] | None,
 ) -> dict[str, Any]:
@@ -159,7 +192,7 @@ def _row(
         "enabled": enabled,
         "ops": ops,
         "granted_ops": granted_ops,
-        "exposes_command": any(is_command_op(o) for o in granted_ops),
+        "exposes_command": exposes_command,
         "host_era": era,
         "read": read if read else None,
         "verdict": verdict_for(enabled, bool(granted_ops), read),
@@ -210,7 +243,11 @@ def build_capability_rows(
             if isinstance(o, dict) and o.get("id")
         ]
         ops = [str(o["id"]) for o in ops_raw]
-        granted_ops = [str(o["id"]) for o in ops_raw if enabled and op_granted(o)]
+        granted_raw = [o for o in ops_raw if enabled and op_granted(o)]
+        granted_ops = [str(o["id"]) for o in granted_raw]
+        # Per-operation HTTP method is authoritative here (a raw operationList
+        # carries it); the id prefix is only the fallback.
+        exposes = any(_op_writes(o) for o in granted_raw)
         era = host_era(_service_base(svc))
         read = read_results.get(sid)
         rows.append(
@@ -219,6 +256,7 @@ def build_capability_rows(
                 enabled,
                 ops,
                 granted_ops,
+                exposes,
                 era,
                 read if isinstance(read, dict) and read else None,
             )
@@ -243,7 +281,10 @@ def build_rows_from_reports(reports: list[Any]) -> dict[str, Any]:
         enabled = bool(rep.get("enabled"))
         g = rep.get("granted_operations")
         granted_ops = [str(x) for x in g if isinstance(x, str)] if isinstance(g, list) else []
-        rows.append(_row(sid, enabled, granted_ops, granted_ops, "unknown", None))
+        # The diagnostics lists no HTTP method, so command detection falls back
+        # to the id prefix here.
+        exposes = any(is_command_op(o) for o in granted_ops)
+        rows.append(_row(sid, enabled, granted_ops, granted_ops, exposes, "unknown", None))
     return _assemble(rows)
 
 

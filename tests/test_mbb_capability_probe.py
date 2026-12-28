@@ -18,8 +18,10 @@ realResi's EU-DP Passat), already cost us:
 - "granted in the operationList" is NOT "usable with this client": a granted
   service can still answer 403 ``CF.security.9007`` / rolesandrights on the data
   plane (the FIND_CAR system-id block) — a distinct verdict from a plain deny.
-- era is read from the service HOST, not the model year — a ``/fs-car/`` base is
-  legacy Car-Net, an ``/api/bs/`` base modern. An EU-DP car can expose either.
+- era is read from the service HOST only where it is unambiguous, not the model
+  year — a ``/fs-car/`` base is legacy Car-Net, an ``/api/cai/`` or CARIAD host
+  modern. ``/api/bs/`` is the shared MBB plane (Car-Net AND We Connect, incl. the
+  EU-DP host mal-3a), so it is ``unknown``, not a modern signal (@realResi).
 - the integration diagnostics (#2834) is a valid input too: it carries
   ``mbb_capability`` with ``service_id`` / ``granted_operations`` and no host, so
   it yields capability without an era, keyed per masked VIN.
@@ -49,9 +51,12 @@ def _load() -> Any:
 H = _load()
 
 
-# ── is_command_op: reads start G_, commands are P_/LOCK/UNLOCK ───────────────
+# ── is_command_op: reads start G_, commands are P_/SET_/UNSET_/LOCK/UNLOCK ────
 
-@pytest.mark.parametrize("op_id", ["P_START", "P_START_CLIMA_EL", "P_STOP", "LOCK", "UNLOCK"])
+@pytest.mark.parametrize("op_id", [
+    "P_START", "P_START_CLIMA_EL", "P_STOP", "LOCK", "UNLOCK",
+    "SET_CUSTOMER_ENFORCEMENT", "UNSET_CUSTOMER_ENFORCEMENT",  # #584, @realResi
+])
 def test_command_ops_are_flagged(op_id: str) -> None:
     assert H.is_command_op(op_id) is True
 
@@ -59,6 +64,24 @@ def test_command_ops_are_flagged(op_id: str) -> None:
 @pytest.mark.parametrize("op_id", ["G_STATUS", "G_DATA", "G_FIND_CAR", "g_status"])
 def test_read_ops_are_not_commands(op_id: str) -> None:
     assert H.is_command_op(op_id) is False
+
+
+# ── _op_writes: the HTTP method is authoritative, the id prefix the fallback ──
+
+def test_write_method_marks_a_command_whatever_the_id() -> None:
+    # #584, @realResi: an operationList gives SET_CUSTOMER_ENFORCEMENT as a PUT.
+    assert H._op_writes({"id": "SET_CUSTOMER_ENFORCEMENT", "httpMethod": "PUT"}) is True
+    assert H._op_writes({"id": "WHATEVER", "method": "POST"}) is True
+
+
+def test_get_method_is_a_read_even_with_a_command_looking_id() -> None:
+    # the method wins where present: a GET is a read.
+    assert H._op_writes({"id": "P_SOMETHING", "httpMethod": "GET"}) is False
+
+
+def test_without_a_method_the_id_prefix_decides() -> None:
+    assert H._op_writes({"id": "SET_CUSTOMER_ENFORCEMENT"}) is True
+    assert H._op_writes({"id": "G_TRIPDATA"}) is False
 
 
 # ── op_granted: only permission "granted" counts ─────────────────────────────
@@ -82,8 +105,21 @@ def test_fs_car_host_is_legacy() -> None:
     assert H.host_era("https://msg.volkswagen.de/fs-car/bs/cf/v1/Vw/DE/vehicles/X") == "legacy"
 
 
-def test_api_bs_host_is_modern() -> None:
-    assert H.host_era("https://mal-1a.prd.ece.vwg-connect.com/api/bs/climatisation/v1") == "modern"
+def test_api_bs_host_is_ambiguous_not_modern() -> None:
+    # #584, @realResi: /api/bs/ is the shared MBB plane — Car-Net and We Connect
+    # both ride it, and the EU-DP host mal-3a serves it too. The path cannot
+    # name the era, so it must not be reported as modern.
+    assert H.host_era("https://mal-1a.prd.ece.vwg-connect.com/api/bs/climatisation/v1") == "unknown"
+    assert H.host_era("https://mal-3a.prd.eu.dp.vwg-connect.com/api/bs/rlu/v1") == "unknown"
+
+
+@pytest.mark.parametrize("uri", [
+    "https://mal-1a.prd.ece.vwg-connect.com/api/cai/vehicle/v1",
+    "https://emea.bff.cariad.digital/vehicle/v1",
+    "https://foo.cariad.digital/api/bs/x",  # a CARIAD host even on an /api/bs/ path
+])
+def test_cariad_plane_is_modern(uri: str) -> None:
+    assert H.host_era(uri) == "modern"
 
 
 @pytest.mark.parametrize("uri", ["", None, "https://example.test/something/else"])
@@ -111,7 +147,10 @@ def test_granted_and_200_is_usable() -> None:
     assert H.verdict_for(True, True, {"http": 200, "err": ""}) == "usable"
 
 
-@pytest.mark.parametrize("err", ["CF.security.9007", "rolesandrights.5020", "cf.security.1"])
+@pytest.mark.parametrize("err", [
+    "CF.security.9007", "rolesandrights.5020", "cf.security.1",
+    "RS.security.9007", "VSR.security.9007",  # /fs-car/ XID_APP_VW block (@realResi)
+])
 def test_system_id_block_is_granted_not_usable(err: str) -> None:
     assert H.verdict_for(True, True, {"http": 403, "err": err}) == "granted_not_usable"
 
@@ -216,6 +255,23 @@ def test_granted_command_is_exposed() -> None:
     assert rows["carfinder_v1"]["exposes_command"] is False  # only a granted read
 
 
+@pytest.mark.parametrize("op", [
+    {"id": "SET_CUSTOMER_ENFORCEMENT", "permission": "granted", "httpMethod": "PUT"},
+    {"id": "SET_CUSTOMER_ENFORCEMENT", "permission": "granted"},  # no method → id prefix
+])
+def test_set_op_exposes_a_command(op: dict[str, Any]) -> None:
+    # #584, @realResi: trip_statistic_v1 grants SET_CUSTOMER_ENFORCEMENT (a PUT)
+    # and used to read exposes_command:false because it is neither P_ nor LOCK.
+    oplist = {"serviceInfo": [{
+        "serviceId": "trip_statistic_v1",
+        "serviceStatus": {"status": "Enabled"},
+        "invocationUrl": {"content": "https://x/api/bs/tripstatistics/v1/vehicles/{vin}"},
+        "operation": [{"id": "G_TRIPDATA", "permission": "granted"}, op],
+    }]}
+    row = _by_id(H.build_capability_rows(oplist, {}))["trip_statistic_v1"]
+    assert row["exposes_command"] is True
+
+
 def test_mixed_permissions_keep_only_granted_ops() -> None:
     oplist = {
         "serviceInfo": [
@@ -248,29 +304,53 @@ def test_row_shape_is_fixed() -> None:
 
 def test_host_era_is_read_per_service() -> None:
     rows = _by_id(H.build_capability_rows(_OPLIST, _READS))
-    assert rows["rclima_v1"]["host_era"] == "modern"
+    # rclima is on an /api/bs/ host → the shared MBB plane, era not knowable.
+    assert rows["rclima_v1"]["host_era"] == "unknown"
     assert rows["carfinder_v1"]["host_era"] == "legacy"
 
 
+# a genuinely-modern service lives on a CARIAD host / an /api/cai/ path.
+_CARIAD_SVC = {
+    "serviceId": "wecharge_v1",
+    "serviceStatus": {"status": "Enabled"},
+    "invocationUrl": {"content": "https://emea.bff.cariad.digital/vehicle/v1/charging/{vin}"},
+    "operation": [{"id": "P_START_CHARGING", "permission": "granted"}],
+}
+
+
 def test_era_hint_is_mixed_when_both_planes_present() -> None:
-    out = H.build_capability_rows(_OPLIST, _READS)
-    assert out["era_hint"] == "mixed"
+    # a legacy /fs-car/ service and a modern CARIAD service together → mixed.
+    oplist = {"serviceInfo": [_OPLIST["serviceInfo"][1], _CARIAD_SVC]}  # carfinder + cariad
+    assert H.build_capability_rows(oplist, {})["era_hint"] == "mixed"
+
+
+def test_api_bs_only_car_has_no_known_era() -> None:
+    # realResi's EU-DP Passat: every usable service is on /api/bs/, no /fs-car/
+    # and no CARIAD host, so the probe cannot name the era and says so, rather
+    # than guessing "modern" from the /api/bs/ path (the old bug).
+    oplist = {"serviceInfo": [
+        _OPLIST["serviceInfo"][0],  # rclima, /api/bs/, granted command
+        _OPLIST["serviceInfo"][2],  # rbatterycharge, /api/bs/, granted command
+    ]}
+    out = H.build_capability_rows(oplist, {})
+    assert {r["host_era"] for r in out["services"]} == {"unknown"}
+    assert out["era_hint"] == "unknown"
 
 
 def test_no_ops_service_does_not_define_the_era() -> None:
-    # rlu_v1 is Enabled on a modern host but grants nothing; a modern-only car
-    # whose only usable service is on the legacy plane must not read as mixed.
+    # rlu_v1 is Enabled but grants nothing; a car whose only usable service is on
+    # the legacy plane must read legacy, not be swayed by the all-denied service.
     oplist = {
         "serviceInfo": [
             _OPLIST["serviceInfo"][1],  # carfinder, legacy, granted
-            _OPLIST["serviceInfo"][3],  # rlu, modern, all denied
+            _OPLIST["serviceInfo"][3],  # rlu, /api/bs/ (unknown), all denied
         ]
     }
     assert H.build_capability_rows(oplist, {})["era_hint"] == "legacy_car_net"
 
 
 def test_era_hint_modern_only() -> None:
-    oplist = {"serviceInfo": [_OPLIST["serviceInfo"][0]]}  # rclima on api/bs
+    oplist = {"serviceInfo": [_CARIAD_SVC]}  # a CARIAD host, granted command
     assert H.build_capability_rows(oplist, {})["era_hint"] == "modern_we_connect"
 
 
