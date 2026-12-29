@@ -1613,7 +1613,17 @@ class VagSourceConnectivitySensor(VagConnectEntity, BinarySensorEntity):
         # No status entry (channel no longer armed) → None, which HA renders as
         # state "unknown" (not "unavailable", which would need `available=False`,
         # and not a misleading "off"/disconnected).
-        return bool(s.get("armed")) if s else None
+        if not s:
+            return None
+        # #2826 (donjo3) — the companion (ADB) channel carries a real phone-link
+        # verdict (``connected``). For it the sensor must track the phone actually
+        # being connected, not merely that the channel is armed: ``armed`` stays
+        # True while the add-on is configured, which froze the sensor on
+        # "connected" while the phone was asleep. Cloud channels have no
+        # ``connected`` key and keep the armed semantics unchanged.
+        if "connected" in s:
+            return bool(s["connected"])
+        return bool(s.get("armed"))
 
     def _platform_attributes(self) -> dict[str, Any] | None:
         s = self._status()

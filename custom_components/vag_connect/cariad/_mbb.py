@@ -865,6 +865,29 @@ def mbb_operation_granted(
     return False
 
 
+def mbb_operation_denied(
+    oplist: MbbOperationList | None, service_id: str, operation_id: str,
+) -> bool:
+    """True only when ``operation_id`` is present on the service and EXPLICITLY
+    ``denied``. A missing operation, missing service or missing list is NOT
+    denied.
+
+    The command path keeps a *missing* grant advisory — a genuinely ungranted op
+    403s at leg 1 without burning an S-PIN try. But an EXPLICIT ``denied`` must be
+    refused before a try is spent: on some cars (EU-DP ``rlu_v1``, @realResi
+    #2879) leg 1 answers 200 with a challenge even for a denied LOCK/UNLOCK, so
+    attempting it anyway would reach leg 3 and move the S-PIN counter."""
+    if oplist is None:
+        return False
+    svc = oplist.service(service_id)
+    if svc is None:
+        return False
+    for op in svc.operations:
+        if op.get("id") == operation_id:
+            return str(op.get("permission", "")).lower() == "denied"
+    return False
+
+
 def build_mbb_capability_report(
     oplist: MbbOperationList | None,
 ) -> list[dict]:
