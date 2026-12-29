@@ -37,7 +37,7 @@ from homeassistant.helpers import config_validation as cv, llm
 
 from ._vol import vol
 
-from .const import DOMAIN
+from .const import CONF_BRAND, DOMAIN
 
 # b13 — HA 2026.9 requires llm tool names to be prefixed with "{domain}__"
 # (warns 2026.9, hard-breaks 2027.3 for the async_get_tools/Assist path). The
@@ -175,6 +175,23 @@ def _build_tools() -> list[llm.Tool]:
     return [cls() for cls in _TOOL_CLASSES]
 
 
+def _has_skoda(hass: HomeAssistant) -> bool:
+    """True when a Škoda account is configured — the only brand these tools serve.
+
+    #2872 — the tools and their "This home has a Škoda vehicle" prompt were handed to
+    every Assist agent regardless of brand. They drive Škoda-only services, so a home
+    with only VW/Audi/SEAT/CUPRA/Porsche accounts got three dead tools and a false
+    prompt on every LLM call, and on the auto-"assist" path there was no way to switch
+    them off. Gate both registration paths on an actual, non-disabled Škoda entry; a
+    mixed fleet that includes a Škoda still gets them.
+    """
+    return any(
+        str(entry.data.get(CONF_BRAND, "")).lower() == "skoda"
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.disabled_by is None
+    )
+
+
 def _selector_serializer() -> Any:
     """HA exposed ``selector_serializer`` publicly in 2026.x; older cores only
     have the private ``_selector_serializer``. Fall back across versions — the
@@ -189,11 +206,15 @@ class VagConnectLLMAPI(llm.API):
     *Control Home Assistant* option. Works on all current HA versions."""
 
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
+        # #2872 — only offer the Škoda tools/prompt when a Škoda is actually configured,
+        # even though this API is explicitly selected: without one they cannot work and
+        # the "This home has a Škoda vehicle" prompt would be false.
+        skoda = _has_skoda(self.hass)
         return llm.APIInstance(
             api=self,
-            api_prompt=_PROMPT,
+            api_prompt=_PROMPT if skoda else "",
             llm_context=llm_context,
-            tools=_build_tools(),
+            tools=_build_tools() if skoda else [],
             custom_serializer=_selector_serializer(),
         )
 
@@ -204,8 +225,14 @@ def async_get_tools(
 ) -> Any:
     """HA 2026.8+ ``llm`` platform hook (Path A): fold our tools into the default
     "assist" API. Fully guarded so it is inert on any HA build that lacks the
-    ``LLMTools`` contract (older cores never call this)."""
+    ``LLMTools`` contract (older cores never call this).
+
+    #2872 — inert too when no Škoda is configured, so a non-Škoda home gets no
+    extra tools or prompt folded into its default Assist agent. The brand gate is
+    checked before importing ``LLMTools`` so the "no Škoda" case is version-robust."""
     if api_id != llm.LLM_API_ASSIST:
+        return None
+    if not _has_skoda(hass):
         return None
     try:
         from homeassistant.components.llm import LLMTools  # noqa: PLC0415

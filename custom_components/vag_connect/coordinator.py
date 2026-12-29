@@ -5143,6 +5143,16 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 "active_values": n, "total_values": total,
                 "last_active": vin_last.get(token),
             }
+            if token == companion_token:
+                # #2826 (donjo3) — the connectivity sensor's STATE must track the
+                # real phone link, not merely that the channel is armed. ``armed``
+                # stays True while the add-on is configured, which froze the sensor
+                # on "connected" even once the phone was asleep (#2831 fixed the
+                # active/last_active attributes but not the on/off state). The
+                # add-on /health (via _companion_adb_live) is the live verdict;
+                # unprobed counts as connected, so startup never shows a false
+                # disconnect.
+                entry["connected"] = self._companion_adb_live()
             if token == "eu_data_act":
                 entry["portal_health"] = data.get("portal_health")
                 entry["minutes_since_last_snapshot"] = data.get(
