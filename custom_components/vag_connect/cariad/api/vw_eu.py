@@ -3108,6 +3108,8 @@ class VWEUClient(CariadBaseClient):
             build_mbb_spin_challenge_url,
             build_mbb_spin_completed_url,
             compute_spin_hash,
+            mbb_operation_denied,
+            mbb_operation_granted,
             parse_mbb_completed_token,
             parse_mbb_rlu_request_id,
             parse_mbb_spin_challenge,
@@ -3116,10 +3118,76 @@ class VWEUClient(CariadBaseClient):
         )
 
         verb = "lock" if lock else "unlock"
+        # #584 / #2835 / #2837 — lock and unlock always need the S-PIN, and on
+        # the EU-DP host (mal-3a) a wrong S-PIN, verified beyond one car for
+        # nobody, can lock the vehicle PIN. _command_mbb_op (climate/charge/
+        # heating) gates on this; this path did not, so a lock or unlock on an
+        # EU-DP car that was never opted in ran all three S-PIN legs anyway —
+        # the exact PIN-lock risk the gate exists to prevent. Refuse here,
+        # before any leg, unless the VIN is explicitly opted in. A legacy-host
+        # car is unaffected: the gate returns False for it.
+        if self._eudp_command_refused(vin, needs_spin=True):
+            raise VehicleCommandError(
+                verb,
+                f"{verb} is not available for this car yet: its Car-Net "
+                "service list comes from the EU-DP host, which stays read-only "
+                "for S-PIN commands until this car is opted in (a wrong S-PIN "
+                "on that host can lock the vehicle PIN)")
         pin = spin or self._spin
         if not pin:
             raise SpinError("S-PIN required for MBB lock/unlock")
         validate_spin_format(pin)  # raises locally BEFORE burning a try
+        # #2879 (@realResi) — mirror _command_mbb_op's operationList handling so
+        # lock/unlock is not left less safe than climate/charge. Runs AFTER the
+        # local S-PIN format check (as _command_mbb_op does), so a malformed PIN
+        # still fails fast without a network fetch:
+        #  * the early gate reads mbb_eudp_oplist_vins, which ONLY
+        #    _get_mbb_operationlist fills. On a cold marker — a list fetch that
+        #    failed once at start leaves the car in _mbb_no_legacy_vins and the
+        #    periodic check skips it — the early gate sees an empty set and waves
+        #    an EU-DP car through. Fetch the list here and gate again (#1807).
+        #  * leg 1 is NOT a safe 403 for a denied LOCK/UNLOCK on every car: the
+        #    EU-DP rlu_v1 answers leg 1 with a challenge even when the op is
+        #    denied, so an EXPLICIT deny is refused up front. A missing grant
+        #    stays advisory, exactly as in _command_mbb_op.
+        op_id = "LOCK" if lock else "UNLOCK"
+        oplist = await self._get_mbb_operationlist(vin, for_command=True)
+        # #2161 — after a plain fetch error the periodic check retries soon, so
+        # do not force a fresh fetch then; after an EXPLICIT gateway refusal it
+        # does not, so a command press forces one (else an opted-in car stays
+        # blocked after a single failed fetch).
+        _soft_pause = (
+            oplist is None
+            and vin not in getattr(self, "_mbb_oplist_explicit_denial", set())
+        )
+        if not _soft_pause and not mbb_operation_granted(oplist, "rlu_v1", op_id):
+            oplist = await self._get_mbb_operationlist(
+                vin, for_command=True, force_refresh=True)
+        if self._eudp_command_refused(vin, needs_spin=True):
+            raise VehicleCommandError(
+                verb,
+                f"{verb} is not available for this car yet: its Car-Net "
+                "service list comes from the EU-DP host, which stays read-only "
+                "for S-PIN commands until this car is opted in (a wrong S-PIN "
+                "on that host can lock the vehicle PIN)")
+        if oplist is None:
+            if vin in getattr(self, "_mbb_oplist_explicit_denial", set()):
+                raise VehicleCommandError(
+                    verb,
+                    "the Car-Net gateway refused the service list for this car, "
+                    f"so {verb} was not sent; a later command, a reload or a "
+                    "restart asks again")
+            raise VehicleCommandError(
+                verb,
+                "the Car-Net service list could not be fetched, so "
+                f"{verb} was not sent; the integration asks again in about "
+                "30 minutes")
+        if mbb_operation_denied(oplist, "rlu_v1", op_id):
+            raise VehicleCommandError(
+                verb,
+                f"{verb} is not available for this car: its Car-Net service "
+                f"list marks {op_id} as denied, and attempting it anyway would "
+                "risk burning an S-PIN try on a command the car refuses")
 
         setter = MBB_SETTER_BASE
 
@@ -3284,22 +3352,30 @@ class VWEUClient(CariadBaseClient):
                 return {}
             return loaded if isinstance(loaded, dict) else {}
 
-    def _eudp_command_refused(self, vin: str, spec: Any) -> bool:
+    def _eudp_command_refused(
+        self, vin: str, spec: Any = None, *, needs_spin: bool | None = None,
+    ) -> bool:
         """#1766 / #2835 — True when a command must be refused because this
         car's operationList came from the EU-DP host (``mal-3a``) and the
         command is not yet safe to send there.
 
-        A no-S-PIN command (``spec.needs_spin`` False, e.g. rheating stop)
-        never touches the S-PIN counter, so it carries no PIN-lock risk and is
-        always allowed. An S-PIN command is allowed only for a VIN explicitly
-        opted in and confirmed for the EU-DP command path
+        A no-S-PIN command (``needs_spin`` False, e.g. rheating stop) never
+        touches the S-PIN counter, so it carries no PIN-lock risk and is always
+        allowed. An S-PIN command is allowed only for a VIN explicitly opted in
+        and confirmed for the EU-DP command path
         (``mbb_eudp_command_optin_vins``, empty by default) — because a wrong
         S-PIN on this host, verified beyond one car for nobody, locks the
         vehicle PIN. A car whose list came from the legacy host is unaffected.
+
+        The command path (``_command_mbb_op``) passes the command ``spec`` and
+        we read ``spec.needs_spin``; the lock/unlock path (``_command_rlu_mbb``)
+        has no spec and passes ``needs_spin=True`` directly, since lock and
+        unlock always need the S-PIN (#584).
         """
         if vin not in getattr(self, "mbb_eudp_oplist_vins", ()):
             return False
-        if not spec.needs_spin:
+        _needs_spin = spec.needs_spin if needs_spin is None else needs_spin
+        if not _needs_spin:
             return False
         # The opt-in set is normalised to upper-case VINs by the coordinator
         # (``_apply_mbb_eudp_command_optin``); normalise ``vin`` the same way so a

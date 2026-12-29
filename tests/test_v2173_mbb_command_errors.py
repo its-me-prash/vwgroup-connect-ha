@@ -19,6 +19,7 @@ where all three write commands failed with raw ``APIError`` tracebacks:
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -52,6 +53,17 @@ _CHALLENGE = {
         },
     },
 }
+
+
+def _granted_rlu_oplist():
+    # #2879 — the RLU flow now fetches the operationList before the legs. A list
+    # that grants LOCK/UNLOCK lets these leg-level error tests reach leg 2 as
+    # before (the gate/denied checks are covered in test_584_rlu_eudp_optin_gate).
+    svc = SimpleNamespace(enabled=True, operations=[
+        {"id": "LOCK", "permission": "granted"},
+        {"id": "UNLOCK", "permission": "granted"},
+    ])
+    return SimpleNamespace(service=lambda sid: svc if sid == "rlu_v1" else None)
 
 
 def _mbb_client() -> VWEUClient:
@@ -102,6 +114,7 @@ def test_rlu_invalid_spin_raises_spinerror(monkeypatch) -> None:
     c = _mbb_client()
     _patch_home_region(monkeypatch)
     c._mbb_country_from_id_token = MagicMock(return_value="DE")  # type: ignore[method-assign]
+    c._get_mbb_operationlist = AsyncMock(return_value=_granted_rlu_oplist())  # type: ignore[method-assign]
     c._mbb_get = AsyncMock(return_value=_CHALLENGE)  # leg 1  # type: ignore[method-assign]
     # leg 2 rejects the S-PIN hash
     c._mbb_post_json = AsyncMock(  # type: ignore[method-assign]
@@ -121,6 +134,7 @@ def test_rlu_other_403_still_propagates_raw(monkeypatch) -> None:
     c = _mbb_client()
     _patch_home_region(monkeypatch)
     c._mbb_country_from_id_token = MagicMock(return_value="DE")  # type: ignore[method-assign]
+    c._get_mbb_operationlist = AsyncMock(return_value=_granted_rlu_oplist())  # type: ignore[method-assign]
     c._mbb_get = AsyncMock(return_value=_CHALLENGE)  # type: ignore[method-assign]
     c._mbb_post_json = AsyncMock(  # type: ignore[method-assign]
         side_effect=APIError(403, "https://x/completed", '{"error":"forbidden"}')
