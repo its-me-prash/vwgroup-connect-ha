@@ -672,6 +672,9 @@ class VehicleData:
     # CARIAD-BFF: HV battery cell temperature (Celsius). Useful for
     # users with home battery-thermal management (e.g. wallbox curtail).
     battery_temp_c: float | None = None
+    # My Porsche BATTERY_CONDITION metadata. No verified safety or cell semantics.
+    battery_reported_min_temperature_c: float | None = None
+    battery_reported_max_temperature_c: float | None = None
     # #2068 — CABIN / interior temperature (Celsius), the value the climate
     # entity reports as ``current_temperature``. Kept SEPARATE from
     # ``outside_temp`` on purpose: the climate entity must never pass the

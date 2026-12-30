@@ -6187,6 +6187,14 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             health = self._vehicle.get("battery_health_status")
             if isinstance(health, str) and health:
                 return json_safe_dict({"health_status": health})
+        if self.entity_description.key == "battery_temp_c" and self._vehicle.get("battery_temp_c") is not None:
+            reported = {
+                name: value
+                for name in ("reported_min_temperature_c", "reported_max_temperature_c")
+                if (value := self._vehicle.get(f"battery_{name}")) is not None
+            }
+            if reported:
+                return json_safe_dict(reported)
         if self.entity_description.key == "eu_data_act_timer_slots":
             slots = self._vehicle.get("eu_data_act_timer_slots")
             if isinstance(slots, list) and slots:

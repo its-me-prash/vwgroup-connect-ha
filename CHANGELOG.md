@@ -52,6 +52,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Hinzugefügt / Added
 
+- **Porsche battery temperature (follow-up to #2910).** Show the temperature from My Porsche on the existing optional battery temperature sensor. Its attributes carry the reported minimum and maximum in Celsius, separate from measured cell extremes. Thanks @dei79.
 - **Vehicle Data Scout reports (follow-up to #409 and #412).** When a report and its encoded issue URL fit within GitHub's limit, the full field table is kept as before. When they do not, the fields are grouped by endpoint and parent path and reduced to a masked sample per group before the existing truncation guard runs, so an oversized report stays within the URL limit while still showing a representative value for every brand and endpoint. Thanks @dei79.
 - **Porsche support for Charge Target Time (follow-up to #701).** While charging, the Charge Target Time sensor and charging calendar now show when My Porsche expects the battery to reach the selected charge level. Verified on a Cayenne Electric. Thanks @dei79.
 
