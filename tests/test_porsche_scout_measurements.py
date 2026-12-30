@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.vag_connect.binary_sensor import BINARY_DESCRIPTIONS, VagConnectBinarySensor
+from custom_components.vag_connect.cariad._unexpected_keys import detect_unexpected
 from custom_components.vag_connect.cariad.api.porsche import PorscheClient
 from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
 
@@ -111,3 +112,13 @@ async def test_open_rear_roof_and_zero_cycle() -> None:
     assert data["sunroof_rear_closed"] is False
     assert data["cyclic_trip_distance_km"] == data["cyclic_trip_duration_min"] == 0
     assert data["cyclic_trip_avg_speed_kmh"] == 0
+
+
+def test_scout_measurements_keeps_unknown_fields() -> None:
+    values = _values()
+    values["HVAC_SUMMARY"]["climateZonesEnabled"]["futureZone"] = True
+    payload = _overview(values)
+    findings = detect_unexpected("porsche", "overview", payload)
+    assert {f.path: f.sample_masked for f in findings} == {
+        "measurements.HVAC_SUMMARY.climateZonesEnabled.futureZone": "<bool>",
+    }
