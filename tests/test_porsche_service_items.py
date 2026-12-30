@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.vag_connect.cariad._unexpected_keys import detect_unexpected
 from custom_components.vag_connect.cariad.api.porsche import PorscheClient
 from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
 
@@ -140,3 +141,15 @@ async def test_reset_reading_is_raw_and_independent_of_vehicle_mileage():
     assert items[0] == {"code": "0003", "component": "inspection", "odometer_last_reset_raw": 235}
     assert "odometer_last_reset_raw" not in items[1]
     assert data["odometer_km"] == 1200
+
+
+def test_scout_service_items_keeps_unknown_fields() -> None:
+    payload = {"measurements": [{"key": "SERVICE_PREDICTIONS", "value": {"list": [
+        {"id": "test", "criticality": 0, "isActive": True, "isVisible": False,
+         "odometerLastReset": 0, "timestampLastReset": "2026-03-01T10:00:00Z"},
+        {"id": "other", "futureField": "test"},
+    ]}}]}
+    findings = detect_unexpected("porsche", "overview", payload)
+    assert {f.path: f.sample_masked for f in findings} == {
+        "measurements.SERVICE_PREDICTIONS.list.futureField": "<str>",
+    }
