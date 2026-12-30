@@ -60,13 +60,23 @@ def test_only_schema_names_and_types_leave_the_measurement() -> None:
     }
 
 
+def test_live_charging_keeps_unknown_fields() -> None:
+    assert _scan(
+        {"key": "CHARGING_SUMMARY", "value": {"type": "AC"}},
+        {"key": "CHARGING_RATE", "value": {
+            "maxChargingPowerkW": 11.0, "chargingRatekmPerMin": 0.6,
+            "chargingRate": 0.6, "futureRate": 1.0,
+        }},
+    ) == {"measurements.CHARGING_RATE.futureRate": "<float>"}
+
+
 @pytest.mark.asyncio
 async def test_repeated_polls_feed_sensor_and_prefilled_repair_once() -> None:
     coord = MagicMock()
     coord.entry.data = {"brand": "porsche"}
     coord.unexpected_findings = {}
     coord.vehicles = coord.data = {"X": {"vin": "X"}}
-    item = {"key": "CHARGING_RATE", "value": {"chargingPower": 7, "maxChargingPowerkW": 11.55, "user_1234": True}}
+    item = {"key": "CHARGING_RATE", "value": {"chargingPower": 7, "futurePowerkW": 11.55, "user_1234": True}}
     overview = {"vin": "X", "commands": {"private": 1}, "measurements": [item, item]}
     client = PorscheClient.__new__(PorscheClient)
     client._get = AsyncMock(return_value=overview)
@@ -77,7 +87,7 @@ async def test_repeated_polls_feed_sensor_and_prefilled_repair_once() -> None:
     desc = next(d for d in SENSOR_DESCRIPTIONS if d.key == "api_observer_findings")
     sensor = ReporterSensor(coord, "X", desc)
     assert sensor.native_value == 1
-    path = "measurements.CHARGING_RATE.maxChargingPowerkW"
+    path = "measurements.CHARGING_RATE.futurePowerkW"
     assert sensor._platform_attributes()["paths"] == [path]
     with patch("custom_components.vag_connect.cariad._reporter_pipeline.ir.async_create_issue") as create:
         ensure_unexpected_keys_issue(

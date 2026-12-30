@@ -289,6 +289,10 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             "PARKING_BRAKE.isOn", "PARKING_LIGHT.isOn",
             "CHARGING_SUMMARY.status", "CHARGING_SUMMARY.mode",
             "CHARGING_SUMMARY.targetSoC", "CHARGING_SUMMARY.targetSoc",
+            "CHARGING_SUMMARY.type", "CHARGING_RATE.maxChargingPowerkW",
+            "CHARGING_RATE.chargingRatekmPerMin",
+            # Known unitless companion. Only the explicit km/min reading supplies the sensor.
+            "CHARGING_RATE.chargingRate",
             "CHARGING_SUMMARY.reason.error", "CHARGING_SUMMARY.reason.warning",
             "CHARGING_SUMMARY.reason.pause", "CHARGING_SUMMARY.chargingProfile.minSoC",
             # Known forecast and departure fields (#2854 and #2850).
