@@ -1590,6 +1590,36 @@
       "battery_care_score_threshold": {
         "name": "Battery care score threshold"
       },
+      "short_term_trip_distance_km": {
+        "name": "Distance (Short term)"
+      },
+      "short_term_trip_avg_speed_kmh": {
+        "name": "Average speed (Short term)"
+      },
+      "short_term_trip_duration_min": {
+        "name": "Driving time (Short term)"
+      },
+      "short_term_trip_ended_at": {
+        "name": "Trip end (Short term)"
+      },
+      "long_term_trip_distance_km": {
+        "name": "Distance (Long term)"
+      },
+      "long_term_trip_avg_speed_kmh": {
+        "name": "Average speed (Long term)"
+      },
+      "long_term_trip_duration_min": {
+        "name": "Driving time (Long term)"
+      },
+      "long_term_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Average electricity use (Long term)"
+      },
+      "long_term_trip_ended_at": {
+        "name": "Trip end (Long term)"
+      },
+      "cyclic_trip_ended_at": {
+        "name": "Trip end (Current cycle)"
+      },
       "cyclic_trip_distance_km": {
         "name": "Distance since refuelling"
       },

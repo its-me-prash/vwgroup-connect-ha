@@ -1590,6 +1590,36 @@
       "battery_care_score_threshold": {
         "name": "Soglia punteggio cura batteria"
       },
+      "short_term_trip_distance_km": {
+        "name": "Distanza (Breve termine)"
+      },
+      "short_term_trip_avg_speed_kmh": {
+        "name": "Velocità media (Breve termine)"
+      },
+      "short_term_trip_duration_min": {
+        "name": "Tempo di guida (Breve termine)"
+      },
+      "short_term_trip_ended_at": {
+        "name": "Fine viaggio (Breve termine)"
+      },
+      "long_term_trip_distance_km": {
+        "name": "Distanza (Lungo termine)"
+      },
+      "long_term_trip_avg_speed_kmh": {
+        "name": "Velocità media (Lungo termine)"
+      },
+      "long_term_trip_duration_min": {
+        "name": "Tempo di guida (Lungo termine)"
+      },
+      "long_term_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Consumo elettrico medio (Lungo termine)"
+      },
+      "long_term_trip_ended_at": {
+        "name": "Fine viaggio (Lungo termine)"
+      },
+      "cyclic_trip_ended_at": {
+        "name": "Fine viaggio (Ciclo attuale)"
+      },
       "cyclic_trip_distance_km": {
         "name": "Distanza dall'ultimo rifornimento"
       },
