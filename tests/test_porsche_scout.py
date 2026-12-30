@@ -32,12 +32,19 @@ def test_known_fields_and_unavailable_measurements_stay_quiet() -> None:
     )
 
 
+def test_battery_temperature_keeps_unknown_fields() -> None:
+    assert _scan({"key": "BATTERY_CONDITION", "value": {
+        "batteryTemperatureK": 290.0, "minBatteryTemperatureK": 280.0,
+        "maxBatteryTemperatureK": 300.0, "futureField": 0,
+    }}) == {"measurements.BATTERY_CONDITION.futureField": "<int>"}
+
+
 @pytest.mark.parametrize("bad", [None, 42, [], {}, "oops", False])
 def test_bad_entry_does_not_hide_the_next_measurement(bad: object) -> None:
-    valid = {"key": "BATTERY_CONDITION", "value": {"batteryTemperatureK": 290.5}}
+    valid = {"key": "BATTERY_CONDITION", "value": {"futureTemperatureK": 290.5}}
     assert _scan(bad, {"key": bad, "value": {"newField": True}},
                  {"key": "E_RANGE", "value": bad}, valid) == {
-        "measurements.BATTERY_CONDITION.batteryTemperatureK": "<float>",
+        "measurements.BATTERY_CONDITION.futureTemperatureK": "<float>",
     }
 
 

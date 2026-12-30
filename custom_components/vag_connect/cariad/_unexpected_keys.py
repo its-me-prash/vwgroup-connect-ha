@@ -282,6 +282,8 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
     # Paths relative to each named measurement in the My Porsche overview.
     "porsche": {
         "overview": {
+            "BATTERY_CONDITION.batteryTemperatureK", "BATTERY_CONDITION.minBatteryTemperatureK",
+            "BATTERY_CONDITION.maxBatteryTemperatureK",
             "BATTERY_LEVEL.percent", "E_RANGE.kilometers", "MILEAGE.kilometers",
             "FUEL_LEVEL.percent", "FUEL_LEVEL.distanceToEmpty",
             "CONNECT_CONTRACT.isEnabled", "CONNECT_CONTRACT.until",
