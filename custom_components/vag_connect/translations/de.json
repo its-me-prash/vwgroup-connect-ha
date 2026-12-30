@@ -763,6 +763,12 @@
       "total_charged_energy_kwh": {
         "name": "Geladene Energie Gesamt"
       },
+      "charging_warning_threshold": {
+        "name": "Warnschwelle beim Laden"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Mittlere Leistung der letzten Ladung"
+      },
       "last_charging_session_kwh": {
         "name": "Letzte Ladesitzung — Energie"
       },
@@ -1861,6 +1867,8 @@
       "companion_charge_mode": {
         "name": "Lademodus",
         "state": {
+          "direct": "Direktladen",
+          "profile": "Laden mit Profil",
           "manual": "Manuell",
           "timer": "Timer",
           "preferred_charging_times": "Bevorzugte Ladezeiten",

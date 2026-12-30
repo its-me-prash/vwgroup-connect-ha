@@ -748,6 +748,12 @@
       "total_charged_energy_kwh": {
         "name": "Totaal Geladen Energie"
       },
+      "charging_warning_threshold": {
+        "name": "Waarschuwingsdrempel laden"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Gemiddeld vermogen laatste laadsessie"
+      },
       "last_charging_session_kwh": {
         "name": "Laatste Sessie — Energie"
       },
@@ -1861,6 +1867,8 @@
       "companion_charge_mode": {
         "name": "Laadmodus",
         "state": {
+          "direct": "Direct laden",
+          "profile": "Laden met profiel",
           "manual": "Handmatig",
           "timer": "Timer",
           "preferred_charging_times": "Voorkeurslaadtijden",

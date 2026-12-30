@@ -748,6 +748,12 @@
       "total_charged_energy_kwh": {
         "name": "Celkem Nabitá Energie"
       },
+      "charging_warning_threshold": {
+        "name": "Práh upozornění na nabíjení"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Průměrný výkon posledního nabíjení"
+      },
       "last_charging_session_kwh": {
         "name": "Poslední Relace — Energie"
       },
@@ -1861,6 +1867,8 @@
       "companion_charge_mode": {
         "name": "Režim nabíjení",
         "state": {
+          "direct": "Přímé nabíjení",
+          "profile": "Nabíjení podle profilu",
           "manual": "Ruční",
           "timer": "Časovač",
           "preferred_charging_times": "Preferované časy nabíjení",

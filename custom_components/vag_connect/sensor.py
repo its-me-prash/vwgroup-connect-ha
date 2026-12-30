@@ -2072,6 +2072,27 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         suggested_display_precision=2,
         condition="electric",
     ),
+    # My Porsche overview (#2865).
+    VagSensorDescription(
+        key="charging_warning_threshold",
+        translation_key="charging_warning_threshold",
+        data_key="charging_warning_threshold",
+        native_unit_of_measurement=PERCENTAGE,
+        icon="mdi:information-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="last_charging_session_avg_kw",
+        translation_key="last_charging_session_avg_kw",
+        data_key="last_charging_session_avg_kw",
+        native_unit_of_measurement="kW",
+        state_class=SensorStateClass.MEASUREMENT,
+        device_class=SensorDeviceClass.POWER,
+        icon="mdi:ev-station",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
     VagSensorDescription(
         key="last_charging_session_kwh",
         translation_key="last_charging_session_kwh",
@@ -4954,6 +4975,8 @@ _SPAWN_WITHOUT_DATA: frozenset[str] = frozenset({"plug_state"})
 # legitimately start as None and populate later, so they should NOT be
 # gated this way.
 _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
+    "charging_warning_threshold",
+    "last_charging_session_avg_kw",
     # Škoda only (garage document, MyŠkoda 8.18.0); most cars never report it.
     "connectivity_sunset_impact",
     # Škoda only (vehicle-information specification, MyŠkoda 8.18.0).
@@ -5790,31 +5813,35 @@ class VagCompanionAddonStatusSensor(VagConnectEntity, SensorEntity):
 
 
 class VagCompanionChargeModeSensor(VagConnectEntity, SensorEntity):
-    """The charge mode the Volkswagen app shows, read-only (companion).
+    """Read-only charging mode for the VW companion and Porsche.
 
-    The range sheet's "Charging method" row, mapped to the same ``charge_mode``
-    value the VW cloud reports. Cloud entries show it on the Charging Mode
-    select; the companion cannot set the mode, so it gets this sensor instead.
+    Porsche modes are display-only and separate from the VW select options.
     """
+
+    _porsche = False
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_translation_key = "companion_charge_mode"
     _attr_icon = "mdi:ev-plug-type2"
 
-    def __init__(self, coordinator: VagConnectCoordinator, vin: str) -> None:
+    def __init__(self, coordinator: VagConnectCoordinator, vin: str, *, porsche: bool = False) -> None:
         super().__init__(coordinator, vin, "charge_mode")
+        self._porsche = porsche
 
     @property
     def options(self) -> list[str]:
         from .select import _CHARGE_MODE_OPTIONS  # noqa: PLC0415
 
-        return list(_CHARGE_MODE_OPTIONS)
+        return ["direct", "profile"] if self._porsche else list(_CHARGE_MODE_OPTIONS)
 
     @property
     def native_value(self) -> str | None:
         from .select import _normalise_raw_mode  # noqa: PLC0415
 
-        mode = _normalise_raw_mode(self._vehicle.get("charge_mode"))
+        raw = self._vehicle.get("charge_mode")
+        if self._porsche:
+            return raw.lower() if isinstance(raw, str) and raw.lower() in self.options else None
+        mode = _normalise_raw_mode(raw)
         return mode if mode in self.options else None
 
 
@@ -6035,10 +6062,11 @@ async def async_setup_entry(
             entities.append(VagAppRequestStatusSensor(coordinator, vin))
         if uses_addon:
             entities.append(VagCompanionAddonStatusSensor(coordinator, vin))
-        if reads_sync_line and vehicle.get("has_battery") and not (
+        porsche_mode = brand == "porsche" and vehicle.get("charge_mode") is not None
+        if (reads_sync_line or porsche_mode) and vehicle.get("has_battery") and not (
             coordinator.command_method_available("command_set_charge_mode")
         ):
-            entities.append(VagCompanionChargeModeSensor(coordinator, vin))
+            entities.append(VagCompanionChargeModeSensor(coordinator, vin, porsche=porsche_mode))
         return entities
 
     register_dynamic_spawner(entry, coordinator, async_add_entities, _build_for_vin)
@@ -6124,6 +6152,10 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         # the cumulative total sensor. Same audi #113 pattern: list-
         # shaped data lives in attributes to dodge the 255-char state
         # limit + recorder bloat.
+        if self.entity_description.key == "last_charging_session_avg_kw":
+            sessions = self._vehicle.get("recent_charging_sessions")
+            if isinstance(sessions, list) and sessions:
+                return json_safe_dict({"recent_sessions": sessions[:5]})
         if self.entity_description.key == "total_charged_energy_kwh":
             recent = self._vehicle.get("recent_charging_sessions")
             ct = self._vehicle.get("last_charging_session_current_type")

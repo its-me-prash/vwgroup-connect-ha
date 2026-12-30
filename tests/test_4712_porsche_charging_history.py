@@ -102,6 +102,10 @@ class TestLastSession:
                 "start_soc": 14,
                 "end_soc": 78,
                 "peak_kw": 241.7,
+                "average_kw": _NEWER["averageChargingPowerkW"],
+                "ended_at": _NEWER["endChargingDateTimeWithOffset"],
+                "plugged_in_at": _NEWER["plugInDateTimeWithOffset"],
+                "unplugged_at": _NEWER["plugOutDateTimeWithOffset"],
             },
             {
                 "started_at": "2026-09-01T22:14:00+02:00",
@@ -110,6 +114,10 @@ class TestLastSession:
                 "start_soc": 22,
                 "end_soc": 80,
                 "peak_kw": 10.9,
+                "average_kw": _OLDER["averageChargingPowerkW"],
+                "ended_at": _OLDER["endChargingDateTimeWithOffset"],
+                "plugged_in_at": _OLDER["plugInDateTimeWithOffset"],
+                "unplugged_at": _OLDER["plugOutDateTimeWithOffset"],
             },
         ]
 
