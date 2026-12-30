@@ -321,6 +321,10 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
                 "LID_FRONT", "LID_REAR", "SUNROOF", "SPOILER", "SERVICE_FLAP",
                 "CHARGE_FLAP_LEFT", "CHARGE_FLAP_RIGHT",
             )),
+            "CAR_ALARMS_HISTORY.list.triggeredDateTime", "CAR_ALARMS_HISTORY.list.type",
+            *(f"TRIP_STATISTICS_{period}_HISTORY.list.{field}"
+              for period in ("SHORT_TERM", "LONG_TERM", "CYCLIC")
+              for field in ("distanceKm", "avgSpeedKmh", "drivingTimeMinutes", "avgKwhPerHundredKm", "tripEndTime")),
         },
     },
     "skoda": {
