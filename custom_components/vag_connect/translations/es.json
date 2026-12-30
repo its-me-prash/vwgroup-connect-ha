@@ -1274,6 +1274,9 @@
       "portal_delivery_trigger": {
         "name": "Disparador del envío de datos"
       },
+      "bem_status": {
+        "name": "Gestión de energía de la batería (BEM)"
+      },
       "climate_mode": {
         "name": "Modo de climatización"
       },
@@ -2198,6 +2201,12 @@
       },
       "external_power": {
         "name": "Alimentación externa disponible"
+      },
+      "global_privacy_mode": {
+        "name": "Modo de privacidad del vehículo"
+      },
+      "ota_consent_given": {
+        "name": "Consentimiento para actualizaciones inalámbricas"
       },
       "battery_care": {
         "name": "Modo cuidado de la batería"

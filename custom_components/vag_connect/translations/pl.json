@@ -1274,6 +1274,9 @@
       "portal_delivery_trigger": {
         "name": "Wyzwalacz dostarczenia danych"
       },
+      "bem_status": {
+        "name": "Zarządzanie energią akumulatora (BEM)"
+      },
       "climate_mode": {
         "name": "Tryb klimatyzacji"
       },
@@ -2198,6 +2201,12 @@
       },
       "external_power": {
         "name": "Zasilanie zewnętrzne dostępne"
+      },
+      "global_privacy_mode": {
+        "name": "Tryb prywatności pojazdu"
+      },
+      "ota_consent_given": {
+        "name": "Zgoda na aktualizacje bezprzewodowe"
       },
       "battery_care": {
         "name": "Tryb ochrony akumulatora"

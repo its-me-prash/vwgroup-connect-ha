@@ -489,7 +489,8 @@ class VehicleData:
     fuel_type: str | None = None         # e.g. "Diesel"
     transmission: str | None = None      # e.g. "Manual (Code: KMU)"
     warranty_until: Any | None = None
-    data_captured_at: Any | None = None  # ISO ts of the dongle's last sync ("Datenstand")
+    data_captured_at: Any | None = None  # Snapshot timestamp (dongle or My Porsche overview)
+    vehicle_utc_offset: str | None = None
 
     # Render images — dict of mediaType → public URL (fetched via GraphQL, no auth needed to GET)
     # e.g. {"MYAPN8NB": "https://mediaservice.audi.com/media/fast/v3_...", ...}
@@ -586,6 +587,7 @@ class VehicleData:
     # uses ``is not None`` so pure EVs never get a phantom combustion
     # entity and pure ICE never get an electric one.
     electric_range_km: int | None = None
+    route_based_range: bool | None = None
     combustion_range_km: int | None = None
     total_range_km: int | None = None
     range_estimated_full_km: int | None = None
@@ -911,6 +913,7 @@ class VehicleData:
 
     # Climate
     climatisation_state: str | None = None
+    climate_system_type: str | None = None
     # v2.0.1 (#131 follow-up) — same false-negative reasoning as the
     # Access block: parser-miss must NOT default to "climate off".
     climatisation_active: bool | None = None
@@ -1027,6 +1030,7 @@ class VehicleData:
     # ``is_online`` being honest about its uncertainty.
     is_driving: bool | None = None
     is_online: bool | None = None
+    global_privacy_mode: bool | None = None
     last_updated_at: Any | None = None
     # v1.8.11 (Session 3S) — when the *vehicle* last reported data to the
     # backend, derived from ``carCapturedTimestamp`` on the status response
@@ -1826,6 +1830,7 @@ class VehicleData:
     software_update_status: str | None = None
     ota_update_available: bool | None = None
     ota_release_notes_url: str | None = None
+    ota_consent_given: bool | None = None
     # #1333 (Scout, Elroq) — Škoda ``readiness.softwareUpdateStatus`` (e.g.
     # "UPDATE_IN_PROGRESS"). A SEPARATE source from ``software_update_status`` above
     # (that is the /software-version/update-status endpoint). Surfaced as a plain
@@ -2345,6 +2350,9 @@ class VehicleData:
     parking_lights_state: str | None = None
     # Auxiliary/12V battery energy-management level (%). sensor, diagnostic.
     aux_battery_energy_pct: int | None = None
+    # Porsche BEM_LEVEL reports a management status, without a numeric level.
+    bem_status: str | None = None
+    bem_supported_statuses: list[str] | None = None
     # Auxiliary/12V battery BEM level-2 pre-warning alert time (bem_alert_time).
     # Dict type=number ("delay after activation of the BEM2 pre-warning"), but the
     # observed portal value is an absolute ISO timestamp → passthrough via

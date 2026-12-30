@@ -1274,6 +1274,9 @@
       "portal_delivery_trigger": {
         "name": "Utløser for datalevering"
       },
+      "bem_status": {
+        "name": "Batteriets energistyring (BEM)"
+      },
       "climate_mode": {
         "name": "Klimamodus"
       },
@@ -2198,6 +2201,12 @@
       },
       "external_power": {
         "name": "Ekstern strøm tilgjengelig"
+      },
+      "global_privacy_mode": {
+        "name": "Bilens personvernmodus"
+      },
+      "ota_consent_given": {
+        "name": "Samtykke til trådløse oppdateringer"
       },
       "battery_care": {
         "name": "Batteripleiemodus"

@@ -1274,6 +1274,9 @@
       "portal_delivery_trigger": {
         "name": "Auslöser der Datenlieferung"
       },
+      "bem_status": {
+        "name": "Batterie-Energiemanagement (BEM)"
+      },
       "climate_mode": {
         "name": "Klimamodus"
       },
@@ -2198,6 +2201,12 @@
       },
       "external_power": {
         "name": "Externe Stromzufuhr"
+      },
+      "global_privacy_mode": {
+        "name": "Privatsphärenmodus des Fahrzeugs"
+      },
+      "ota_consent_given": {
+        "name": "Zustimmung zu Online-Updates"
       },
       "battery_care": {
         "name": "Batterie-Schonmodus"

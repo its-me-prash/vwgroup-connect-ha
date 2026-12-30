@@ -1457,6 +1457,9 @@
       "portal_delivery_trigger": {
         "name": "Data delivery trigger"
       },
+      "bem_status": {
+        "name": "Battery energy management (BEM)"
+      },
       "climate_mode": {
         "name": "Climate mode"
       },
@@ -2240,6 +2243,12 @@
       },
       "external_power": {
         "name": "External Power Available"
+      },
+      "global_privacy_mode": {
+        "name": "Vehicle privacy mode"
+      },
+      "ota_consent_given": {
+        "name": "Consent to wireless updates"
       },
       "battery_care": {
         "name": "Battery Care Mode"

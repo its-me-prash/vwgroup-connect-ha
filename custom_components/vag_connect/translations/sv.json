@@ -1274,6 +1274,9 @@
       "portal_delivery_trigger": {
         "name": "Utlösare för dataleverans"
       },
+      "bem_status": {
+        "name": "Batteriets energihantering (BEM)"
+      },
       "climate_mode": {
         "name": "Klimatläge"
       },
@@ -2198,6 +2201,12 @@
       },
       "external_power": {
         "name": "Extern ström tillgänglig"
+      },
+      "global_privacy_mode": {
+        "name": "Bilens sekretessläge"
+      },
+      "ota_consent_given": {
+        "name": "Samtycke till trådlösa uppdateringar"
       },
       "battery_care": {
         "name": "Batteriskyddsläge"
