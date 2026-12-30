@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "Uusia ajoneuvotietoja ei löytynyt.",
+    "scout_pending": "Ajoneuvotietoja ei ole vielä saatavilla. Yritä uudelleen seuraavan automaattisen päivityksen jälkeen."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "Škodan virallinen API — lisää API-avaimesi",

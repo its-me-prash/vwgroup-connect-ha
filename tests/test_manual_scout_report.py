@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Manual and periodic Scout reports share one repair per entry."""
 
+import json
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote_plus
 
@@ -10,6 +12,39 @@ from homeassistant.const import EntityCategory
 from custom_components.vag_connect.coordinator import VagConnectCoordinator
 from custom_components.vag_connect.button import VagScoutReportButton, async_setup_entry
 from custom_components.vag_connect.cariad._unexpected_keys import UnexpectedField
+
+
+TRANSLATIONS = Path(__file__).parents[1] / "custom_components/vag_connect/translations"
+
+
+def _translations(hass, language, category, integrations):
+    assert integrations == ["vag_connect"]
+    data = json.loads((TRANSLATIONS / f"{language}.json").read_text())
+    return {f"component.vag_connect.{category}.{k}": v for k, v in data[category].items()}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", sorted(p.stem for p in TRANSLATIONS.glob("*.json")))
+async def test_scout_notification_language(language):
+    coord = MagicMock()
+    coord.entry.data = {"brand": "porsche"}
+    coord.vehicles = {"A": {"model": None, "vin": "private"}}
+    coord.reporter_findings_count.return_value = 0
+    button = VagScoutReportButton(coord, "A")
+    button.hass = MagicMock()
+    button.hass.config.language = language
+    button.entity_id = "button.internal"
+    with (
+        patch("custom_components.vag_connect.button.async_get_translations",
+              side_effect=_translations),
+        patch("homeassistant.components.persistent_notification.async_create") as notify,
+    ):
+        for scanned, key in [(False, "scout_pending"), (True, "scout_empty")]:
+            coord.scan_cached_scout_data.return_value = scanned
+            await button.async_press()
+            expected = json.loads((TRANSLATIONS / f"{language}.json").read_text())["common"][key]
+            assert expected and notify.call_args.args[1] == expected
+            assert notify.call_args.kwargs["title"] == "Vehicle Data Scout · Porsche"
 
 
 @pytest.mark.asyncio
@@ -31,7 +66,7 @@ async def test_manual_scout_report_per_vehicle():
     coord.has_data_act_portal_channel.return_value = False
     coord.async_request_refresh = AsyncMock()
     coord._integration_version = MagicMock(return_value="5.17.0")
-    coord.vehicles = {"A": {"model": "Taycan"}, "B": {"model": "Cayenne"}}
+    coord.vehicles = {"A": {"model": "Taycan"}, "B": {"model": "Porsche Cayenne Electric"}}
     coord.unexpected_findings = {
         vin: {key: UnexpectedField(key, "number", "measurements", "2026-01-01")}
         for vin, key in (("A", "battery.extra"), ("B", "portal.jobStatus"))
@@ -49,6 +84,8 @@ async def test_manual_scout_report_per_vehicle():
     coord.hass = hass
     coord.entry.entry_id = "account"
     with (
+        patch("custom_components.vag_connect.button.async_get_translations",
+              side_effect=_translations),
         patch("homeassistant.components.persistent_notification.async_create") as notify,
         patch("homeassistant.components.persistent_notification.async_dismiss") as dismiss,
         patch("custom_components.vag_connect.cariad._reporter_pipeline.ir") as registry,
@@ -72,7 +109,11 @@ async def test_manual_scout_report_per_vehicle():
         dismiss.assert_called_once_with(hass, "vag_connect_scout_button.car_0_scout")
         coord.unexpected_findings.clear()
         await buttons[1].async_press()
-        assert "keine unbekannten" in notify.call_args.args[1]
+        notify.assert_called_once_with(
+            hass, "Keine neuen Fahrzeugdaten gefunden.",
+            title="Vehicle Data Scout · Porsche Cayenne Electric",
+            notification_id="vag_connect_scout_button.car_1_scout",
+        )
         registry.async_delete_issue.assert_not_called()
     coord.async_request_refresh.assert_not_awaited()
 

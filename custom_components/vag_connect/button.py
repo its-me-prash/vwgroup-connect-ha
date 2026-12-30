@@ -7,12 +7,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .cariad._reporter_pipeline import reopen_scout_issue
 from .const import DOMAIN
 from .coordinator import VagConnectCoordinator
-from .entity_base import VagConnectEntity, register_dynamic_spawner
+from .entity_base import VagConnectEntity, _device_name, register_dynamic_spawner
 
 # v1.13.0 (#56 Phase 3) — capability filtering moved to coordinator's
 # ``command_capability_supported(vin, command_id)`` helper, which uses
@@ -146,21 +147,21 @@ class VagScoutReportButton(VagConnectEntity, ButtonEntity):
             persistent_notification.async_dismiss(self.hass, notification_id)
             return
 
-        german = self.hass.config.language == "de"
-        if not scanned:
-            message = (
-                "Noch keine Scout-Daten verfügbar. Bitte nach der nächsten automatischen Aktualisierung erneut versuchen."
-                if german else "No Scout data yet. Try again after the next automatic update."
-            )
-        else:
-            message = (
-                "Für dieses Fahrzeug liegen keine unbekannten Felder für einen Bericht vor."
-                if german else "No reportable Scout findings for this vehicle."
-            )
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "common", [DOMAIN]
+        )
+        key = "scout_empty" if scanned else "scout_pending"
+        message = translations[f"component.{DOMAIN}.common.{key}"]
+        # Keep the device label, but never fall back to a VIN suffix.
+        model = coordinator.vehicles.get(self._vin, {}).get("model")
+        vehicle_name = _device_name(
+            {"model": model if isinstance(model, str) else ""},
+            coordinator.entry.data.get("brand", "vag"),
+        )
         persistent_notification.async_create(
             self.hass,
             message,
-            title=f"Vehicle Data Scout · {self.entity_id}",
+            title=f"Vehicle Data Scout · {vehicle_name}",
             notification_id=notification_id,
         )
 

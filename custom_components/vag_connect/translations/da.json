@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "Der blev ikke fundet nye køretøjsdata.",
+    "scout_pending": "Der er endnu ingen køretøjsdata. Prøv igen efter næste automatiske opdatering."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "Škoda officielt API — tilføj din API-nøgle",

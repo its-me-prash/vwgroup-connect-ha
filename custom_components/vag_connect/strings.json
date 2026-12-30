@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "No new vehicle data found.",
+    "scout_pending": "No vehicle data available yet. Try again after the next automatic update."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "Škoda official API — add your API key",

@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "Aucune nouvelle donnée trouvée pour ce véhicule.",
+    "scout_pending": "Les données du véhicule ne sont pas encore disponibles. Réessayez après la prochaine mise à jour automatique."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "API officielle Škoda — ajoutez votre clé d'API",

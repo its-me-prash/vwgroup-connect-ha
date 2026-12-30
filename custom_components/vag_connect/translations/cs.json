@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "Nebyly nalezeny žádné nové údaje o vozidle.",
+    "scout_pending": "Údaje o vozidle zatím nejsou k dispozici. Zkuste to znovu po příští automatické aktualizaci."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "Oficiální API Škoda — přidejte svůj API klíč",

@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "Geen nieuwe voertuiggegevens gevonden.",
+    "scout_pending": "Er zijn nog geen voertuiggegevens beschikbaar. Probeer het opnieuw na de volgende automatische update."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "Officiële Škoda-API — voeg je API-sleutel toe",

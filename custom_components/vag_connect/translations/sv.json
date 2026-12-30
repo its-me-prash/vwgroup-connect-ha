@@ -2758,6 +2758,10 @@
       }
     }
   },
+  "common": {
+    "scout_empty": "Inga nya fordonsdata hittades.",
+    "scout_pending": "Det finns inga fordonsdata ännu. Försök igen efter nästa automatiska uppdatering."
+  },
   "issues": {
     "skoda_official_manual_key": {
       "title": "Škodas officiella API — lägg till din API-nyckel",
