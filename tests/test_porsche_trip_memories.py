@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.vag_connect.cariad._unexpected_keys import detect_unexpected
 from custom_components.vag_connect.cariad.api.porsche import PorscheClient
 from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
 
@@ -89,3 +90,17 @@ async def test_inline_trip_sensors_are_reachable():
         else:
             assert "short_term_trip_ended_at" not in descs
             assert descs["last_trip_distance_km"].translation_key == "last_trip_distance_km"
+
+
+def test_scout_trip_memories_keeps_unknown_fields() -> None:
+    trip = {"distanceKm": 4, "avgSpeedKmh": 20, "drivingTimeMinutes": 12,
+            "avgKwhPerHundredKm": 18.5, "tripEndTime": "2026-03-01T10:00:00Z"}
+    payload = {"measurements": [
+        {"key": "TRIP_STATISTICS_SHORT_TERM", "value": trip},
+        {"key": "TRIP_STATISTICS_LONG_TERM", "value": trip},
+        {"key": "TRIP_STATISTICS_CYCLIC", "value": {"tripEndTime": trip["tripEndTime"], "futureField": 1}},
+    ]}
+    findings = detect_unexpected("porsche", "overview", payload)
+    assert {f.path: f.sample_masked for f in findings} == {
+        "measurements.TRIP_STATISTICS_CYCLIC.futureField": "<int>",
+    }
