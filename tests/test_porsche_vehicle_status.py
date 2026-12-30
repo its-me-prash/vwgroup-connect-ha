@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.vag_connect.cariad._unexpected_keys import detect_unexpected
 from custom_components.vag_connect.cariad.api.porsche import PorscheClient
 from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
 
@@ -97,3 +98,19 @@ async def test_metadata_does_not_invent_parent_values_or_change_consent_meaning(
         assert data[key] is None
         assert data[attribute] == value
         assert entity(disabled, key)._key_platform_attributes() is None
+
+
+def test_scout_vehicle_status_keeps_unknown_fields() -> None:
+    payload = {"measurements": [
+        {"key": "BEM_LEVEL", "value": {"status": "NORMAL", "supportedStatuses": ["NORMAL"], "futureField": 0}},
+        {"key": "GLOBAL_PRIVACY_MODE", "value": {"isEnabled": False}},
+        {"key": "OTA_CONSENT_STATUS", "value": {"isConsentGiven": True}},
+        {"key": "E_RANGE", "value": {"isRouteBasedRange": False}},
+        {"key": "HVAC_SUMMARY", "value": {"type": "CLIMATIZER"}},
+        {"key": "GLOBAL_TIMESTAMP", "value": {"timestamp": "2026-03-01T10:00:00Z"}},
+        {"key": "TIMEZONE", "value": {"offset": "+01:00"}},
+    ]}
+    findings = detect_unexpected("porsche", "overview", payload)
+    assert {f.path: f.sample_masked for f in findings} == {
+        "measurements.BEM_LEVEL.futureField": "<int>",
+    }
