@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.vag_connect.cariad._unexpected_keys import detect_unexpected
 from custom_components.vag_connect.cariad.api.porsche import PorscheClient
 from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
 
@@ -141,3 +142,23 @@ async def test_read_only_charge_mode(monkeypatch, mode, expected):
     assert expected in entity_mode.options
     coord.command_method_available.return_value = True
     assert not modes()
+
+
+def test_scout_charge_details_keeps_unknown_fields() -> None:
+    stamp = "2026-03-01T10:00:00+01:00"
+    payload = {"measurements": [
+        {"key": "CHARGING_SESSION_HISTORY", "value": {"list": [{
+            "id": "test", "averageChargingPowerkW": 7.5, "endChargingDateTimeWithOffset": stamp,
+            "plugInDateTimeWithOffset": stamp, "plugOutDateTimeWithOffset": stamp,
+        }, {"futureField": 1}]}},
+        {"key": "CHARGING_SETTINGS", "value": {"automaticPlugState": "LOCK", "warningThreshold": 80}},
+        {"key": "DIRECT_CHARGING", "value": {"status": "HIDDEN", "futureStatus": "test"}},
+        {"key": "DEPARTURES", "value": {"list": [{
+            "chargingOption": "OFF", "isClimatizationEnabled": False, "triggerDateTime": stamp[:-6],
+        }]}},
+    ]}
+    findings = detect_unexpected("porsche", "overview", payload)
+    assert {f.path: f.sample_masked for f in findings} == {
+        "measurements.CHARGING_SESSION_HISTORY.list.futureField": "<int>",
+        "measurements.DIRECT_CHARGING.futureStatus": "<str>",
+    }

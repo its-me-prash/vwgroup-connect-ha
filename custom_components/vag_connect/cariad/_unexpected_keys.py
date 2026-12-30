@@ -301,7 +301,14 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             *(f"CHARGING_SESSION_HISTORY.list.{field}" for field in (
                 "startChargingDateTimeWithOffset", "totalChargedEnergykWh", "netDurationS",
                 "startSoC", "endSoC", "peakChargingPowerkW", "chargeType",
+                "id", "averageChargingPowerkW", "endChargingDateTimeWithOffset",
+                "plugInDateTimeWithOffset", "plugOutDateTimeWithOffset",
             )),
+            "CHARGING_SETTINGS.automaticPlugState", "CHARGING_SETTINGS.warningThreshold",
+            "DEPARTURES.list.chargingOption", "DEPARTURES.list.isClimatizationEnabled",
+            "DEPARTURES.list.triggerDateTime",
+            # HIDDEN is a known status, not the charging mode.
+            "DIRECT_CHARGING.status",
             "CLIMATIZER_STATE.isOn", "CLIMATIZER_STATE.targetTemperature",
             "HVAC_SUMMARY.status", "HVAC_SUMMARY.targetTemperature",
             "INSTRUMENT_CLUSTER_ALERTS.infos", "INSTRUMENT_CLUSTER_ALERTS.warnings",
