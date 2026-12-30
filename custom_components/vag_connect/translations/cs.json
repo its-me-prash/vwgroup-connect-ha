@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Blikání světel"
       },
+      "scout_report": {
+        "name": "Vytvořit zprávu Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Aktualizovat data"
       },

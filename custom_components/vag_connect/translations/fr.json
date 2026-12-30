@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Appel de phares"
       },
+      "scout_report": {
+        "name": "Générer le rapport Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Actualiser les données"
       },

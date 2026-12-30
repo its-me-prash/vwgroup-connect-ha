@@ -7408,6 +7408,24 @@ class VagConnectCoordinator(DataUpdateCoordinator):
 
     # ── Vehicle Data Scout + Error Reporter (v1.9.0) ───────────────────────
 
+    def scan_cached_scout_data(self, vin: str) -> bool:
+        """Scan after setup or manual refresh, before the next periodic poll.
+
+        The client cache is shared across concurrent reads. Only use it when
+        there is one possible owner. Otherwise rely on buffered VIN findings.
+        """
+        client = self._cariad_client
+        if (
+            len(self.vehicles) == 1
+            and vin in self.vehicles
+            and getattr(client, "last_raw_responses", None)
+        ):
+            previous = len(self.unexpected_findings.get(vin, {}))
+            self._scan_for_unexpected_keys(vin, self.vehicles[vin])
+            if len(self.unexpected_findings.get(vin, {})) != previous:
+                self.async_update_listeners()
+        return vin in self.unexpected_findings
+
     def _scan_for_unexpected_keys(
         self, vin: str, vehicle: dict | None = None
     ) -> None:
@@ -7471,18 +7489,15 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         return integration_version(self.hass)
 
     def _refresh_reporter_issues(self) -> None:
-        """Recreate / delete the two HA repair issues from current buffers.
+        """Keep registry failures isolated from polling and the other reporter."""
+        for refresh in (self._refresh_scout_issue, self._refresh_error_reporter_issue):
+            try:
+                refresh()
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Could not update reporter repair")
 
-        Called after every poll cycle. The pipeline functions handle the
-        empty case (delete the issue) and the populated case (create or
-        refresh in-place — registry de-dupes by issue_id).
-
-        Wrapped here so a registry hiccup can't take down the poll loop.
-        """
-        brand = self.entry.data.get(CONF_BRAND, "")
-        entry_id = getattr(self.entry, "entry_id", "") or ""
-        version = self._integration_version()
-
+    def _reporter_model(self) -> str | None:
+        """Select the same vehicle model for both entry-wide reports."""
         # Vehicle model name (e.g. "ID.4") makes the GitHub issue recognizable
         # at a glance and doubles as the maintainer's private per-model stat.
         # This goes into a PUBLIC issue title, so it must stay a *generic*
@@ -7499,44 +7514,39 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         # _safe_model remains the backstop and drops a VIN-shaped value.
         # VIN stays masked. Entries are typically one car; pick the
         # first vehicle that carries a model name.
-        model: str | None = None
-        for vdata in getattr(self, "vehicles", {}).values():
-            if isinstance(vdata, dict):
-                m = vdata.get("model")
-                if m:
-                    model = m
-                    break
+        for vehicle in getattr(self, "vehicles", {}).values():
+            model = vehicle.get("model") if isinstance(vehicle, dict) else None
+            if isinstance(model, str) and model:
+                return model
+        return None
 
-        # Flatten per-VIN findings into a single chronological list.
-        all_findings = []
-        for per_vin in getattr(self, "unexpected_findings", {}).values():
-            all_findings.extend(per_vin.values())
+    def _refresh_scout_issue(self) -> bool:
+        """Update the entry-wide repair and return whether it has visible findings."""
+        findings = [
+            finding
+            for per_vin in getattr(self, "unexpected_findings", {}).values()
+            for finding in per_vin.values()
+        ]
+        return ensure_unexpected_keys_issue(
+            self.hass,
+            entry_id=self.entry.entry_id,
+            findings=findings,
+            brand=self.entry.data.get(CONF_BRAND, ""),
+            model=self._reporter_model(),
+            integration_version=self._integration_version(),
+        )
 
-        try:
-            ensure_unexpected_keys_issue(
-                self.hass,
-                entry_id=entry_id,
-                findings=all_findings,
-                brand=brand,
-                model=model,
-                integration_version=version,
-            )
-        except Exception:  # noqa: BLE001
-            pass
-
-        try:
-            buffer = getattr(self, "error_buffer", None)
-            records = list(buffer.records) if buffer is not None else []
-            ensure_error_reporter_issue(
-                self.hass,
-                entry_id=entry_id,
-                records=records,
-                brand=brand,
-                model=model,
-                integration_version=version,
-            )
-        except Exception:  # noqa: BLE001
-            pass
+    def _refresh_error_reporter_issue(self) -> None:
+        """Update the independent error repair from the error buffer."""
+        buffer = getattr(self, "error_buffer", None)
+        ensure_error_reporter_issue(
+            self.hass,
+            entry_id=self.entry.entry_id,
+            records=list(buffer.records) if buffer is not None else [],
+            brand=self.entry.data.get(CONF_BRAND, ""),
+            model=self._reporter_model(),
+            integration_version=self._integration_version(),
+        )
 
     def reporter_findings_count(self) -> int:
         """Return the total number of distinct unexpected-key findings.

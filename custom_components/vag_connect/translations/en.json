@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Flash Headlights"
       },
+      "scout_report": {
+        "name": "Generate Vehicle Data Scout report"
+      },
       "refresh_button": {
         "name": "Refresh Data"
       },

@@ -481,7 +481,7 @@ class TestButton:
         asyncio.run(b.async_press())
         coord.async_wake_vehicle.assert_called_once_with(vin)
 
-    def test_setup_creates_three_buttons_per_vehicle(self):
+    def test_setup_creates_four_buttons_per_vehicle(self):
         import asyncio
         from custom_components.vag_connect.button import async_setup_entry
         coord = _make_coordinator()
@@ -491,8 +491,8 @@ class TestButton:
         asyncio.run(
             async_setup_entry(MagicMock(), entry, _collect)
         )
-        # 1 vehicle × 3 buttons (flash, refresh, wake) = 3
-        assert len(added) == 3
+        # 1 vehicle × 4 buttons (Scout, refresh, flash, wake)
+        assert len(added) == 4
 
 
 # ── number ─────────────────────────────────────────────────────────────────────

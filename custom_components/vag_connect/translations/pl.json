@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Mignięcie światłami"
       },
+      "scout_report": {
+        "name": "Utwórz raport Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Odśwież dane"
       },

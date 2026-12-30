@@ -52,6 +52,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ### Hinzugefügt / Added
 
+- **Run Vehicle Data Scout on demand (related to #2864).** Each vehicle now has a diagnostic button that opens the Scout report in Home Assistant Repairs using cached data. Pressing it also brings back a dismissed Scout report. Thanks @dei79.
 - **Vehicle Data Scout reports (follow-up to #409 and #412).** When a report and its encoded issue URL fit within GitHub's limit, the full field table is kept as before. When they do not, the fields are grouped by endpoint and parent path and reduced to a masked sample per group before the existing truncation guard runs, so an oversized report stays within the URL limit while still showing a representative value for every brand and endpoint. Thanks @dei79.
 - **Porsche support for Charge Target Time (follow-up to #701).** While charging, the Charge Target Time sensor and charging calendar now show when My Porsche expects the battery to reach the selected charge level. Verified on a Cayenne Electric. Thanks @dei79.
 

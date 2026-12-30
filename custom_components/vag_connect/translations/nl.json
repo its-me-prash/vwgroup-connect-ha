@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Lichtsignaal"
       },
+      "scout_report": {
+        "name": "Vehicle Data Scout-rapport maken"
+      },
       "refresh_button": {
         "name": "Gegevens vernieuwen"
       },

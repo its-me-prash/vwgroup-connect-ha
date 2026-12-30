@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Ljussignal"
       },
+      "scout_report": {
+        "name": "Skapa Vehicle Data Scout-rapport"
+      },
       "refresh_button": {
         "name": "Uppdatera data"
       },

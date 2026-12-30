@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Ráfaga de luces"
       },
+      "scout_report": {
+        "name": "Generar informe de Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Actualizar datos"
       },

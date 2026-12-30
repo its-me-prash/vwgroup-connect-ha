@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Blink med lysene"
       },
+      "scout_report": {
+        "name": "Opprett Vehicle Data Scout-rapport"
+      },
       "refresh_button": {
         "name": "Oppdater data"
       },

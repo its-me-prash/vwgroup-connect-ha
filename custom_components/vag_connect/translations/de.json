@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Lichthupe"
       },
+      "scout_report": {
+        "name": "Vehicle Data Scout-Bericht erstellen"
+      },
       "refresh_button": {
         "name": "Daten aktualisieren"
       },

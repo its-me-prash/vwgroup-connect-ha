@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Lampeggia i fari"
       },
+      "scout_report": {
+        "name": "Genera rapporto Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Aggiorna dati"
       },

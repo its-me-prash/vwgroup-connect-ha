@@ -2612,6 +2612,9 @@
       "flash_button": {
         "name": "Vilkuta ajovaloja"
       },
+      "scout_report": {
+        "name": "Luo Vehicle Data Scout -raportti"
+      },
       "refresh_button": {
         "name": "Päivitä tiedot"
       },
