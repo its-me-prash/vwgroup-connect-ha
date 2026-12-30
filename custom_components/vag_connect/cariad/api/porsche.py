@@ -355,6 +355,68 @@ def _session_start_ts(session: dict[str, Any]) -> float:
     return parsed.timestamp()
 
 
+def _read_histories(data: VehicleData, measurements: dict[str, Any]) -> None:
+    """Keep all dated rows returned per memory (#2865), newest first."""
+    from math import isfinite
+
+    for term in ("short_term", "long_term", "cyclic", "alarm"):
+        alarm = term == "alarm"
+        key = "CAR_ALARMS_HISTORY" if alarm else f"TRIP_STATISTICS_{term.upper()}_HISTORY"
+        history = measurements.get(key)
+        rows = history.get("list") if isinstance(history, dict) else None
+        if not isinstance(rows, list):
+            continue
+        dated: list[tuple[datetime, dict[str, Any]]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            raw = row.get("triggeredDateTime" if alarm else "tripEndTime")
+            if not isinstance(raw, str):
+                continue
+            try:
+                stamp = datetime.fromisoformat(raw)
+            except ValueError:
+                continue
+            if stamp.tzinfo is None:
+                continue
+            item: dict[str, Any] = {"triggered_at" if alarm else "timestamp": stamp.isoformat()}
+            if alarm:
+                reason = row.get("type")
+                if isinstance(reason, str) and 0 < len(reason.strip()) <= 64:
+                    item["type"] = reason.strip()
+            else:
+                for source, target in (
+                    ("distanceKm", "distance_km"), ("avgSpeedKmh", "avg_speed_kmh"),
+                    ("drivingTimeMinutes", "duration_min"), ("avgKwhPerHundredKm", "avg_electric_kwh_100km"),
+                ):
+                    value = row.get(source)
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        continue
+                    if isinstance(value, float) and not isfinite(value):
+                        continue
+                    if source != "avgKwhPerHundredKm" and value < 0:
+                        continue
+                    if source == "drivingTimeMinutes" and value != int(value):
+                        continue
+                    item[target] = value
+            dated.append((stamp, item))
+        dated.sort(key=lambda pair: pair[0], reverse=True)
+        recent = [item for _, item in dated]
+        if alarm:
+            if recent:
+                data.recent_alarms = recent
+                data.last_alarm_at = recent[0]["triggered_at"]
+                data.alarm_reason = recent[0].get("type")
+        elif recent or not rows:
+            # [Inference] Cyclic entries appear to span charging stops on
+            # the Cayenne. Keep Porsche's boundaries even when charging
+            # sessions overlap, are missing or delivered no energy.
+            if term == "short_term":
+                data.recent_trips = recent
+            else:
+                setattr(data, f"{term}_trip_history", recent)
+
+
 def _session_soc(value: Any) -> int | None:
     """startSoC / endSoC → 0..100 int, or ``None`` for anything implausible."""
     pct = _mf_number(value, ())
@@ -1113,6 +1175,8 @@ class PorscheClient:
                 )
                 if days is not None and -3650 <= days <= 3650:
                     setattr(d, attr, int(round(days)))
+
+            _read_histories(d, m)
 
             # ── Charging-session history (v4.7.12) ────────────────────────
             # Requested since b20 but raw-capture only until now. The
