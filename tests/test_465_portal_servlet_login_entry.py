@@ -219,6 +219,40 @@ def test_portal_authorize_url_raises_transient_on_a_network_error_for_a_migrated
             asyncio.run(conn._portal_authorize_url({"User-Agent": "x"}))
 
 
+def test_portal_authorize_url_raises_transient_on_a_5xx_for_a_migrated_brand() -> None:
+    # #2890 companion to the timeout case above: the servlet answers, but with a
+    # 5xx. The non-redirect fallback would send a migrated brand to the self-built
+    # old-host URL its callback refuses (login reports OK, then 401), so a 5xx must
+    # surface as the transient outage it is (UpstreamUnavailableError → retried).
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
+    for brand in ("audi", "skoda", "bentley", "volkswagen", "volkswagen_commercial"):
+        for status in (500, 502, 503):
+            conn, _sess = _conn([(is_servlet, _Resp(status=status, headers={}))], brand=brand)
+            with pytest.raises(_eu_data_act.UpstreamUnavailableError):
+                asyncio.run(conn._portal_authorize_url({"User-Agent": "x"}))
+
+
+def test_portal_authorize_url_is_none_on_a_5xx_for_an_unmigrated_brand() -> None:
+    # A non-migrated brand's self-built URL still works, so a 5xx degrades to None
+    # and the caller falls back — same contract as the network-error case.
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
+    conn, _sess = _conn([(is_servlet, _Resp(status=503, headers={}))], brand="cupra")
+    assert asyncio.run(conn._portal_authorize_url({"User-Agent": "x"})) is None
+
+
+def test_portal_authorize_url_falls_back_on_a_non_5xx_non_redirect_for_a_migrated_brand() -> None:
+    # Scoping: only a server error retries. A 403/404 is a genuine portal state,
+    # not a transient outage, so a migrated brand still falls through to the
+    # fallback (and the caller then surfaces the portal-interaction repair).
+    def is_servlet(u: str) -> bool:
+        return _eu_data_act._AUTH_START_PATH in u
+    for status in (403, 404):
+        conn, _sess = _conn([(is_servlet, _Resp(status=status, headers={}))], brand="audi")
+        assert asyncio.run(conn._portal_authorize_url({"User-Agent": "x"})) is None
+
+
 def test_2890_volkswagen_brands_are_migrated() -> None:
     # #2890 — VW and VW Commercial Vehicles joined the group.identity migration
     # around 2026-12-27, so they must take the servlet-first path like the other

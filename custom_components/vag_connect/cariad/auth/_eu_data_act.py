@@ -7816,6 +7816,14 @@ class EUDataActConnector:
                 type(err).__name__,
             )
             return None
+        if self._brand_label in _MIGRATED_BRANDS:
+            # Same reasoning as the timeout path above: a migrated brand's
+            # callback refuses the self-built old-host URL, so a transient 5xx
+            # from the servlet must retry as the outage it is rather than fall
+            # back to a URL the portal will reject (#2890). A non-5xx
+            # non-redirect (e.g. 403/404) is a genuine portal state and still
+            # falls through to the fallback below.
+            _raise_if_server_error(status, self._brand_label)
         if status not in _REDIRECT_STATUSES or not location:
             _LOGGER.debug(
                 "EU Data Act portal: brand-login servlet did not redirect "
