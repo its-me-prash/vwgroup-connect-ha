@@ -297,6 +297,7 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             "DEPARTURES.list.triggerDateTimeWithOffset", "DEPARTURES.list.repeatOn",
             "CHARGING_SUMMARY.showTimestamp",
             "CHARGING_RATE.chargingPower", "CHARGING_RATE.chargingPowerkW",
+            "CHARGING_RATE.currentMaxChargingPowerkW",
             "CHARGING_SETTINGS.targetSoc", "CHARGING_SETTINGS.acChargingCurrentLimitA",
             *(f"CHARGING_SESSION_HISTORY.list.{field}" for field in (
                 "startChargingDateTimeWithOffset", "totalChargedEnergykWh", "netDurationS",
