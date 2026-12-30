@@ -284,6 +284,72 @@ def _mf_is_on(value: Any) -> bool | None:
     return None
 
 
+# Porsche maintenance response with component descriptions and criticality text:
+# https://github.com/wisq/porsche_conn_ex/blob/0981a698de6d33bf70b6f5e147b083719da7584e/test/support/server_responses.ex#L617-L804
+_SERVICE_COMPONENTS = {
+    "0003": "inspection",
+    "0005": "brake_pads",
+    "0007": "brake_fluid",
+    "0008": "tpms_battery_front_left",
+    "0009": "tpms_battery_front_right",
+    "0010": "tpms_battery_rear_left",
+    "0011": "tpms_battery_rear_right",
+    "0012": "cabin_air_filter",
+    # [Inference] The only unmatched item in the Cayenne My Porsche service view.
+    "0016": "first_aid_kit",
+}
+
+
+def _read_service_predictions(data: VehicleData, value: Any) -> None:
+    """Read #2865 component data independently of the inspection distance.
+
+    [Inference] Match the Cayenne overview to the named maintenance records
+    and the owner's app display. Preserve raw codes and criticality values.
+    """
+    rows = value.get("list") if isinstance(value, dict) else None
+    if not isinstance(rows, list):
+        return
+    items: list[dict[str, Any]] = []
+    count = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        code = row.get("id")
+        # Only the four-digit service codes observed on the Cayenne Electric.
+        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{4}", code):
+            continue
+        count += 1
+        if count > 50:
+            continue
+        item: dict[str, Any] = {"code": code}
+        if code in _SERVICE_COMPONENTS:
+            item["component"] = _SERVICE_COMPONENTS[code]
+        for source, target in (("isVisible", "visible"), ("isActive", "active")):
+            if isinstance(row.get(source), bool):
+                item[target] = row[source]
+        # Preserve the reset reading verbatim. Its unit is unverified.
+        for source, target in (("criticality", "criticality"), ("odometerLastReset", "odometer_last_reset_raw")):
+            if type(row.get(source)) is int:
+                item[target] = row[source]
+        # My Porsche showed no service needed for the four displayed items.
+        # Only interpret the verified integer value, never True or an unknown level.
+        if item.get("criticality") == 1:
+            item["status"] = "no_service_required"
+        raw = row.get("timestampLastReset")
+        if isinstance(raw, str):
+            try:
+                stamp = datetime.fromisoformat(raw)
+            except ValueError:
+                pass
+            else:
+                if stamp.tzinfo is not None:
+                    item["last_reset"] = stamp.isoformat()
+        items.append(item)
+    if items or not rows:
+        data.service_predictions = items
+        data.service_item_count = count
+
+
 def _mf_number(value: Any, candidate_keys: tuple[str, ...]) -> float | None:
     """Fail-soft numeric from a measurement value dict (or a bare number).
 
@@ -950,6 +1016,8 @@ class PorscheClient:
 
             # Service — real capture: *_SERVICE_RANGE={"kilometers": int}, not
             # ``distance``.
+            _read_service_predictions(d, m.get("SERVICE_PREDICTIONS"))
+
             d.service_km    = v(m, "MAIN_SERVICE_RANGE", "kilometers")
             d.oil_service_km = v(m, "OIL_SERVICE_RANGE", "kilometers")
 
