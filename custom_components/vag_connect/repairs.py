@@ -452,10 +452,16 @@ def raise_issue_quota_low(
     """
     severity = ir.IssueSeverity.ERROR if critical else ir.IssueSeverity.WARNING
     translation_key = "quota_critical" if critical else "quota_low"
-    placeholders = {"remaining": str(remaining)}
-    if limit is not None:
-        placeholders["limit"] = str(limit)
-        placeholders["pct"] = f"{(remaining / limit * 100):.1f}" if limit else "?"
+    # The quota_low / quota_critical descriptions always reference {limit} and
+    # {pct}. When the backend sends X-RateLimit-Remaining without a limit (limit
+    # None), leaving those placeholders out made Home Assistant render a
+    # translation error instead of the Repair text. Always provide all three,
+    # with "?" when the limit is unknown (None) or zero.
+    placeholders = {
+        "remaining": str(remaining),
+        "limit": str(limit) if limit is not None else "?",
+        "pct": f"{(remaining / limit * 100):.1f}" if limit else "?",
+    }
     ir.async_create_issue(
         hass,
         DOMAIN,

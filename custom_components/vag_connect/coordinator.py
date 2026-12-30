@@ -2491,6 +2491,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 read_charge_detail=_companion_opt(CONF_COMPANION_READ_CHARGE_DETAIL),
                 wake_sleep=_companion_opt(CONF_COMPANION_WAKE_SLEEP),
                 close_app=_companion_opt(CONF_COMPANION_CLOSE_APP),
+                lock_allowed=self.companion_lock_allowed,
                 # #968 — when set, host/port above address the ADB Bridge
                 # add-on rather than the phone (Android 11+ wireless debugging
                 # needs the real adb binary, which the add-on bundles).
@@ -3272,6 +3273,16 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             except Exception as exc:  # noqa: BLE001
                 _LOGGER.debug(
                     "vw.de cred-relogin apply skipped (%s)", type(exc).__name__
+                )
+
+            # #2837 (#1766/#2835) — thread the owner's EU-DP MBB S-PIN command
+            # opt-in onto the command client(s). Fail-closed, idempotent, live.
+            try:
+                await self._apply_mbb_eudp_command_optin()
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.debug(
+                    "MBB EU-DP command opt-in apply skipped (%s)",
+                    type(exc).__name__,
                 )
 
             # Skip vehicles the user has disabled in HA so a deactivated car
@@ -4911,6 +4922,51 @@ class VagConnectCoordinator(DataUpdateCoordinator):
             if conn is not None and hasattr(conn, "allow_cred_relogin"):
                 conn.allow_cred_relogin = allow
 
+    async def _apply_mbb_eudp_command_optin(self) -> None:
+        """#2837 (#1766/#2835) — thread the owner's per-VIN opt-in for the EU-DP
+        MBB S-PIN command path onto the command-capable client(s). A car whose
+        operationList came from the EU-DP host (``mal-3a``) keeps its S-PIN
+        commands refused — a wrong S-PIN on that host can lock the vehicle PIN —
+        until the owner opts their own VIN in. Read options-then-data (the update
+        listener folds options→data and blanks options, so an options-only read
+        would lose a saved value). Fail-closed: anything missing or garbled → an
+        empty set → refused. Idempotent, fail-soft; mirrors ``_apply_cred_relogin``
+        so a live toggle takes effect without a restart. Set on the client itself
+        (MBB-primary) AND its MBB sub-connectors (a read-only primary with the
+        command channel/fallback armed alongside) — the gate runs on whichever
+        object dispatches the command."""
+        from .const import CONF_MBB_EUDP_COMMAND_OPTIN_VINS  # noqa: PLC0415
+
+        raw = self.entry.options.get(
+            CONF_MBB_EUDP_COMMAND_OPTIN_VINS,
+            self.entry.data.get(CONF_MBB_EUDP_COMMAND_OPTIN_VINS),
+        )
+        vins: set[str] = set()
+        if isinstance(raw, str):
+            vins = {
+                v.strip().upper()
+                for v in raw.replace(",", " ").split()
+                if v.strip()
+            }
+        elif isinstance(raw, (list, tuple, set)):
+            vins = {
+                str(v).strip().upper()
+                for v in raw
+                if isinstance(v, str) and v.strip()
+            }
+        # else (None, int, dict, …) → empty set, the fail-closed default.
+
+        client = self._cariad_client
+        if client is None:
+            return
+        for obj in (
+            client,
+            getattr(client, "_mbb_command", None),
+            getattr(client, "_mbb_fallback", None),
+        ):
+            if obj is not None:
+                obj.mbb_eudp_command_optin_vins = set(vins)
+
     def _skoda_official_mode(self) -> str:
         """The configured Škoda official-API source mode (#1286). Options-then-data
         precedence like every other option; unknown/absent → the ``auto`` default."""
@@ -5087,6 +5143,16 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 "active_values": n, "total_values": total,
                 "last_active": vin_last.get(token),
             }
+            if token == companion_token:
+                # #2826 (donjo3) — the connectivity sensor's STATE must track the
+                # real phone link, not merely that the channel is armed. ``armed``
+                # stays True while the add-on is configured, which froze the sensor
+                # on "connected" even once the phone was asleep (#2831 fixed the
+                # active/last_active attributes but not the on/off state). The
+                # add-on /health (via _companion_adb_live) is the live verdict;
+                # unprobed counts as connected, so startup never shows a false
+                # disconnect.
+                entry["connected"] = self._companion_adb_live()
             if token == "eu_data_act":
                 entry["portal_health"] = data.get("portal_health")
                 entry["minutes_since_last_snapshot"] = data.get(
@@ -10180,7 +10246,37 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                 return dict(self.vehicles)
 
 
+    async def async_companion_doors(
+        self, vin: str, *, lock: bool, code: str | None = None,
+        confirmed: Callable[[], None] | None = None,
+    ) -> None:
+        """Lock or unlock through the companion app with the typed ``code``.
+
+        The S-PIN is typed into the app each time and is never read from the stored
+        config (#968): the API path's stored S-PIN must not be typed into the UI unasked.
+        The new state is shown once the app shows it, never before: a car shown as locked
+        while it is open is worse than a slow answer. ``confirmed`` runs at that moment.
+        """
+        spin = code
+        if not spin:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="spin_required",
+            )
+
+        def shown() -> None:
+            if confirmed is not None:
+                confirmed()
+            self._optimistic_set(vin, {"doors_locked": lock})
+
+        await self._cariad_cmd(
+            vin, "command_lock" if lock else "command_unlock", spin=spin, confirmed=shown,
+        )
+
     async def async_lock(self, vin: str) -> None:
+        if self.is_companion():
+            await self.async_companion_doors(vin, lock=True)
+            return
         # SEAT/CUPRA lock requires a SecToken obtained from S-PIN verify.
         # Surface the missing-PIN case before the API call so HA shows a
         # clean translation key rather than a low-level SpinError trace.
@@ -10222,6 +10318,9 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         )
 
     async def async_unlock(self, vin: str) -> None:
+        if self.is_companion():
+            await self.async_companion_doors(vin, lock=False)
+            return
         # v2.17.5 (#759) — per-VIN S-PIN override, else the shared per-entry
         # S-PIN (Options over Data). Same result as before for single-S-PIN setups.
         spin = self._spin_from_entry(vin)
@@ -11109,6 +11208,15 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         from .const import CONF_STRATEGY, STRATEGY_COMPANION_ADB  # noqa: PLC0415
 
         return bool(self.entry.data.get(CONF_STRATEGY) == STRATEGY_COMPANION_ADB)
+
+    def companion_lock_allowed(self) -> bool:
+        """Whether the options allow locking through the app; read anew for every command."""
+        from .const import CONF_COMPANION_ALLOW_LOCK  # noqa: PLC0415
+
+        options = dict(getattr(self.entry, "options", None) or {})
+        return bool(options.get(
+            CONF_COMPANION_ALLOW_LOCK, self.entry.data.get(CONF_COMPANION_ALLOW_LOCK, False)
+        ))
 
     def _companion_adb_live(self) -> bool:
         """#2826 (donjo3) — True when the ADB Bridge add-on currently has a phone

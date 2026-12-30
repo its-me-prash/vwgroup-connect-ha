@@ -166,6 +166,7 @@
           "adb_host": "Die Adresse des Smartphones in deinem Netzwerk, z. B. 192.168.1.42.",
           "adb_port": "Normalerweise 5555 für ADB über Wi-Fi.",
           "vin": "Die 17-stellige VIN des in der App angezeigten Autos.",
+          "spin": "Wird nur verwendet, wenn du das Verriegeln in den Optionen erlaubst. ⚠️ Sie wird im Klartext in der Konfiguration und den Backups von Home Assistant gespeichert, und das Auto lässt sich dann aus Home Assistant ohne Code entriegeln. Leer lassen, um jedes Mal gefragt zu werden.",
           "companion_use_addon": "Aktiviere dies für ein Smartphone mit Android 11 oder neuer, das nur drahtloses Debugging bietet. Gib dann oben die Adresse des ADD-ONS statt die des Smartphones ein.",
           "companion_addon_token": "Required for new add-on connections. Set the same api_token in the add-on. The bridge uses plain HTTP; use a trusted network.",
           "companion_use_relay": "Aktivieren, wenn auf dem Handy die Companion-Agent-App läuft. Das Handy ruft dann Home Assistant an: kein ADB, kein Wireless Debugging und keine feste Handy-IP nötig — Adressfeld leer lassen.",
@@ -300,6 +301,7 @@
           "read_only_mode": "Nur-Lesen-Modus",
           "companion_wake_sleep": "Companion: Display zum Abfragen wecken, danach schlafen",
           "companion_close_app": "Companion: Auto-App nach jedem Lesen schließen",
+          "companion_allow_lock": "Companion: Ver- und Entriegeln erlauben (EXPERIMENTELL)",
           "client_id_override": "OAuth client_id Override (Power-User)",
           "eu_data_act_auto_kickoff": "EU Data Act: Custom Data Request automatisch anlegen",
           "supplementary_authproxy": "Volkswagen.de-Lesekanal hinzufügen oder aktualisieren (Daten zusammenführen)",
@@ -321,6 +323,7 @@
           "test_cohort": "Hilf mit, VW Group Connect zu verbessern (freiwillige Testgruppe)",
           "vwde_cred_relogin": "Volkswagen.de: bei totgelaufener Web-Sitzung mit gespeichertem Passwort neu anmelden",
           "vweu_device_grant": "VW EU Two-Way hinzufügen — Befehle + Live-Daten (BETA)",
+          "mbb_eudp_command_optin_vins": "VIN für MBB-Fernbefehle freischalten (EXPERIMENTELL)",
           "remove_vweu_twoway": "VW EU Two-Way entfernen (zurück zum vorherigen Kanal)",
           "skoda_official_api_key": "Offizieller Škoda-API-Schlüssel — nutzt die offizielle Hersteller-API als Live-Datenquelle (und Failover)",
           "clear_skoda_official_key": "Gespeicherten offiziellen Škoda-API-Schlüssel löschen (ein neuer wird automatisch erstellt, falls dein Login das unterstützt)",
@@ -342,6 +345,7 @@
           "read_only_mode": "Wenn aktiv: nur Status-Sensoren werden erstellt, keine Schalter/Buttons/Schlösser/Climate die Befehle senden würden. Schützt vor versehentlicher Auslösung und Subscription-zählenden Kommandos.",
           "companion_wake_sleep": "Nur Companion (ADB). Weckt das Display vor jeder Abfrage und legt es danach wieder schlafen, damit ein gesperrtes/schlafendes Handy die App während des Lesens zeigt, ohne den Bildschirm dauerhaft an zu lassen. Standard aus. Nach Änderung neu laden.",
           "companion_close_app": "Nur Companion (ADB). Beendet (schließt) die Auto-App nach jeder Abfrage per Force-Stop, damit der nächste Lesevorgang sie frisch startet, statt einen zwischengespeicherten Screen abzugreifen. Hilft auf Geräten, wo die App ihre Werte zwischen den Lesevorgängen einfriert. Standard aus — ein Kaltstart ist langsamer. Nach Änderung neu laden.",
+          "companion_allow_lock": "Nur Companion (ADB), VW-App 4.12.3 auf Englisch. Standardmäßig aus. Fügt ein Schloss hinzu, das deine S-PIN in die App eintippt. ⚠️ Ist im Feld oben eine S-PIN gespeichert, kann jeder und alles mit Zugriff auf Home Assistant (Personen, Automationen, Sprachassistenten) das Auto ohne Code entriegeln, und die S-PIN steht im Klartext in der Konfiguration und den Backups von Home Assistant. Lass das Feld leer, um jedes Mal gefragt zu werden; die Datenbank von Home Assistant zeichnet den eingetippten Code dann trotzdem auf. Eine abgelehnte S-PIN wird nie erneut eingetippt, weil Volkswagen sie nach mehreren Fehlversuchen sperrt. Nach dem Einschalten neu laden. Das Ausschalten wirkt sofort.",
           "client_id_override": "Power-User Eskapeluke wenn die Community einen frischen OAuth client_id in einer neuen VW Group APK entdeckt bevor unser täglicher Atlas-Builder ihn findet. Paste den vollen UUID@apps_vw-dilab_com String hier rein, dann probiert der Resolver ihn ZUERST bei jedem authenticate, mit allen bestehenden client_ids weiter als Fallback in der Chain. Leer lassen für Default-Verhalten. Format: 8-4-4-4-12 hex Zeichen gefolgt von @apps_vw-dilab_com. Ungültige Werte werden stillschweigend ignoriert.",
           "eu_data_act_auto_kickoff": "Nur relevant wenn die Integration im Read-only EU Data Act Portal-Modus läuft (die Live BFF Strategien sind gescheitert). Wenn AN, prüft der Coordinator beim Start ob pro VIN ein aktiver 15-min Custom Data Request existiert und legt einen an wenn nicht. Der Kickoff impliziert ein 1-Monats Daten-Abo auf deinem Account beim Portal, deshalb hier abschaltbar. Das Portal akzeptiert HÖCHSTENS EINEN aktiven Custom Request pro VIN gleichzeitig. Standard: an — nur abschalten, wenn du den Request lieber selbst im Portal verwaltest.",
           "abrp_enable": "Live-Telemetrie an A Better Routeplanner senden. Benötigt api_key und einen Token pro Fahrzeug. Aus = keine ausgehenden Aufrufe.",
@@ -354,6 +358,7 @@
           "test_cohort": "Standardmäßig aus. Wenn du das einschaltest, darf die Integration experimentelle Abfragen an deinem Auto ausprobieren — etwa den laufenden Versuch, den GPS-Standort für Volkswagen-EU-Fahrzeuge auszulesen — und dir hin und wieder eine wegklickbare Benachrichtigung zeigen, die dich bittet, eine Diagnosedatei zu teilen, damit eine neue Funktion für dein Modell bestätigt werden kann. 5.2.1+: Weder VIN noch GPS, Tokens oder E-Mail sind je enthalten. Ältere Versionen haben die volkswagen.de-Session-Cookies und die Konto-Tokens nicht herausgefiltert, bitte vor dem Anhängen einer Datei aktualisieren. So werden neue Funktionen für dein Auto und für alle freigeschaltet, die dasselbe Modell fahren — und du kannst es jederzeit wieder ausschalten.",
           "vwde_cred_relogin": "Standardmäßig aus. Betrifft nur den Volkswagen.de-Lesekanal. Wenn die stille Sitzungs-Wiederherstellung fehlschlägt, meldet sich die Integration mit dem bereits gespeicherten Passwort neu an, statt dich zu bitten, den Kanal neu hinzuzufügen. Das kann dazu führen, dass Volkswagen höchstens alle 15 Minuten einen E-Mail-Code schickt; wird ein Code verlangt, kann er nicht automatisch eingegeben werden, und du wirst gebeten, den Kanal neu hinzuzufügen.",
           "vweu_device_grant": "Nur Volkswagen, BETA. Fügt Zwei-Wege-Steuerung (Ver-/Entriegeln, Klima, Laden) und Live-CARIAD-Daten hinzu, indem du dich mit deiner Volkswagen ID anmeldest. Volkswagen stellt hier nur ein 1-Stunden-Token aus, deshalb wird dein Passwort gespeichert, um es automatisch zu erneuern — es wird nur an Volkswagens eigenen Login-Server gesendet und nie in Logs oder Diagnose geschrieben. Wenn du lieber kein Passwort speichern möchtest, nutze stattdessen die nur-lesenden Kanäle. Das Anhaken öffnet den Anmeldeschritt.",
+          "mbb_eudp_command_optin_vins": "Nur Volkswagen/Car-Net, EXPERIMENTELL. Bei einem Auto, dessen Dienstliste vom EU-Data-Act-Host kommt, bleiben Fernbefehle, die die S-PIN brauchen, standardmäßig gesperrt — eine falsche S-PIN auf diesem Host kann die Fahrzeug-PIN sperren. Trag hier die VIN deines eigenen Autos ein (mehrere durch Leerzeichen oder Komma getrennt), um S-PIN-Befehle dafür zu erlauben, und nur für ein Auto, das du selbst bestätigen kannst. Das Stoppen ohne S-PIN (Standheizung) ist immer erlaubt und ignoriert dies. Leer lassen, um S-PIN-Befehle gesperrt zu halten.",
           "spritmonitor_setup": "Trägt jeden abgeschlossenen Ladevorgang als Eintrag bei deinem Fahrzeug auf Spritmonitor.de ein. Gesendet wird erst, wenn du in den nächsten Schritten einem Auto ein Spritmonitor-Fahrzeug zuordnest."
         }
       },
@@ -631,6 +636,18 @@
       },
       "battery_12v_current_a": {
         "name": "12V-Batterie Strom"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12V-Batterie Innenwiderstand"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V-Batterie Innenwiderstand Referenzwert"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V-Batterie Leistungszustand"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V-Batterie angelernte Kapazität"
       },
       "outside_humidity_pct": {
         "name": "Außenluftfeuchte"
