@@ -211,13 +211,10 @@ class TestNoBehaviourChangeForOtherBrands:
         assert brand in EXPECTED_KEYS
         assert isinstance(EXPECTED_KEYS[brand], dict)
 
-    def test_porsche_not_in_scout_warner(self) -> None:
-        # Documenting reality: Porsche uses its own parser path
-        # (no scout-warner instrumentation) so it's intentionally
-        # absent from EXPECTED_KEYS. This is NOT a regression — just
-        # a constraint to remember when adding cross-brand entries.
+    def test_porsche_registers_overview(self) -> None:
         from custom_components.vag_connect.cariad._unexpected_keys import (
             EXPECTED_KEYS,
         )
 
-        assert "porsche" not in EXPECTED_KEYS
+        assert "overview" in EXPECTED_KEYS["porsche"]
+        assert "selectivestatus" not in EXPECTED_KEYS["porsche"]
