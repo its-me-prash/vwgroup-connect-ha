@@ -606,6 +606,8 @@ class VehicleData:
     is_charging: bool | None = None
     plug_state: str | None = None
     plug_connected: bool | None = None
+    # Optional current maximum reported during charging, separate from actual power.
+    current_max_charging_power_kw: float | None = None
     charging_power_kw: float | None = None
     charging_rate_kmh: float | None = None
     charge_complete_eta: Any | None = None
