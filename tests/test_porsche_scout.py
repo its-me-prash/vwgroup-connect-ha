@@ -6,7 +6,7 @@ from urllib.parse import unquote
 import pytest
 
 from custom_components.vag_connect.cariad._reporter_pipeline import ensure_unexpected_keys_issue
-from custom_components.vag_connect.cariad._unexpected_keys import detect_unexpected
+from custom_components.vag_connect.cariad._unexpected_keys import _schema_name, detect_unexpected
 from custom_components.vag_connect.cariad.api.porsche import PorscheClient
 from custom_components.vag_connect.coordinator import VagConnectCoordinator
 from custom_components.vag_connect.sensor import ReporterSensor, SENSOR_DESCRIPTIONS
@@ -66,7 +66,7 @@ async def test_repeated_polls_feed_sensor_and_prefilled_repair_once() -> None:
     coord.entry.data = {"brand": "porsche"}
     coord.unexpected_findings = {}
     coord.vehicles = coord.data = {"X": {"vin": "X"}}
-    item = {"key": "CHARGING_RATE", "value": {"chargingPower": 7, "maxChargingPowerkW": 11.55}}
+    item = {"key": "CHARGING_RATE", "value": {"chargingPower": 7, "maxChargingPowerkW": 11.55, "user_1234": True}}
     overview = {"vin": "X", "commands": {"private": 1}, "measurements": [item, item]}
     client = PorscheClient.__new__(PorscheClient)
     client._get = AsyncMock(return_value=overview)
@@ -86,22 +86,45 @@ async def test_repeated_polls_feed_sensor_and_prefilled_repair_once() -> None:
         )
     url = unquote(create.call_args.kwargs["learn_more_url"])
     assert path in url and "<float>" in url
-    assert "private" not in url and "11.55" not in url
+    assert "private" not in url and "11.55" not in url and "user_1234" not in url
 
 
-def test_nested_records_are_deduplicated_and_keep_unusual_schema_names() -> None:
-    items = {"key": "CHARGING_2", "value": {
-        "plug-1": {"AC_current": 3, "newSettingV2": True},
+@pytest.mark.parametrize("key", [
+    "abcd1234-efab5678", "Musterstrasse_12", "lat_47_3769", "lon_8_5417",
+    "WP0-ZZZ99Z-TS39-2124", "vin" + "WP0ZZZ99Z" + "TS3A212B",
+    "user_1234", "vehicle_4321", "user1234", "vehicle4321", "lat", "lng", "lon",
+    "plug-1", "AC_current", "newSettingV2", "address", "vehicleId", "vinNumber",
+    "abcdefabcdefabcd", "naïve", "validName\n", "a" * 65,
+])
+def test_untrusted_keys_and_their_children_never_reach_the_report(key: str) -> None:
+    assert not _schema_name(key)
+    assert _scan({"key": "CHARGING_RATE", "value": {
+        key: "private",
+        "history": [{key: {"child": True}, "safeField": 1}],
+    }}) == {"measurements.CHARGING_RATE.history.safeField": "<int>"}
+
+
+@pytest.mark.parametrize("key", [
+    "CHARGING_2", "USER_1234", "VEHICLE_4321", "LAT_47_3769", "ABCD1234_EFAB5678",
+    "BAD-KEY", "BAD__KEY", "VIN_NUMBER", "USER_ID", "GPS_LOCATION", "A" * 65,
+])
+def test_measurement_keys_also_require_schema_names(key: str) -> None:
+    assert not _scan({"key": key, "value": {"safeField": True}})
+
+
+def test_nested_records_are_deduplicated_and_keep_schema_acronyms() -> None:
+    items = {"key": "CHARGING_INFO", "value": {
+        "plug": {"acCurrent": 3, "newSetting": True},
         "history": [{"amount": 100}, {"amount": 200, "extraField": "redacted"}],
         "GPS_LOCATION": {"details": "private"},
         "nested": {"id_0123456789abcdef": "private", "mail@example.org": "private"},
         "deep": {"a": {"b": {"c": {"d": {"e": {"f": 42}}}}}},
     }}
     assert _scan(items) == {
-        "measurements.CHARGING_2.plug-1.AC_current": "<int>",
-        "measurements.CHARGING_2.plug-1.newSettingV2": "<bool>",
-        "measurements.CHARGING_2.history.amount": "<int>",
-        "measurements.CHARGING_2.history.extraField": "<str>",
+        "measurements.CHARGING_INFO.plug.acCurrent": "<int>",
+        "measurements.CHARGING_INFO.plug.newSetting": "<bool>",
+        "measurements.CHARGING_INFO.history.amount": "<int>",
+        "measurements.CHARGING_INFO.history.extraField": "<str>",
     }
 
 

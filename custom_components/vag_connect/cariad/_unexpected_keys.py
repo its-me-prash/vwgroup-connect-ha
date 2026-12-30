@@ -1726,27 +1726,23 @@ def mask_value(value: Any, *, max_len: int = 80, path_hint: str | None = None) -
 _PROVENANCE_SCOUT = "scout_unexpected_provenance_f4hzl5r8_2026"
 
 
-# Schema names only. Allow versioned keys, acronyms and separators, but
-# never expose arbitrary map keys such as VINs, coordinates or opaque IDs.
-_SCHEMA_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
-_SCHEMA_ID = re.compile(r"\d{5}|[a-fA-F0-9]{16}")
+# Porsche paths leave the integration verbatim. Keep only the two observed
+# naming conventions. Prefer missing a versioned field to publishing an ID.
+_MEASUREMENT_NAME = re.compile(r"[A-Z]+(?:_[A-Z]+)*")
+_SCHEMA_NAME = re.compile(r"[a-z][A-Za-z]*")
 _SCHEMA_PRIVATE = re.compile(
     r"gps|location|destination|position|latitude|longitude|address|password|"
-    r"credential|token|secret|signature|pairing|user[_-]?id|vehicle[_-]?id|^vin$", re.I,
+    r"credential|token|secret|signature|pairing|userid|vehicleid|^vin|^(?:lat|lon|lng)$|"
+    r"[a-f]{16}", re.I,
 )
 
 
-def _schema_name(name: Any) -> bool:
-    if not isinstance(name, str) or not _SCHEMA_NAME.fullmatch(name):
+def _schema_name(name: Any, *, measurement: bool = False) -> bool:
+    """Reject an unsafe path segment before descending into its children."""
+    if not isinstance(name, str) or len(name) > 64:
         return False
-    if _SCHEMA_PRIVATE.search(name) or _SCHEMA_ID.search(name):
-        return False
-    # Mixed-case field names with 17 letters are common. A VIN also
-    # contains a serial number. Match it even next to an underscore.
-    return not any(
-        any(ch.isdigit() for ch in part) and _VIN_RE.fullmatch(part.upper())
-        for part in re.split(r"[_-]", name)
-    )
+    pattern = _MEASUREMENT_NAME if measurement else _SCHEMA_NAME
+    return bool(pattern.fullmatch(name)) and not _SCHEMA_PRIVATE.search(name.replace("_", ""))
 
 
 def _detect_measurements(
@@ -1782,9 +1778,9 @@ def _detect_measurements(
         if not isinstance(flags, dict) or flags.get("isEnabled", True) is not True:
             continue
         key, value = item.get("key"), item.get("value")
-        if not isinstance(key, str) or not key.isupper() or not isinstance(value, dict):
+        if not isinstance(key, str) or not isinstance(value, dict):
             continue
-        if key.startswith(("MDK_", "VTS_", "REMOTE_ACCESS_")) or not _schema_name(key):
+        if key.startswith(("MDK_", "VTS_", "REMOTE_ACCESS_")) or not _schema_name(key, measurement=True):
             continue
         for path, kind in walk(value, key, 0):
             if path in expected or path in seen:
