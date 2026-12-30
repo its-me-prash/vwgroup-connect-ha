@@ -1677,9 +1677,11 @@ class VehicleData:
     charging_location_5_timer_3_time: str | None = None
     charging_location_5_timer_3_weekdays: str | None = None
 
-    # Companion (ADB) only: each timer's days as Home Assistant weekday codes
-    # ("mon,tue,wed,thu,fri") and its Repeat switch, read from the VW app's
-    # timer page. No cloud parser fills these.
+    # Porsche supplies an offset-aware trigger for each dated departure.
+    departure_timer_1_at: str | None = None
+    departure_timer_2_at: str | None = None
+    departure_timer_3_at: str | None = None
+    # Companion and Porsche use comma-separated HA weekday codes.
     departure_timer_1_weekdays: str | None = None
     departure_timer_1_repeat: bool | None = None
     departure_timer_2_weekdays: str | None = None
