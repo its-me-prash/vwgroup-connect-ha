@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from custom_components.vag_connect.binary_sensor import VagSourceConnectivitySensor
 from custom_components.vag_connect.const import CONF_STRATEGY, STRATEGY_COMPANION_ADB
 from custom_components.vag_connect.coordinator import VagConnectCoordinator
 
@@ -80,3 +81,56 @@ def test_health_not_yet_probed_keeps_field_count_behaviour() -> None:
     st = coord._compute_channel_status(VIN, _DATA)[TOKEN]
     assert st["active"] is True
     assert st["active_values"] == 32
+
+
+# ── the entity STATE, not just the coordinator (donjo3 re-confirmed on 5.17.0) ──
+# #2831 made the active/last_active ATTRIBUTES reflect the phone link, but the
+# binary_sensor's on/off STATE still read `armed`, which stays True while the
+# add-on is configured — so the sensor kept showing "Connected" with the phone
+# asleep. The companion channel now carries a `connected` verdict and the sensor
+# reads it; cloud channels keep the armed semantics.
+
+def _sensor(token: str, channel_status: dict) -> VagSourceConnectivitySensor:
+    s = VagSourceConnectivitySensor.__new__(VagSourceConnectivitySensor)
+    s._token = token
+    s._vin = VIN
+    s.coordinator = SimpleNamespace(data={VIN: {"channel_status": channel_status}})
+    return s
+
+
+def test_sensor_off_when_phone_disconnected() -> None:
+    # armed True (add-on configured) but connected False → state must be OFF, not
+    # the frozen "Connected" donjo3 kept seeing.
+    s = _sensor(TOKEN, {TOKEN: {"armed": True, "active": False, "connected": False}})
+    assert s.is_on is False
+
+
+def test_sensor_on_when_phone_connected() -> None:
+    s = _sensor(TOKEN, {TOKEN: {"armed": True, "active": True, "connected": True}})
+    assert s.is_on is True
+
+
+def test_sensor_cloud_channel_still_uses_armed() -> None:
+    # a cloud channel has no `connected` key → armed semantics unchanged.
+    s = _sensor("skoda", {"skoda": {"armed": True, "active": False}})
+    assert s.is_on is True
+
+
+def test_sensor_unknown_when_channel_gone() -> None:
+    assert _sensor(TOKEN, {}).is_on is None
+
+
+def test_coordinator_to_sensor_disconnected_reads_off() -> None:
+    # End-to-end: the coordinator's channel_status feeds the sensor. A disconnected
+    # add-on must surface as the entity being OFF, not just as standby attributes.
+    coord = _companion_coord({"connected": False, "connection_phase": "waiting"})
+    cs = coord._compute_channel_status(VIN, _DATA)
+    assert cs[TOKEN]["connected"] is False
+    assert _sensor(TOKEN, cs).is_on is False
+
+
+def test_coordinator_to_sensor_connected_reads_on() -> None:
+    coord = _companion_coord({"connected": True})
+    cs = coord._compute_channel_status(VIN, _DATA)
+    assert cs[TOKEN]["connected"] is True
+    assert _sensor(TOKEN, cs).is_on is True

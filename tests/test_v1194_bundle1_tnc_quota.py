@@ -214,8 +214,11 @@ class TestQuotaRepairIssue:
             assert args[2] == "abc_quota_low"
 
     def test_quota_low_no_limit_pct_unknown(self):
-        """Some endpoints may send X-RateLimit-Remaining without
-        X-RateLimit-Limit — pct goes to '?', no division by zero."""
+        """Some endpoints send X-RateLimit-Remaining without X-RateLimit-Limit.
+        The description always references {limit} and {pct}, so both MUST be
+        present (as '?') — leaving them out made HA render a translation error
+        instead of the Repair text. (The old test asserted they were absent,
+        which codified exactly that bug.)"""
         from custom_components.vag_connect import repairs
         with patch(
             "custom_components.vag_connect.repairs.ir.async_create_issue"
@@ -227,5 +230,48 @@ class TestQuotaRepairIssue:
             kwargs = mock_create.call_args[1]
             placeholders = kwargs["translation_placeholders"]
             assert placeholders["remaining"] == "50"
-            assert "limit" not in placeholders
-            assert "pct" not in placeholders
+            assert placeholders["limit"] == "?"
+            assert placeholders["pct"] == "?"
+
+    def test_quota_low_zero_limit_no_zero_division(self):
+        # limit 0 is falsy → pct stays '?' and never divides by zero.
+        from custom_components.vag_connect import repairs
+        with patch(
+            "custom_components.vag_connect.repairs.ir.async_create_issue"
+        ) as mock_create:
+            repairs.raise_issue_quota_low(
+                MagicMock(), entry_id="abc", remaining=50, limit=0,
+            )
+            placeholders = mock_create.call_args[1]["translation_placeholders"]
+            assert placeholders["limit"] == "0"
+            assert placeholders["pct"] == "?"
+
+    def test_quota_description_placeholders_all_supplied_when_limit_missing(self):
+        """Every {name} in the quota_low / quota_critical descriptions must be in
+        the placeholders even when limit is None — the actual cause of the
+        frontend translation error (#465). Checks the real strings.json text."""
+        import json
+        import re
+        from pathlib import Path
+
+        from custom_components.vag_connect import repairs
+
+        strings = json.loads(
+            (Path(repairs.__file__).parent / "strings.json").read_text("utf-8")
+        )
+        issues = strings["issues"]
+        for critical, key in ((False, "quota_low"), (True, "quota_critical")):
+            needed = set()
+            for field in ("title", "description"):
+                needed |= set(re.findall(r"\{(\w+)\}", issues[key][field]))
+            with patch(
+                "custom_components.vag_connect.repairs.ir.async_create_issue"
+            ) as mock_create:
+                repairs.raise_issue_quota_low(
+                    MagicMock(), entry_id="abc",
+                    remaining=50, limit=None, critical=critical,
+                )
+                supplied = set(
+                    mock_create.call_args[1]["translation_placeholders"]
+                )
+            assert needed <= supplied, f"{key}: missing {needed - supplied}"

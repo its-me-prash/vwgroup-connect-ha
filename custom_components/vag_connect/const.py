@@ -66,6 +66,9 @@ CONF_COMPANION_WAKE_SLEEP        = "companion_wake_sleep"
 # relaunch (slower, and can re-hit the app's backend sync), so a user opts in
 # only after confirming the freeze on their own device.
 CONF_COMPANION_CLOSE_APP         = "companion_close_app"
+# Lock and unlock through the app. Off by default: with a stored S-PIN, whoever can use Home
+# Assistant can open the car without a code.
+CONF_COMPANION_ALLOW_LOCK        = "companion_allow_lock"
 # v2.27.0 (#968) — route the companion channel through the ADB Bridge add-on
 # instead of talking ADB to the phone directly. Android 11+ wireless debugging
 # needs TLS + pairing, which the pure-python transport cannot do, so a modern
@@ -157,6 +160,14 @@ CONF_MBB_COMMANDS_BLOCKED_REASON = "mbb_commands_blocked_reason"  # str: see abo
 # 2026-08 — this keeps a two-way Audi commandable if VW ever does the same. Reuses
 # the CONF_MBB_COMMAND_TOKENS / _CLIENT_ID / _VINS storage (same durable bearer).
 CONF_MBB_COMMAND_FALLBACK     = "mbb_command_fallback"     # bool: MBB armed as BFF-refusal fallback?
+# #2837 / #1766 / #2835 — per-car opt-in for the EU-DP MBB S-PIN command path.
+# A car whose operationList came from the EU-DP host (mal-3a) keeps its S-PIN
+# commands refused (a wrong S-PIN on that host, confirmed beyond one car for
+# nobody, can lock the vehicle PIN) until the OWNER opts their own VIN in here.
+# Empty default = nobody opted in. The coordinator threads the VIN set onto the
+# command client's ``mbb_eudp_command_optin_vins``; the gate reads it. A no-S-PIN
+# command (e.g. rheating stop) is never gated and ignores this. Set via Options.
+CONF_MBB_EUDP_COMMAND_OPTIN_VINS = "mbb_eudp_command_optin_vins"  # VIN(s): opted in for S-PIN on mal-3a
 # 2026-08 — VW EU Two-Way (modern CARIAD BFF) via device-grant client 650d46ca.
 # Its 1h Bearer is BFF-whitelisted for reads+commands (the surface vw_eu.py
 # drives), unlike the DAG-dead app client / read-only portal client. Because the

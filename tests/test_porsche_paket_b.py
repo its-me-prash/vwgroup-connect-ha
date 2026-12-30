@@ -24,7 +24,8 @@ Shapes from My Porsche 21.26.46:
 """
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -70,6 +71,41 @@ def _departures_client(entries: list[dict]) -> PorscheClient:
     ]})
     c._command = AsyncMock()
     return c
+
+
+class TestDepartureRead:
+    @pytest.mark.asyncio
+    async def test_preserves_vehicle_clock_and_maps_by_id(self):
+        second = _departure(2, True, "2026-11-19T00:15:00+01:00")
+        second["id"] = "2"
+        data = await _status([_m("DEPARTURES", {"list": [
+            second,
+            _departure(1, False, "2026-07-19T17:30:00+02:00"),
+        ]})])
+        assert data.departure_timer_2_enabled is True
+        assert data.departure_timer_2_time == "00:15"
+        assert data.departure_timer_1_enabled is False
+        assert data.departure_timer_1_time == "17:30"
+        assert data.departure_timer_3_time is None
+
+    @pytest.mark.asyncio
+    async def test_ignores_disabled_measurement(self):
+        entry = _departure(1, True, "2026-11-19T07:30:00+01:00")
+        data = await _status([_m("DEPARTURES", {"list": [entry]}, enabled=False)])
+        assert data.departure_timer_1_time is None
+        assert data.departure_timer_1_enabled is False
+
+    @pytest.mark.asyncio
+    async def test_bad_entries_do_not_hide_other_timers(self):
+        data = await _status([_m("DEPARTURES", {"list": [
+            None, {}, _departure(4, True, "2026-11-19T06:00:00Z"),
+            {"id": 1, "isEnabled": "false", "triggerDateTimeWithOffset": "bad"},
+            _departure(3, True, "2026-11-19T07:30:00Z"),
+        ]})])
+        assert data.departure_timer_1_enabled is False
+        assert data.departure_timer_1_time is None
+        assert data.departure_timer_3_time == "07:30"
+        assert data.departure_timer_3_enabled is True
 
 
 class TestDepartureTimer:
@@ -263,6 +299,49 @@ class TestAcLimitSlider:
         assert "max_charge_current" in keys
 
 
+class TestChargeTargetTime:
+    @pytest.mark.asyncio
+    async def test_sensor_reports_the_same_instant(self) -> None:
+        from custom_components.vag_connect.sensor import SENSOR_DESCRIPTIONS, VagConnectSensor
+
+        d = await _status([_m("CHARGING_SUMMARY", {
+            "status": "CHARGING", "targetDateTimeWithOffset": "2027-05-04T18:45:00+02:00",
+        })])
+        coord = MagicMock()
+        coord.data = coord.vehicles = {_VIN: d.to_dict()}
+        desc = next(item for item in SENSOR_DESCRIPTIONS if item.key == "charge_target_time")
+        sensor = VagConnectSensor(coord, _VIN, desc)
+        assert sensor.native_value == datetime.fromisoformat("2027-05-04T16:45:00+00:00")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status, timestamp", [
+        ("CHARGING", "2027-01-15T17:45:00+01:00"),
+        ("CHARGING_AC", "2026-07-10T18:30:00Z"),
+        ("CHARGING_DC", "2026-07-10T18:30:00+02:00"),
+    ])
+    async def test_preserves_vehicle_eta(self, status: str, timestamp: str) -> None:
+        d = await _status([_m("CHARGING_SUMMARY", {
+            "status": status, "targetSoC": 80, "showTimestamp": True,
+            "targetDateTimeWithOffset": timestamp,
+        })])
+        assert d.charge_target_time == timestamp
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("override", [
+        {"showTimestamp": False}, {"status": "NOT_PLUGGED"},
+        {"status": "CHARGING_PAUSED"}, {"targetDateTimeWithOffset": None},
+        {"targetDateTimeWithOffset": "1970-01-01T00:00:00Z"},
+        {"targetDateTimeWithOffset": "2027-01-15T17:45:00"},
+        {"targetDateTimeWithOffset": "invalid"}, {"targetDateTimeWithOffset": 42},
+    ])
+    async def test_ignores_unusable_eta(self, override: dict) -> None:
+        d = await _status([_m("CHARGING_SUMMARY", {
+            "status": "CHARGING", "targetDateTimeWithOffset": "2027-01-15T17:45:00+01:00",
+            **override,
+        })])
+        assert d.charge_target_time is None
+
+
 class TestChargingReason:
     @pytest.mark.asyncio
     async def test_error_comes_first(self) -> None:
@@ -310,3 +389,40 @@ class TestPlainStatusRead:
         params = c._get.await_args.kwargs["params"]
         assert all(name != "wakeUpJob" for name, _ in params)
         assert ("mf", "MILEAGE") in params
+
+
+@pytest.mark.asyncio
+async def test_calendar_departures_by_date_and_weekday(monkeypatch):
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+    from homeassistant.util import dt as dt_util
+    from custom_components.vag_connect.calendar import VagChargingScheduleCalendar
+
+    tz = ZoneInfo("Europe/Berlin")
+    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", tz)
+    single = _departure(1, True, "2026-10-25T09:30:00+01:00")
+    single.pop("repeatOn")
+    weekly = _departure(2, True, "2026-10-23T07:15:00+02:00")
+    disabled = _departure(3, False, "2026-10-25T07:00:00+01:00")
+    data = await _status([_m("DEPARTURES", {"list": [single, weekly, disabled]})])
+    assert data.departure_timer_2_weekdays == "mon,fri"
+    assert data.departure_timer_1_repeat is False
+    cal = VagChargingScheduleCalendar.__new__(VagChargingScheduleCalendar)
+    cal._vin = _VIN
+    cal.coordinator = SimpleNamespace(data={_VIN: data.to_dict()})
+    start = datetime(2026, 10, 19, tzinfo=tz)
+    end = datetime(2026, 11, 1, tzinfo=tz)
+    events = await cal.async_get_events(None, start, end)
+    assert {e.summary for e in events} == {"Departure timer 1", "Departure timer 2"}
+    assert sorted(e.start.astimezone(tz).isoformat() for e in events) == [
+        "2026-10-23T07:15:00+02:00",
+        "2026-10-25T09:30:00+01:00",
+        "2026-10-26T07:15:00+01:00",
+        "2026-10-30T07:15:00+01:00",
+    ]
+    monkeypatch.setattr(dt_util, "now", lambda: start)
+    assert cal.event.start == datetime(2026, 10, 23, 7, 15, tzinfo=tz)
+    boundary = datetime(2026, 10, 25, 9, 30, tzinfo=tz)
+    assert not cal._events_between(boundary - timedelta(hours=1), boundary)
+    assert not cal._events_between(boundary + timedelta(minutes=15), boundary + timedelta(hours=1))

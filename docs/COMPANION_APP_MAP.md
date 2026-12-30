@@ -375,7 +375,7 @@ conditioning (21 → 22 → 21 °C), a departure timer on and off, climate at un
 automatic window heating, and both front zones. What differs from 4.8.1 on this car:
 
 - After Save, the Air Conditioning Settings page can show the old value for
-  several seconds (once still after 13 s), so the check reopens it up to five times.
+  several seconds (once still after 13 s), so the check reopens it up to twice.
 - With the automatic window heating off, the mode row above *Settings* on the
   Air Conditioning sheet is clickable too. Neither row has an id.
 - The Departure times list has two timers.

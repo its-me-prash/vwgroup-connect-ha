@@ -166,6 +166,7 @@
           "adb_host": "Puhelimen osoite verkossasi, esim. 192.168.1.42.",
           "adb_port": "Yleensä 5555, kun ADB toimii Wi-Fin yli.",
           "vin": "Sovelluksessa näkyvän auton 17-merkkinen VIN.",
+          "spin": "Käytetään vain, jos sallit lukituksen asetuksissa. ⚠️ Se tallennetaan selväkielisenä Home Assistantin asetuksiin ja varmuuskopioihin, ja auton lukitus voidaan silloin avata Home Assistantista ilman koodia. Jätä tyhjäksi, jos haluat, että koodi kysytään joka kerta.",
           "companion_use_addon": "Valitse tämä Android 11:tä tai uudempaa puhelinta varten, joka tarjoaa vain langattoman virheenkorjauksen. Syötä sitten yllä LISÄOSAN osoite puhelimen osoitteen sijaan.",
           "companion_addon_token": "Required for new add-on connections. Set the same api_token in the add-on. The bridge uses plain HTTP; use a trusted network.",
           "companion_use_relay": "Valitse tämä, jos puhelimessa on companion-agenttisovellus. Silloin puhelin soittaa Home Assistantille: ADB:tä, langatonta vianjäljitystä tai kiinteää IP-osoitetta ei tarvita — jätä osoitekenttä tyhjäksi.",
@@ -296,6 +297,7 @@
           "read_only_mode": "Vain luku -tila",
           "companion_wake_sleep": "Companion: herätä näyttö kyselyn ajaksi, nukuta sen jälkeen",
           "companion_close_app": "Companion: sulje auton sovellus jokaisen luennan jälkeen",
+          "companion_allow_lock": "Companion: salli lukitus ja avaus (KOKEELLINEN)",
           "force_ppe_climate": "Audi PPE/PPC -ilmastoinnin runko (Q6/A6 e-tron, RS e-tron GT Facelift, A3 2024+ PHEV)",
           "enable_push_mqtt": "Skoda push-päivitykset (MQTT, KOKEELLINEN)",
           "enable_push_fcm": "CUPRA/SEAT push-päivitykset (FCM, KOKEELLINEN)",
@@ -321,6 +323,7 @@
           "test_cohort": "Auta parantamaan VW Group Connectia (vapaaehtoinen testiryhmä)",
           "vwde_cred_relogin": "Volkswagen.de: kirjaudu uudelleen tallennetulla salasanalla, kun verkkoistunto vanhenee",
           "vweu_device_grant": "Lisää VW EU Two-Way — komennot + live-lukemat (BETA)",
+          "mbb_eudp_command_optin_vins": "Salli VIN MBB-etäkomennoille (KOKEELLINEN)",
           "remove_vweu_twoway": "Poista VW EU Two-Way (palaa edelliseen kanavaan)",
           "skoda_official_api_key": "Virallinen Škoda-API-avain — lisää valmistajan virallisen API:n live-tietolähteeksi (ja vikasietona)",
           "clear_skoda_official_key": "Tyhjennä tallennettu virallinen Škoda-API-avain (uusi luodaan automaattisesti, jos kirjautumisesi tukee sitä)",
@@ -338,6 +341,7 @@
           "read_only_mode": "Käytössä ollessaan vain tilanantureita luodaan — ei kytkimiä, painikkeita, lukkoja, ilmastointia tai liukusäätimiä, jotka lähettävät komentoja. Hyödyllinen, jos haluat ajoneuvon telemetrian ilman tahattoman toiminnan riskiä. Lataa integraatio uudelleen vaihdon jälkeen.",
           "companion_wake_sleep": "Vain Companion (ADB). Herättää puhelimen näytön ennen jokaista kyselyä ja nukuttaa sen jälkeen, jotta lukittu tai nukkuva puhelin näyttää sovelluksen luvun ajan ilman, että näyttö jää pysyvästi päälle. Oletuksena pois päältä. Lataa uudelleen vaihdon jälkeen.",
           "companion_close_app": "Vain Companion (ADB). Pysäyttää (sulkee) auton sovelluksen pakotetusti jokaisen kyselyn jälkeen, jotta seuraava luenta käynnistää sen uudelleen puhtaalta pöydältä eikä lue välimuistiin jäänyttä näyttöä. Auttaa laitteissa, joissa sovellus jäädyttää arvonsa luentojen välillä. Oletuksena pois — kylmäkäynnistys on hitaampi. Lataa uudelleen muutoksen jälkeen.",
+          "companion_allow_lock": "Vain Companion (ADB), VW-sovellus 4.12.3 englanniksi. Oletuksena pois päältä. Lisää lukon, joka kirjoittaa S-PIN-koodisi sovellukseen. ⚠️ Jos yllä olevaan kenttään on tallennettu S-PIN, kaikki, joilla on pääsy Home Assistantiin (ihmiset, automaatiot, puheavustajat), voivat avata auton lukituksen ilman koodia, ja S-PIN on selväkielisenä Home Assistantin asetuksissa ja varmuuskopioissa. Jätä kenttä tyhjäksi, jos haluat, että koodi kysytään joka kerta; Home Assistantin tietokanta tallentaa silti kirjoittamasi koodin. Hylättyä S-PIN-koodia ei koskaan kirjoiteta uudelleen, koska Volkswagen lukitsee sen usean väärän yrityksen jälkeen. Lataa uudelleen käyttöönoton jälkeen. Poistaminen käytöstä vaikuttaa heti.",
           "force_ppe_climate": "Vain Audi. Pakottaa uuden PPE/PPC-rungon muodon ilmastoinnin käynnistyksessä. Ota käyttöön vain, jos omistat Q6 e-tronin, A6 e-tronin, RS e-tron GT Faceliftin tai A3 2024+ PHEV:n — muutoin ilmastoinnin käynnistys palauttaa 400. Lataa integraatio uudelleen vaihdon jälkeen.",
           "enable_push_mqtt": "KOKEELLINEN: vain Skoda. Ottaa käyttöön reaaliaikaiset MQTT-push-päivitykset Skodan mysmob-taustajärjestelmästä (vaatii aiomqtt + firebase-messaging Python-paketit — tällä hetkellä lazy-imported, ei esiasennettu). Perustusvaihe versiossa v1.18.0; live-aktivointi odottaa yhteisötestaajien validointia. Jos push ei ole saatavilla, integraatio palautuu hiljaisesti kyselyyn. Lataa integraatio uudelleen vaihdon jälkeen.",
           "enable_push_fcm": "KOKEELLINEN: vain CUPRA/SEAT. Ottaa käyttöön reaaliaikaisen Firebase Cloud Messaging -pushin OLA-taustajärjestelmästä (vaatii firebase-messaging Python-paketin — sama lazy-import kuin v1.18.0 Skoda MQTT -kytkimessä). Perustusvaihe versiossa v1.19.0; live-aktivointi odottaa yhteisötestaajien validointia. Jos push ei ole saatavilla, integraatio palautuu hiljaisesti kyselyyn. Lataa integraatio uudelleen vaihdon jälkeen.",
@@ -354,6 +358,7 @@
           "test_cohort": "Oletuksena pois päältä. Kun otat tämän käyttöön, integraatio saa tehdä autoosi kokeellisia lukupyyntöjä — kuten parhaillaan käynnissä olevaa yritystä hakea GPS-sijainti Volkswagenin EU-autoille — ja näyttää silloin tällöin suljettavan ilmoituksen, jossa sinua pyydetään jakamaan diagnostiikkatiedosto, jotta uusi ominaisuus voidaan varmistaa juuri sinun automallillesi. 5.2.1+: mukana ei koskaan ole VIN-tunnusta, GPS-sijaintia, tokeneita eikä sähköpostia. Juuri näin uudet ominaisuudet avautuvat sekä sinun autoosi että kaikille muille samaa mallia ajaville, ja voit halutessasi kytkeä sen milloin tahansa takaisin pois päältä.",
           "vwde_cred_relogin": "Oletuksena pois päältä. Vaikuttaa vain Volkswagen.de-lukukanavaan. Kun istunnon hiljainen jatkaminen epäonnistuu, integraatio kirjautuu uudelleen jo tallentamallasi salasanalla sen sijaan, että pyytäisi lisäämään kanavan uudelleen. Tämä voi saada Volkswagenin lähettämään enintään yhden sähköpostikoodin 15 minuutin välein; jos koodia vaaditaan, sitä ei voi syöttää automaattisesti, ja sinua pyydetään lisäämään kanava uudelleen.",
           "vweu_device_grant": "Vain Volkswagen, BETA. Lisää kaksisuuntaisen ohjauksen (lukitus/avaus, ilmastointi, lataus) ja live-CARIAD-lukemat kirjautumalla Volkswagen ID -tunnuksellasi. Volkswagen myöntää tätä kautta vain 1 tunnin tunnisteen, joten salasanasi tallennetaan sen automaattista uusimista varten — se lähetetään vain Volkswagenin omalle kirjautumispalvelimelle eikä sitä koskaan kirjata lokeihin tai diagnostiikkaan. Jos et halua tallentaa salasanaa, käytä sen sijaan vain luku -kanavia. Tämän rastittaminen avaa kirjautumisvaiheen.",
+          "mbb_eudp_command_optin_vins": "Vain Volkswagen/Car-Net, KOKEELLINEN. Autolla, jonka palveluluettelo tulee EU Data Act -palvelimelta, S-PIN:iä vaativat etäkomennot pysyvät oletuksena estettyinä — väärä S-PIN tällä palvelimella voi lukita ajoneuvon PIN-koodin. Syötä tähän oman autosi VIN (erota useampi välilyönnein tai pilkuin), jotta sallit sille S-PIN-komennot, ja vain autolle, jonka voit itse vahvistaa. Pysäytyskomento, joka ei vaadi S-PIN:iä, ei koskaan esty ja jättää tämän huomiotta. Jätä tyhjäksi pitääksesi S-PIN-komennot estettyinä.",
           "spritmonitor_setup": "Kirjaa jokaisen päättyneen latauksen merkinnäksi ajoneuvosi lokiin Spritmonitor.de-palvelussa. Mitään ei lähetetä, ennen kuin valitset seuraavissa vaiheissa autolle Spritmonitor-ajoneuvon."
         }
       },
@@ -631,6 +636,18 @@
       },
       "battery_12v_current_a": {
         "name": "12 V akun virta"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12 V akun sisäinen vastus"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12 V akun sisäisen vastuksen vertailuarvo"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12 V akun tehokunto"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12 V akun opetettu kapasiteetti"
       },
       "outside_humidity_pct": {
         "name": "Ulkoilman kosteus"

@@ -166,6 +166,7 @@
           "adb_host": "La dirección del teléfono en tu red, p. ej. 192.168.1.42.",
           "adb_port": "Normalmente 5555 para ADB por Wi-Fi.",
           "vin": "El VIN de 17 caracteres del coche que se muestra en la aplicación.",
+          "spin": "Solo se usa si permites el bloqueo en las opciones. ⚠️ Se guarda en texto sin cifrar en la configuración y las copias de seguridad de Home Assistant, y el coche se puede desbloquear entonces sin código desde Home Assistant. Déjalo vacío para que se te pida cada vez.",
           "companion_use_addon": "Marca esta opción para un teléfono con Android 11 o posterior, que solo ofrece depuración inalámbrica. Luego introduce arriba la dirección del COMPLEMENTO en lugar de la del teléfono.",
           "companion_addon_token": "Required for new add-on connections. Set the same api_token in the add-on. The bridge uses plain HTTP; use a trusted network.",
           "companion_use_relay": "Marque esta casilla si el teléfono ejecuta la app de agente. Entonces es el teléfono el que llama a Home Assistant: no hacen falta ADB, depuración inalámbrica ni IP fija — deje la dirección vacía.",
@@ -296,6 +297,7 @@
           "read_only_mode": "Modo solo lectura",
           "companion_wake_sleep": "Companion: despertar la pantalla para consultar y apagarla después",
           "companion_close_app": "Companion: cerrar la app del coche tras cada lectura",
+          "companion_allow_lock": "Companion: permitir bloquear y desbloquear (EXPERIMENTAL)",
           "force_ppe_climate": "Climatización PPE/PPC Audi (Q6/A6 e-tron, RS e-tron GT Facelift, A3 2024+ PHEV)",
           "enable_push_mqtt": "Actualizaciones push de Skoda (MQTT, EXPERIMENTAL)",
           "enable_push_fcm": "Actualizaciones push de CUPRA/SEAT (FCM, EXPERIMENTAL)",
@@ -321,6 +323,7 @@
           "test_cohort": "Ayuda a mejorar VW Group Connect (grupo de pruebas voluntario)",
           "vwde_cred_relogin": "Volkswagen.de: volver a iniciar sesión con la contraseña guardada cuando caduque la sesión web",
           "vweu_device_grant": "Añadir VW EU bidireccional — comandos + lecturas en vivo (BETA)",
+          "mbb_eudp_command_optin_vins": "Habilitar un VIN para los comandos remotos MBB (EXPERIMENTAL)",
           "remove_vweu_twoway": "Eliminar VW EU bidireccional (volver al canal anterior)",
           "skoda_official_api_key": "Clave API oficial de Škoda — añade la API oficial del fabricante como fuente de datos en vivo (y conmutación por error)",
           "clear_skoda_official_key": "Borrar la clave API oficial de Škoda guardada (se crea una nueva automáticamente si tu inicio de sesión lo permite)",
@@ -338,6 +341,7 @@
           "read_only_mode": "Cuando está activado, solo se crean sensores de estado — sin interruptores, botones, cerraduras, clima o deslizadores que envíen comandos. Útil si quieres telemetría del vehículo sin riesgo de actuación accidental. Recarga la integración tras activar.",
           "companion_wake_sleep": "Solo para Companion (ADB). Despierta la pantalla del teléfono antes de cada consulta y la vuelve a apagar después, para que un teléfono bloqueado o en reposo muestre la app durante la lectura sin dejar la pantalla encendida de forma permanente. Desactivado por defecto. Recarga tras cambiarlo.",
           "companion_close_app": "Solo Companion (ADB). Fuerza el cierre de la app del coche tras cada sondeo, para que la siguiente lectura la reinicie desde cero en lugar de leer una pantalla en caché. Útil en dispositivos donde la app congela sus valores entre lecturas. Desactivado por defecto — un reinicio en frío es más lento. Recarga tras cambiarlo.",
+          "companion_allow_lock": "Solo Companion (ADB), app de VW 4.12.3 en inglés. Desactivado por defecto. Añade una cerradura que escribe tu S-PIN en la app. ⚠️ Si hay un S-PIN guardado en el campo de arriba, cualquier persona o sistema que pueda usar Home Assistant (usuarios, automatizaciones, asistentes de voz) puede desbloquear el coche sin código, y el S-PIN queda en texto sin cifrar en la configuración y las copias de seguridad de Home Assistant. Deja el campo vacío para que se te pida cada vez; la base de datos de Home Assistant registra igualmente el código que escribes. Un S-PIN rechazado nunca se vuelve a escribir, porque Volkswagen lo bloquea tras varios intentos fallidos. Recarga después de activarlo. Al desactivarlo, el efecto es inmediato.",
           "force_ppe_climate": "Solo para Audi. Fuerza el nuevo formato PPE/PPC al iniciar la climatización. Activar solo si posees Q6 e-tron, A6 e-tron, RS e-tron GT Facelift o A3 2024+ PHEV — de lo contrario la API responde 400. Recarga la integración tras activar.",
           "enable_push_mqtt": "EXPERIMENTAL: solo Skoda. Habilita el push MQTT en tiempo real desde el backend mysmob de Skoda (requiere los paquetes de Python aiomqtt + firebase-messaging, actualmente importados de forma diferida, no preinstalados). Fase de base en la v1.18.0; la activación en vivo está pendiente de la validación de los probadores de la comunidad. Si el push no está disponible, la integración recurre silenciosamente al sondeo. Recarga la integración después de cambiar esta opción.",
           "enable_push_fcm": "EXPERIMENTAL: solo CUPRA/SEAT. Habilita el push de Firebase Cloud Messaging en tiempo real desde el backend OLA (requiere el paquete de Python firebase-messaging, la misma importación diferida que la opción de MQTT de Skoda de la v1.18.0). Fase de base en la v1.19.0; la activación en vivo está pendiente de la validación de los probadores de la comunidad. Si el push no está disponible, la integración recurre silenciosamente al sondeo. Recarga la integración después de cambiar esta opción.",
@@ -354,6 +358,7 @@
           "test_cohort": "Desactivado de forma predeterminada. Actívalo para permitir que la integración pruebe lecturas experimentales en tu coche —como el intento en curso de recuperar la ubicación GPS de los Volkswagen de la UE— y para que, de vez en cuando, te muestre una notificación que puedes descartar pidiéndote que compartas un archivo de diagnóstico con el que confirmar una nueva función para tu modelo. 5.2.1+: nunca se incluye el VIN, el GPS, tokens ni tu correo electrónico. Así es como se desbloquean nuevas funciones para tu coche y para todos los que conducen el mismo modelo, y puedes volver a desactivarlo cuando quieras.",
           "vwde_cred_relogin": "Desactivado de forma predeterminada. Solo afecta al canal de lectura de Volkswagen.de. Cuando la reanudación silenciosa de la sesión falla, la integración vuelve a iniciar sesión con la contraseña que ya guardaste en lugar de pedirte que vuelvas a añadir el canal. Esto puede hacer que Volkswagen envíe como máximo un código por correo electrónico cada 15 minutos; si se requiere un código, no se puede introducir automáticamente, por lo que se te pedirá que vuelvas a añadir el canal.",
           "vweu_device_grant": "Solo Volkswagen, BETA. Añade control bidireccional (bloqueo/desbloqueo, climatización, carga) y lecturas CARIAD en vivo iniciando sesión con tu Volkswagen ID. Aquí Volkswagen solo emite un token de 1 hora, así que tu contraseña se almacena para renovarlo automáticamente — solo se envía al propio servidor de inicio de sesión de Volkswagen y nunca se escribe en los registros ni en los diagnósticos. Si prefieres no almacenar una contraseña, usa los canales de solo lectura en su lugar. Al marcar esta casilla se abre el paso de inicio de sesión.",
+          "mbb_eudp_command_optin_vins": "Solo Volkswagen/Car-Net, EXPERIMENTAL. En un coche cuya lista de servicios procede del host de la EU Data Act, los comandos remotos que necesitan el S-PIN permanecen bloqueados de forma predeterminada — un S-PIN incorrecto en ese host puede bloquear el PIN del vehículo. Introduce aquí el VIN de tu propio coche (separa varios con espacios o comas) para permitir los comandos con S-PIN, y solo para un coche que puedas confirmar tú mismo. El comando de parada que no necesita S-PIN nunca se bloquea e ignora esta opción. Déjalo vacío para mantener bloqueados los comandos con S-PIN.",
           "spritmonitor_setup": "Anota cada sesión de carga terminada como una entrada en el registro de tu vehículo en Spritmonitor.de. No se envía nada hasta que elijas un vehículo de Spritmonitor para un coche en los pasos siguientes."
         }
       },
@@ -625,6 +630,18 @@
       },
       "battery_12v_current_a": {
         "name": "Corriente de la batería de 12 V"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "Resistencia interna de la batería de 12 V"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "Resistencia interna de referencia de la batería de 12 V"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "Salud de potencia de la batería de 12 V"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "Capacidad aprendida de la batería de 12 V"
       },
       "outside_humidity_pct": {
         "name": "Humedad exterior"

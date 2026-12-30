@@ -7,13 +7,12 @@ Two read-only calendars per vehicle:
   climate ETAs (timed events, hours-to-days horizon).
 - ``service`` — service / oil / brake due dates (all-day events, months horizon).
 
-Departure timers are stored as a bare ``HH:MM`` wall-clock time with no weekday
-mask (the mask only exists on the write service, never read back), so an enabled
-timer is projected onto every day in the requested range — honest over-generation
-we document rather than guessing weekdays.
+Dated departures use their trigger and optional weekday schedule. Timers
+with only a wall-clock time retain the daily projection.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -27,6 +26,8 @@ from .coordinator import VagConnectCoordinator
 from .entity_base import VagConnectEntity, register_dynamic_spawner
 
 _BLOCK = timedelta(minutes=15)  # non-zero duration for instant/timer events
+
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 _CHARGE_FIELDS = (
     "departure_timer_1_time", "departure_timer_2_time", "departure_timer_3_time",
@@ -53,6 +54,51 @@ def _parse_dt(val: Any) -> datetime | None:
     except ValueError:
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=dt_util.UTC)
+
+
+def _departure_end(instant: datetime) -> datetime:
+    """Keep 15 elapsed minutes unless HA would reject a backwards wall clock."""
+    tz = dt_util.DEFAULT_TIME_ZONE
+    finish = instant + _BLOCK
+    # HA validates the duration after converting both endpoints to local time.
+    # Clip the display block just before a fold without moving the departure.
+    if finish.astimezone(tz) < instant.astimezone(tz):
+        offset = instant.astimezone(tz).utcoffset()
+        while finish.astimezone(tz).utcoffset() != offset:
+            finish = finish.replace(second=0, microsecond=0) - timedelta(microseconds=1)
+    return finish
+
+
+def _dated_departures(
+    trigger: datetime, weekdays: set[str], start: datetime, end: datetime | None,
+) -> Iterator[tuple[datetime, datetime]]:
+    """Yield overlapping UTC intervals. An empty weekday set means one occurrence."""
+    first = trigger.astimezone(dt_util.UTC)
+    lower = start.astimezone(dt_util.UTC)
+    if not weekdays:
+        finish = _departure_end(first)
+        if lower < finish and (end is None or first < end):
+            yield first, finish
+        return
+
+    tz = dt_util.DEFAULT_TIME_ZONE
+    anchor = first.astimezone(tz)
+    day = max(anchor.date(), (lower - _BLOCK).astimezone(tz).date())
+    # Without a range end we only need the next occurrence of this weekly timer.
+    last = end.astimezone(tz).date() if end else day + timedelta(days=8)
+    while day <= last:
+        if _DAYS[day.weekday()] in weekdays:
+            # Preserve the exact first instant, including the second fall-back hour.
+            # Later dates use the first fold. A spring gap rolls forward by the gap.
+            instant = first if day == anchor.date() else datetime.combine(
+                day, anchor.time().replace(fold=0), tz,
+            ).astimezone(dt_util.UTC)
+            finish = _departure_end(instant)
+            if lower < finish and (end is None or instant < end):
+                yield instant, finish
+                if end is None:
+                    return
+        day += timedelta(days=1)
 
 
 def _parse_date(val: Any) -> date | None:
@@ -144,7 +190,8 @@ class VagChargingScheduleCalendar(VagConnectEntity, CalendarEntity):
     def __init__(self, coordinator: VagConnectCoordinator, vin: str) -> None:
         super().__init__(coordinator, vin, "charging_schedule")
 
-    def _events_between(self, start: datetime, end: datetime) -> list[CalendarEvent]:
+    def _events_between(self, start: datetime, end: datetime | None) -> list[CalendarEvent]:
+        """Collect overlapping events, or the next candidates when end is open."""
         v = self._vehicle
         events: list[CalendarEvent] = []
 
@@ -153,7 +200,7 @@ class VagChargingScheduleCalendar(VagConnectEntity, CalendarEntity):
         cfin = _parse_dt(v.get("next_charge_timer_finish_at"))
         if cstart is not None:
             cend = cfin if (cfin and cfin > cstart) else cstart + _BLOCK
-            if cstart < end and cend > start:
+            if (end is None or cstart < end) and cend > start:
                 events.append(CalendarEvent(
                     start=cstart, end=cend, summary="Charging (scheduled)",
                     uid=f"{self._vin}-chargewindow"))
@@ -164,17 +211,28 @@ class VagChargingScheduleCalendar(VagConnectEntity, CalendarEntity):
             ("climate_ready_at", "Cabin ready", "climateready"),
         ):
             t = _parse_dt(v.get(field))
-            if t is not None and t < end and t + _BLOCK > start:
+            if t is not None and (end is None or t < end) and t + _BLOCK > start:
                 events.append(CalendarEvent(
                     start=t, end=t + _BLOCK, summary=summary,
                     uid=f"{self._vin}-{uid}"))
 
-        # Departure timers — project the HH:MM wall-clock onto every day in range
-        # (no weekday mask is read back, so daily projection is the honest choice).
         tz = dt_util.DEFAULT_TIME_ZONE
         for n in (1, 2, 3):
             if not v.get(f"departure_timer_{n}_enabled"):
                 continue
+            trigger = _parse_dt(v.get(f"departure_timer_{n}_at"))
+            if trigger is not None:
+                weekdays = set()
+                if v.get(f"departure_timer_{n}_repeat"):
+                    weekdays = set((v.get(f"departure_timer_{n}_weekdays") or "").split(","))
+                for instant, finish in _dated_departures(trigger, weekdays, start, end):
+                    day = instant.astimezone(tz).date()
+                    events.append(CalendarEvent(
+                        start=instant, end=finish, summary=f"Departure timer {n}",
+                        uid=f"{self._vin}-departure{n}-{day.isoformat()}"))
+                continue
+
+            # Time-only timers retain the daily projection.
             raw = v.get(f"departure_timer_{n}_time")
             if not isinstance(raw, str) or ":" not in raw:
                 continue
@@ -183,11 +241,11 @@ class VagChargingScheduleCalendar(VagConnectEntity, CalendarEntity):
             except ValueError:
                 continue
             day = start.astimezone(tz).date()
-            last = end.astimezone(tz).date()
+            last = end.astimezone(tz).date() if end else day + timedelta(days=1)
             while day <= last:
                 s = datetime(day.year, day.month, day.day, hh, mm, tzinfo=tz)
                 e = s + _BLOCK
-                if s < end and e > start:
+                if (end is None or s < end) and e > start:
                     events.append(CalendarEvent(
                         start=s, end=e, summary=f"Departure timer {n}",
                         uid=f"{self._vin}-departure{n}-{day.isoformat()}"))
@@ -198,13 +256,18 @@ class VagChargingScheduleCalendar(VagConnectEntity, CalendarEntity):
     @property
     def event(self) -> CalendarEvent | None:
         now = dt_util.now()
-        # A 3-day forward window is plenty to find the next timer/ETA cheaply.
-        upcoming = [
-            e for e in self._events_between(now - _BLOCK, now + timedelta(days=3))
-            if e.end > now
-        ]
-        upcoming.sort(key=lambda e: e.start)
-        return upcoming[0] if upcoming else None
+        # Dated departures can be weeks away. Compare them with all known
+        # charge windows and ETAs, keeping the legacy horizon for time-only cars.
+        v = self._vehicle
+        dated = any(
+            v.get(f"departure_timer_{n}_enabled") and v.get(f"departure_timer_{n}_at")
+            for n in (1, 2, 3)
+        )
+        if dated:
+            events = self._events_between(now, None)
+        else:
+            events = self._events_between(now - _BLOCK, now + timedelta(days=3))
+        return min((e for e in events if e.end > now), key=lambda e: e.start, default=None)
 
     async def async_get_events(
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime,  # noqa: ARG002

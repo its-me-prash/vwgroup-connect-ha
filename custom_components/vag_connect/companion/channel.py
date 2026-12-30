@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Literal
+from typing import AsyncIterator, Callable, Iterator, Literal
 
 from ..const import COMPANION_NAV_MAX_AGE_S
 
@@ -112,6 +114,14 @@ from .charging_locations import (
     settings_icon,
 )
 from .app_sync import find_sync_button
+from .doors import (
+    SPIN_RE,
+    doors_locked_on,
+    find_door_slider,
+    find_vehicle_row,
+    has_entry_field,
+    spin_page_locks,
+)
 from .sync_time import find_sync_line
 from .charge_target import (
     ChargeTargetRow,
@@ -162,7 +172,7 @@ _SLIDER_TRIES = 3                  # charge-limit taps, each read back, before
                                    # giving up without saving
 _SLIDER_READS = 3                  # dumps per slider tap to see it redrawn
 _SAVE_POLLS = 15                   # dumps to wait for the app to confirm a save
-_SAVED_READS = 6                   # looks at Climate Settings for a saved value
+_SAVED_READS = 3                   # looks at Climate Settings for a saved value
 _SYNC_SCROLLS = 3                  # swipes down vehicle Settings to reach
                                    # "Synchronise now" (one is enough on 4.3.2)
 _SCREEN_TRIES = 5                  # dumps to wait for the screen a tap should
@@ -183,12 +193,30 @@ _WALK_NO_TILE_S = 6 * 3600         # re-read a trip walk this often while the
 _WALK_SETTLE_S = 10 * 60           # new car data counts once the sync time has
                                    # stood still this long: the car is parked
 
+_OVERVIEW_ONLY = "overview"        # no page has this name, so the read after a
+                                   # command that saw its own result opens none
+
+_DOORS_WAIT_S = 150.0              # for the car to confirm a lock command; it once
+                                   # took over a minute
+_DOORS_POLL_S = 0.5
+_SPIN_LOOKS = 7                    # dumps that may still show the S-PIN page after
+                                   # typing before it counts as refused
 
 _LIMIT_REASON = (
     "the car refused the request: its daily request budget is used up (the app "
     "says too many requests were sent to the vehicle). Start the car to reset it; "
     "commands are paused until then, or until you press Reset companion connection"
 )
+
+
+def gap_reason(since: float) -> str:
+    """Why a command ``since`` seconds after the last one is refused, and when it will work."""
+    return (
+        f"wait {math.ceil(_WRITE_MIN_INTERVAL_S - since)} s and try again: a command was sent "
+        f"{int(since)}s ago; the companion channel keeps at least "
+        f"{int(_WRITE_MIN_INTERVAL_S)}s between commands so it never looks like abuse to the "
+        "backend"
+    )
 
 
 class CompanionWriteBlocked(RuntimeError):
@@ -377,6 +405,7 @@ class CompanionChannel:
         # opted-in paths.
         self._nav_only: set[str] = set()
         self._screen_lock = _ScreenLock()
+        self._commands_waiting = 0  # running or waiting for the screen
         self._app_strings: dict[str, set[str]] = {}
         # Trip-card families a full Driving data sweep found; None until one ran.
         # Swept again daily, so a card the app adds later is found.
@@ -826,7 +855,10 @@ class CompanionChannel:
         Successful values are cached and re-applied on later polls.
         """
         only, self._nav_only = self._nav_only, set()
-        walk_all, self._walk_all_next = self._walk_all_next, False
+        walk_all = self._walk_all_next and not only
+        if not only:  # a command's readback leaves a requested full read for the next one
+            self._walk_all_next = False
+
         def wanted(nav: NavReadSelector) -> bool:
             if not self._nav_allowed(nav):
                 return False  # this path's own opt-in is off
@@ -842,6 +874,9 @@ class CompanionChannel:
         navs = list(self._preset.nav_reads)
         index = 0
         while index < len(navs):
+            if self._commands_waiting:
+                self._leave_unread(navs[index:], only, walk_all)
+                break
             nav = navs[index]
             index += 1
             if not wanted(nav):
@@ -856,22 +891,38 @@ class CompanionChannel:
             ):
                 group.append(navs[index])
                 index += 1
-            await self._read_nav_group(group, fields)
+            unread = await self._read_nav_group(group, fields)
+            if unread:
+                self._leave_unread(unread, only, walk_all)
+
+    def _leave_unread(
+        self, navs: list[NavReadSelector], only: set[str], walk_all: bool
+    ) -> None:
+        """Skip pages because a command waits; they keep their last values and read times.
+
+        Pages of an earlier command's readback, or of a requested full read, are read by a
+        later read. The others are due again on the next poll.
+        """
+        self._nav_only |= {nav.name for nav in navs} & only
+        self._walk_all_next = self._walk_all_next or walk_all
 
     async def _read_nav_group(
         self, group: list[NavReadSelector], fields: dict[str, object]
-    ) -> None:
+    ) -> list[NavReadSelector]:
         """Walk to each detail of ``group`` in turn, reading as it goes.
 
         Each member's path extends the previous one's, so the walk only taps
-        the steps the previous screen has not already reached.
+        the steps the previous screen has not already reached. Returns the members
+        it skipped because a command waits for the screen.
         """
         walked = 0
         reached = group[0]
         here: list[UiNode] | None = None
         done = 0
         try:
-            for nav in group:
+            for position, nav in enumerate(group):
+                if position and self._commands_waiting:
+                    return group[position:]
                 if nav.name == "parking_position":
                     detail, taps = await self._walk_to_detail(
                         nav.path[done:], here, agree_opt_in=nav.opt_in
@@ -921,6 +972,7 @@ class CompanionChannel:
                 await self._return_to_overview(min(walked, reached.back_presses), back_only=True)
             else:
                 await self._return_to_overview(min(walked, reached.back_presses))
+        return []
 
     def walk_details_next_read(self) -> None:
         """Have the next read walk every opted-in detail, gated or not."""
@@ -1709,9 +1761,25 @@ class CompanionChannel:
 
     # -- write ----------------------------------------------------------------
 
+    @contextmanager
+    def command_first(self) -> Iterator[None]:
+        """Have a read that is under way stop after its current page."""
+        self._commands_waiting += 1
+        try:
+            yield
+        finally:
+            self._commands_waiting -= 1
+
+    @asynccontextmanager
+    async def _command_screen(self) -> AsyncIterator[None]:
+        """Hold the screen for one command, ahead of the rest of a read."""
+        with self.command_first():
+            async with self._screen_lock:
+                yield
+
     async def do_action(self, action: str) -> None:
         """Keep polling from moving the screen during a command."""
-        async with self._screen_lock:
+        async with self._command_screen():
             await self._do_action_serialized(action)
 
     async def _do_action_serialized(self, action: str) -> None:
@@ -1812,7 +1880,7 @@ class CompanionChannel:
         and the change counts only once the app leaves edit mode with the new
         value on screen.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             return await self._set_charge_target_serialized(snap_target(target))
 
     async def _set_charge_target_serialized(self, target: int) -> int:
@@ -1860,6 +1928,8 @@ class CompanionChannel:
             await self._await_charge_target_saved(target)
             self._nav_cache["target_soc"] = target
             self._nav_read_at["target_soc"] = self._wall()
+            # The app showed the saved limit, so the next read needs no page for it.
+            self._nav_only.add(_OVERVIEW_ONLY)
             return target
         except (CompanionWriteBlocked, CompanionTransportError) as err:
             if unsaved_from is not None and not await self._discard_charge_target(unsaved_from):
@@ -1981,6 +2051,104 @@ class CompanionChannel:
             "the app did not confirm saving the charge limit; check it in the app"
         )
 
+    async def set_doors_locked(
+        self, locked: bool, spin: str, confirmed: Callable[[], None] | None = None
+    ) -> None:
+        """Lock or unlock the doors; returns once the app shows the new state.
+
+        ``confirmed`` runs as soon as it does, before the walk back. Nothing reaches the car
+        before the S-PIN is typed, and it is typed once: VW blocks an S-PIN after several
+        wrong tries. It is never logged, and no message raised here contains it.
+        """
+        if not SPIN_RE.fullmatch(spin or ""):
+            raise CompanionWriteBlocked("the S-PIN needs four digits; nothing was sent")
+        if not getattr(self._t, "can_type", True):
+            raise CompanionWriteBlocked(
+                "this connection to the phone cannot type the S-PIN; nothing was sent"
+            )
+        async with self._screen_lock:
+            await self._set_doors_locked_serialized(locked, spin, confirmed)
+
+    async def _set_doors_locked_serialized(
+        self, locked: bool, spin: str, confirmed: Callable[[], None] | None
+    ) -> None:
+        _spec, nodes = await self._command_gate("lock_doors" if locked else "unlock_doors")
+        row = find_vehicle_row(nodes)
+        if row is None or row.tap_point is None:
+            raise CompanionWriteBlocked(
+                "could not find the Vehicle row on the overview (locking needs the app in "
+                "English); nothing was sent"
+            )
+        if doors_locked_on(nodes) is locked:
+            self._nav_only.add(_OVERVIEW_ONLY)
+            return  # nothing to change, nothing sent
+        home = False
+        typed = False
+        try:
+            await self._t.tap(*row.tap_point)
+            nodes = await self._await_screen(lambda n: find_door_slider(n) is not None)
+            self._stop_on_limit(nodes)
+            slider = find_door_slider(nodes)
+            if slider is None:
+                raise CompanionWriteBlocked("could not find the lock slider; nothing was sent")
+            if slider.locked is locked:
+                return
+            await self._t.swipe(*slider.start, *slider.end, 600)
+            nodes = await self._await_screen(lambda n: spin_page_locks(n) is not None)
+            self._stop_on_limit(nodes)
+            if spin_page_locks(nodes) is not locked:
+                raise CompanionWriteBlocked(
+                    "the app did not ask for the S-PIN for this command; nothing was sent"
+                )
+            self._stamp_write()
+            typed = True
+            await self._t.shell(f"input text {spin}")
+            home = await self._await_doors(locked)
+            self._nav_only.add(_OVERVIEW_ONLY)
+            if confirmed is not None:
+                confirmed()
+        except CompanionTransportError as err:
+            tail = "check whether the car is locked" if typed else "nothing was sent"
+            raise CompanionWriteBlocked(f"{err}; {tail}") from err
+        finally:
+            if not home:
+                await self._return_to_overview(4)
+
+    def _stop_on_limit(self, nodes: list[UiNode]) -> None:
+        if self._limit_on_screen(nodes):
+            self._trip_rate_limit()
+            raise CompanionWriteBlocked(_LIMIT_REASON)
+
+    async def _await_doors(self, locked: bool) -> bool:
+        """Wait, without tapping, until the app shows the wanted door state.
+
+        Returns whether it shows it on the overview.
+        """
+        until = self._now() + _DOORS_WAIT_S
+        spin_looks = 0
+        while self._now() < until:
+            await asyncio.sleep(_DOORS_POLL_S)
+            try:
+                nodes = parse_ui_dump(await self._t.dump_ui())
+            except CompanionTransportError:
+                # The app animates while the car works, and a moving screen
+                # gives no dump; a dropped connection gets one new try.
+                await self._reconnect_for_cleanup()
+                continue
+            self._stop_on_limit(nodes)
+            if doors_locked_on(nodes) is locked:
+                return find_vehicle_row(nodes) is not None
+            spin_looks += has_entry_field(nodes)
+            if spin_looks >= _SPIN_LOOKS:
+                raise CompanionWriteBlocked(
+                    "the app still asks for the S-PIN, so it was probably wrong; it was not "
+                    "typed again. Check it in the app before the next try"
+                )
+        raise CompanionWriteBlocked(
+            f"the app did not confirm that the car is {'locked' if locked else 'unlocked'}; "
+            "check the car"
+        )
+
     async def set_climate_setting(self, key: str, enabled: bool) -> bool:
         """Switch one Climate Settings value and save it; True when it changed.
 
@@ -1992,7 +2160,7 @@ class CompanionChannel:
         Nothing is ever left staged: an abort un-stages a switch it tapped and
         leaves the page without Save, which keeps what was saved.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             return await self._set_climate_setting_serialized(key, bool(enabled))
 
     async def _set_climate_setting_serialized(self, key: str, enabled: bool) -> bool:
@@ -2252,7 +2420,7 @@ class CompanionChannel:
         a page edit leaves it on; an edit with ``enabled=False`` would need a
         second request straight after the first and is refused.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             await self._set_departure_timer_serialized(slot, enabled, time, weekdays, repeat)
 
     async def _set_departure_timer_serialized(
@@ -2816,7 +2984,7 @@ class CompanionChannel:
         minimum gap between commands). Returns True when the app started a sync,
         False when one was already running and nothing was tapped.
         """
-        async with self._screen_lock:
+        async with self._command_screen():
             return await self._sync_vehicle_serialized()
 
     async def _sync_vehicle_serialized(self) -> bool:
@@ -2968,11 +3136,7 @@ class CompanionChannel:
         if self._last_write_at is not None:
             since = self._now() - self._last_write_at
             if since < _WRITE_MIN_INTERVAL_S:
-                raise CompanionWriteBlocked(
-                    f"a command was sent {int(since)}s ago; the companion "
-                    f"channel keeps at least {int(_WRITE_MIN_INTERVAL_S)}s between "
-                    "commands so it never looks like abuse to the backend"
-                )
+                raise CompanionWriteBlocked(gap_reason(since))
         try:
             if not self._t.connected:
                 await self._t.connect()

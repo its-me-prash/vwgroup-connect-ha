@@ -166,6 +166,7 @@
           "adb_host": "Het adres van de telefoon in je netwerk, bijv. 192.168.1.42.",
           "adb_port": "Meestal 5555 voor ADB via Wi-Fi.",
           "vin": "Het VIN van 17 tekens van de auto die in de app wordt getoond.",
+          "spin": "Wordt alleen gebruikt als je vergrendelen toestaat in de opties. ⚠️ De S-PIN wordt als leesbare tekst opgeslagen in de configuratie en back-ups van Home Assistant, en de auto kan dan zonder code vanuit Home Assistant worden ontgrendeld. Laat leeg om er elke keer om gevraagd te worden.",
           "companion_use_addon": "Vink dit aan voor een telefoon met Android 11 of nieuwer, die alleen draadloos debuggen biedt. Voer dan hierboven het adres van de ADD-ON in in plaats van dat van de telefoon.",
           "companion_addon_token": "Required for new add-on connections. Set the same api_token in the add-on. The bridge uses plain HTTP; use a trusted network.",
           "companion_use_relay": "Vink dit aan als de telefoon de companion-agent-app draait. De telefoon belt dan Home Assistant, dus ADB, draadloos debuggen en een vast IP zijn niet nodig — laat het adresveld leeg.",
@@ -296,6 +297,7 @@
           "read_only_mode": "Alleen-lezen modus",
           "companion_wake_sleep": "Companion: scherm wekken om op te halen, daarna weer in slaap",
           "companion_close_app": "Companion: auto-app na elke uitlezing sluiten",
+          "companion_allow_lock": "Companion: vergrendelen en ontgrendelen toestaan (EXPERIMENTEEL)",
           "force_ppe_climate": "Audi PPE/PPC klimaat-body (Q6/A6 e-tron, RS e-tron GT Facelift, A3 2024+ PHEV)",
           "enable_push_mqtt": "Skoda push-updates (MQTT, EXPERIMENTEEL)",
           "enable_push_fcm": "CUPRA/SEAT push-updates (FCM, EXPERIMENTEEL)",
@@ -321,6 +323,7 @@
           "test_cohort": "Help VW Group Connect verbeteren (opt-in testgroep)",
           "vwde_cred_relogin": "Volkswagen.de: opnieuw inloggen met het opgeslagen wachtwoord als de websessie verloopt",
           "vweu_device_grant": "VW EU Two-Way toevoegen — commando's + live uitlezingen (BÈTA)",
+          "mbb_eudp_command_optin_vins": "Een VIN toelaten voor MBB-afstandscommando's (EXPERIMENTEEL)",
           "remove_vweu_twoway": "VW EU Two-Way verwijderen (terug naar het vorige kanaal)",
           "skoda_official_api_key": "Officiële Škoda API-sleutel — voegt de officiële fabrikant-API toe als live databron (en failover)",
           "clear_skoda_official_key": "Wis de opgeslagen officiële Škoda API-sleutel (er wordt automatisch een nieuwe aangemaakt als je login dit ondersteunt)",
@@ -338,6 +341,7 @@
           "read_only_mode": "Indien ingeschakeld worden alleen statussensoren aangemaakt — geen schakelaars, knoppen, sloten, klimaat of schuifregelaars die commando's verzenden. Handig als je voertuigtelemetrie wilt zonder risico op onbedoelde bediening. Herlaad de integratie na inschakelen.",
           "companion_wake_sleep": "Alleen voor Companion (ADB). Wekt het scherm van de telefoon vóór elke opvraging en laat het daarna weer slapen, zodat een vergrendelde of slapende telefoon de app toont tijdens het lezen zonder het scherm permanent aan te laten staan. Standaard uit. Herlaad de integratie na het wijzigen.",
           "companion_close_app": "Alleen Companion (ADB). Stopt (sluit) de auto-app na elke uitlezing geforceerd, zodat de volgende uitlezing hem vers opstart in plaats van een in cache achtergebleven scherm te lezen. Nuttig op toestellen waar de app zijn waarden tussen uitlezingen bevriest. Standaard uit — een koude herstart is trager. Herlaad na wijziging.",
+          "companion_allow_lock": "Alleen Companion (ADB), VW-app 4.12.3 in het Engels. Standaard uit. Voegt een slot toe dat je S-PIN in de app intypt. ⚠️ Als hierboven een S-PIN is opgeslagen, kan iedereen en alles met toegang tot Home Assistant (personen, automatiseringen, spraakassistenten) de auto zonder code ontgrendelen, en staat de S-PIN als leesbare tekst in de configuratie en back-ups van Home Assistant. Laat het veld leeg om er elke keer om gevraagd te worden; de database van Home Assistant legt de ingetypte code dan nog steeds vast. Een geweigerde S-PIN wordt nooit opnieuw ingetypt, omdat Volkswagen die na meerdere foute pogingen blokkeert. Herlaad na het inschakelen. Uitschakelen werkt meteen.",
           "force_ppe_climate": "Alleen voor Audi. Forceert het nieuwe PPE/PPC body-formaat bij klimaat-start. Alleen inschakelen als je een Q6 e-tron, A6 e-tron, RS e-tron GT Facelift of A3 2024+ PHEV bezit — anders geeft de API 400 terug. Integratie herladen na inschakelen.",
           "enable_push_mqtt": "EXPERIMENTEEL: alleen Skoda. Schakelt realtime MQTT-push van de Skoda mysmob-backend in (vereist de Python-pakketten aiomqtt + firebase-messaging — momenteel lazy-imported, niet vooraf geïnstalleerd). Basisfase in v1.18.0; live-activering wacht op validatie door community-testers. Als push niet beschikbaar is, valt de integratie stilletjes terug op polling. Herlaad de integratie na het wijzigen.",
           "enable_push_fcm": "EXPERIMENTEEL: alleen CUPRA/SEAT. Schakelt realtime Firebase Cloud Messaging-push van de OLA-backend in (vereist het Python-pakket firebase-messaging — dezelfde lazy-import als de Skoda MQTT-schakelaar in v1.18.0). Basisfase in v1.19.0; live-activering wacht op validatie door community-testers. Als push niet beschikbaar is, valt de integratie stilletjes terug op polling. Herlaad de integratie na het wijzigen.",
@@ -354,6 +358,7 @@
           "test_cohort": "Standaard uitgeschakeld. Zet dit aan om de integratie experimenteel gegevens van je auto te laten uitlezen — zoals de lopende poging om de GPS-locatie van Volkswagen EU-auto's terug te halen — en af en toe een melding te tonen die je kunt wegklikken, met de vraag of je een diagnosebestand wilt delen zodat een nieuwe functie voor jouw model bevestigd kan worden. 5.2.1+: er zit nooit een VIN, GPS, token of e-mailadres in. Zo worden nieuwe functies ontgrendeld voor jouw auto en voor iedereen die hetzelfde model rijdt — en je kunt het op elk moment weer uitzetten.",
           "vwde_cred_relogin": "Standaard uit. Heeft alleen invloed op het Volkswagen.de-leeskanaal. Als het stille hervatten van de sessie mislukt, logt de integratie opnieuw in met het wachtwoord dat je al hebt opgeslagen in plaats van je te vragen het kanaal opnieuw toe te voegen. Hierdoor kan Volkswagen hooguit eens per 15 minuten een e-mailcode sturen; als er een code nodig is, kan die niet automatisch worden ingevoerd en wordt je gevraagd het kanaal opnieuw toe te voegen.",
           "vweu_device_grant": "Alleen Volkswagen, BÈTA. Voegt tweerichtingsbediening (vergrendelen/ontgrendelen, klimaat, laden) en live CARIAD-uitlezingen toe door je aan te melden met je Volkswagen ID. Volkswagen geeft hier maar een token van 1 uur af, dus je wachtwoord wordt opgeslagen om het automatisch te vernieuwen — het wordt alleen naar de eigen loginserver van Volkswagen verzonden en nooit vastgelegd in logboeken of diagnose. Wil je liever geen wachtwoord opslaan, gebruik dan de alleen-lezen kanalen. Dit aanvinken opent de aanmeldstap.",
+          "mbb_eudp_command_optin_vins": "Alleen Volkswagen/Car-Net, EXPERIMENTEEL. Bij een auto waarvan de servicelijst van de EU Data Act-server komt, blijven afstandscommando's die de S-PIN nodig hebben standaard geblokkeerd — een verkeerde S-PIN op die server kan de voertuig-PIN blokkeren. Vul hier de VIN van je eigen auto in (meerdere gescheiden door spaties of komma's) om S-PIN-commando's ervoor toe te staan, en alleen voor een auto die je zelf kunt bevestigen. Het stopcommando dat geen S-PIN nodig heeft, wordt nooit geblokkeerd en negeert dit. Laat leeg om S-PIN-commando's geblokkeerd te houden.",
           "spritmonitor_setup": "Legt elke afgeronde laadsessie vast als invoer in het logboek van je voertuig op Spritmonitor.de. Er wordt niets verzonden tot je in de volgende stappen een Spritmonitor-voertuig voor een auto kiest."
         }
       },
@@ -625,6 +630,18 @@
       },
       "battery_12v_current_a": {
         "name": "12V-accu stroom"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12V-accu interne weerstand"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V-accu interne weerstand referentiewaarde"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V-accu vermogensgezondheid"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V-accu aangeleerde capaciteit"
       },
       "outside_humidity_pct": {
         "name": "Luchtvochtigheid buiten"

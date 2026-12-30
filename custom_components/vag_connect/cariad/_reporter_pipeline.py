@@ -324,6 +324,37 @@ def _safe_model(model: str | None, *, vin: str | None = None) -> str | None:
 # ---------------------------------------------------------------------------
 
 
+_SCOUT_LABELS = ("auto-scout",)
+
+
+def _scout_title(count: int, brand: str, model: str | None) -> str:
+    safe_model = _safe_model(model)
+    brand_model = f"{brand} {safe_model}" if safe_model else brand
+    return f"[Vehicle Data Scout] {count} new field(s) on {brand_model}"
+
+
+def _compact_findings(findings: list[UnexpectedField]) -> list[str]:
+    """Group paths by endpoint and parent, keeping each already-masked sample."""
+    def cell(text: str) -> str:
+        # Keep arbitrary field names and samples inside the Markdown fence.
+        return " ".join(text.splitlines()).replace("`", "'")
+
+    groups: dict[str, dict[str, list[str]]] = {}
+    for finding in findings:
+        parent, _, name = finding.path.rpartition(".")
+        fields = groups.setdefault(finding.endpoint, {}).setdefault(parent, [])
+        fields.append(f"{cell(name)} {cell(finding.sample_masked or '')}".rstrip())
+
+    lines = ["Fields and masked samples by endpoint", "", "```"]
+    for endpoint, parents in groups.items():
+        lines.append(f"[{cell(endpoint)}]")
+        for parent, items in parents.items():
+            prefix = f"{cell(parent)}: " if parent else ""
+            lines.append(prefix + ", ".join(items))
+    lines.append("```")
+    return lines
+
+
 def build_unexpected_keys_report(
     findings: Iterable[UnexpectedField],
     *,
@@ -339,7 +370,7 @@ def build_unexpected_keys_report(
     glance:
 
     - context block (brand / model / model year / firmware / version)
-    - one row per finding (path, masked sample, endpoint, first seen)
+    - one row per finding, grouped by endpoint and path if the link would be truncated
     - a privacy note at the bottom so the reporter knows what was stripped
 
     The output is intentionally short and table-friendly — Facebook /
@@ -367,6 +398,7 @@ def build_unexpected_keys_report(
         f"- **Reported at:** `{datetime.now(tz=timezone.utc).isoformat(timespec='seconds')}`"
     )
     lines.append("")
+    table_start = len(lines)
     # b1/A3 — annotate each finding with the official EU Data Act spec name
     # when the path identifies a known field UUID. Turns an opaque UUID into a
     # human field name in the bug report (and is the same dictionary the raw
@@ -384,6 +416,7 @@ def build_unexpected_keys_report(
         endpoint = (f.endpoint or "").replace("|", "\\|")
         first_seen = f.first_seen_at or ""
         lines.append(f"| `{path}` | {spec} | `{sample}` | `{endpoint}` | {first_seen} |")
+    table_end = len(lines)
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -398,6 +431,17 @@ def build_unexpected_keys_report(
         "userIDs/JWTs/emails stripped. No raw API response is included. "
         "A file you attach yourself is not covered by this: a portal export is named with your full VIN, so rename it first if you would rather not publish it._"
     )
+    body = "\n".join(lines)
+    title = _scout_title(len(findings_list), brand, model)
+    if (
+        len(body) <= _GITHUB_BODY_MAX
+        and len(_issue_url(title, body, _REPO_URL, _SCOUT_LABELS)) <= _GITHUB_URL_MAX
+    ):
+        return body
+
+    # Keep the header and privacy note. The URL builder still enforces both
+    # limits if even the compact representation is too large.
+    lines[table_start:table_end] = _compact_findings(findings_list)
     return "\n".join(lines)
 
 
@@ -478,6 +522,15 @@ def build_error_report(
 # ---------------------------------------------------------------------------
 
 
+def _issue_url(title: str, body: str, repo_url: str, labels: tuple[str, ...]) -> str:
+    """Encode the complete issue link before applying either size limit."""
+    params = [("title", title), ("body", body)]
+    if labels:
+        params.append(("labels", ",".join(labels)))
+    qs = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
+    return f"{repo_url.rstrip('/')}/issues/new?{qs}"
+
+
 def github_issue_url(
     title: str,
     body: str,
@@ -510,11 +563,7 @@ def github_issue_url(
     )
 
     def _build(text: str) -> str:
-        params: list[tuple[str, str]] = [("title", title), ("body", text)]
-        if labels:
-            params.append(("labels", ",".join(labels)))
-        qs = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
-        return f"{repo_url.rstrip('/')}/issues/new?{qs}"
+        return _issue_url(title, text, repo_url, labels)
 
     truncated = len(body) > body_max
     if truncated:
@@ -599,10 +648,8 @@ def ensure_unexpected_keys_issue(
         firmware=firmware,
         integration_version=integration_version,
     )
-    safe_model = _safe_model(model)
-    brand_model = f"{brand} {safe_model}" if safe_model else brand
     url = github_issue_url(
-        f"[Vehicle Data Scout] {len(findings_list)} new field(s) on {brand_model}",
+        _scout_title(len(findings_list), brand, model),
         body,
         # auto-scout is the label that EXISTS (scout_report.yml declares it, and
         # it is applied server-side when the form is used); the old
@@ -611,7 +658,7 @@ def ensure_unexpected_keys_issue(
         # drops ?labels= for reporters without triage rights, so the real
         # backstop is .github/workflows/scout-labeler.yml (title-based); this
         # pre-fill just gets it right for maintainers.
-        labels=("auto-scout",),
+        labels=_SCOUT_LABELS,
     )
 
     ir.async_create_issue(

@@ -1395,8 +1395,8 @@ class VehicleData:
     # `battery_state_report.charge_target_time`: ISO-8601 timestamp the
     # pack is expected to reach its charge target (charging analog of
     # ``climatisation_ready_at``). ``max_number_users``: seat/account
-    # capacity of the vehicle profile (diagnostic). Both portal-only,
-    # brand-restricted via _DATA_PRESENT_REQUIRED in sensor.py.
+    # capacity of the vehicle profile (diagnostic). My Porsche also
+    # supplies charge_target_time via CHARGING_SUMMARY.
     charge_target_time: str | None = None
     max_number_users: int | None = None
 
@@ -1677,9 +1677,11 @@ class VehicleData:
     charging_location_5_timer_3_time: str | None = None
     charging_location_5_timer_3_weekdays: str | None = None
 
-    # Companion (ADB) only: each timer's days as Home Assistant weekday codes
-    # ("mon,tue,wed,thu,fri") and its Repeat switch, read from the VW app's
-    # timer page. No cloud parser fills these.
+    # Porsche supplies an offset-aware trigger for each dated departure.
+    departure_timer_1_at: str | None = None
+    departure_timer_2_at: str | None = None
+    departure_timer_3_at: str | None = None
+    # Companion and Porsche use comma-separated HA weekday codes.
     departure_timer_1_weekdays: str | None = None
     departure_timer_1_repeat: bool | None = None
     departure_timer_2_weekdays: str | None = None
@@ -1715,6 +1717,14 @@ class VehicleData:
     battery_12v_temperature_c: float | None = None
     battery_12v_health_pct: int | None = None
     battery_12v_current_a: float | None = None
+    # #2840 — also from DID 0x2AF7: the actual internal resistance and its
+    # reference value, the power-based aging figure (the health above is the
+    # capacity-based one) and the taught-in capacity. [Inference] The meaning of
+    # the reference and the taught-in value is read from the parameter names.
+    battery_12v_resistance_mohm: float | None = None
+    battery_12v_resistance_reference_mohm: float | None = None
+    battery_12v_power_health_pct: int | None = None
+    battery_12v_taught_capacity_ah: float | None = None
 
     # v1.11.0 (#91 closure) — Vehicle lights status.
     # ``lights_on`` is the safe aggregate ("any light on?"); created

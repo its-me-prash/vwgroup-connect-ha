@@ -1601,6 +1601,50 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         entity_registry_enabled_default=False,
         suggested_display_precision=3,
     ),
+    VagSensorDescription(
+        key="battery_12v_resistance_mohm",
+        translation_key="battery_12v_resistance_mohm",
+        data_key="battery_12v_resistance_mohm",
+        native_unit_of_measurement="mΩ",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:omega",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=1,
+    ),
+    VagSensorDescription(
+        key="battery_12v_resistance_reference_mohm",
+        translation_key="battery_12v_resistance_reference_mohm",
+        data_key="battery_12v_resistance_reference_mohm",
+        native_unit_of_measurement="mΩ",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:omega",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=1,
+    ),
+    VagSensorDescription(
+        key="battery_12v_power_health_pct",
+        translation_key="battery_12v_power_health_pct",
+        data_key="battery_12v_power_health_pct",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:heart-flash",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=0,
+    ),
+    VagSensorDescription(
+        key="battery_12v_taught_capacity_ah",
+        translation_key="battery_12v_taught_capacity_ah",
+        data_key="battery_12v_taught_capacity_ah",
+        native_unit_of_measurement="Ah",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:car-battery",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        suggested_display_precision=0,
+    ),
     # v4.10.0 (#1661) — the outside humidity sensor's two other readings (the air
     # temperature from the same envelope feeds outside_temp). First humidity
     # reading the integration has ever had.
@@ -2690,8 +2734,8 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         suggested_display_precision=1,
     ),
     # v2.17.1 (Scout #701, VW ID.7) — EU-portal charge-target time
-    # (ISO ts) + vehicle-profile user capacity. Both portal-only,
-    # brand-restricted via _DATA_PRESENT_REQUIRED. Diagnostic category.
+    # (ISO ts) + vehicle-profile user capacity. My Porsche also provides
+    # the charge ETA. Both sensors require data to be present.
     VagSensorDescription(
         key="charge_target_time",
         translation_key="charge_target_time",
@@ -4978,9 +5022,9 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     "newer_empty_portal_files",
     "last_no_data_at",
     "no_data_count",
-    # v2.17.1 (Scout #701, VW ID.7) — EU-portal-only interior temp,
+    # v2.17.1 (Scout #701, VW ID.7) — EU-portal interior temp,
     # HV-battery-derived charge-target time + profile user capacity.
-    # Non-portal cars leave these None → no phantom entity.
+    # Only create these sensors when the source provides a value.
     "cabin_temp",
     "charge_target_time",
     "max_number_users",
@@ -5271,6 +5315,10 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     "battery_12v_temperature_c",
     "battery_12v_health_pct",
     "battery_12v_current_a",
+    "battery_12v_resistance_mohm",
+    "battery_12v_resistance_reference_mohm",
+    "battery_12v_power_health_pct",
+    "battery_12v_taught_capacity_ah",
     "outside_humidity_pct",
     "outside_dew_point_c",
     "charge_max_ac_setting",

@@ -166,6 +166,7 @@
           "adb_host": "Telefonens adress i ditt nätverk, t.ex. 192.168.1.42.",
           "adb_port": "Vanligtvis 5555 för ADB över Wi-Fi.",
           "vin": "Det 17 tecken långa VIN-numret för bilen som visas i appen.",
+          "spin": "Används bara om du tillåter låsning i alternativen. ⚠️ Den sparas i klartext i Home Assistants konfiguration och säkerhetskopior, och bilen kan då låsas upp från Home Assistant utan kod. Lämna tomt för att bli tillfrågad varje gång.",
           "companion_use_addon": "Kryssa i detta för en telefon med Android 11 eller nyare, som bara erbjuder trådlös felsökning. Ange sedan TILLÄGGETS adress ovan istället för telefonens.",
           "companion_addon_token": "Required for new add-on connections. Set the same api_token in the add-on. The bridge uses plain HTTP; use a trusted network.",
           "companion_use_relay": "Kryssa i detta om telefonen kör companion-agentappen. Telefonen ringer då upp Home Assistant, så varken ADB, trådlös felsökning eller fast IP behövs — lämna adressfältet tomt.",
@@ -296,6 +297,7 @@
           "read_only_mode": "Skrivskyddat läge",
           "companion_wake_sleep": "Companion: väck skärmen för hämtning, släck efteråt",
           "companion_close_app": "Companion: stäng bil-appen efter varje avläsning",
+          "companion_allow_lock": "Companion: tillåt låsning och upplåsning (EXPERIMENTELLT)",
           "force_ppe_climate": "Audi PPE/PPC klimat-body (Q6/A6 e-tron, RS e-tron GT Facelift, A3 2024+ PHEV)",
           "enable_push_mqtt": "Skoda push-uppdateringar (MQTT, EXPERIMENTELLT)",
           "enable_push_fcm": "CUPRA/SEAT push-uppdateringar (FCM, EXPERIMENTELLT)",
@@ -321,6 +323,7 @@
           "test_cohort": "Hjälp till att förbättra VW Group Connect (frivillig testgrupp)",
           "vwde_cred_relogin": "Volkswagen.de: logga in igen med det sparade lösenordet när webbsessionen upphör",
           "vweu_device_grant": "Lägg till VW EU Two-Way — kommandon + live-avläsningar (BETA)",
+          "mbb_eudp_command_optin_vins": "Tillåt en VIN för MBB-fjärrkommandon (EXPERIMENTELL)",
           "remove_vweu_twoway": "Ta bort VW EU Two-Way (återgå till föregående kanal)",
           "skoda_official_api_key": "Officiell Škoda API-nyckel — lägger till tillverkarens officiella API som live-datakälla (och failover)",
           "clear_skoda_official_key": "Rensa den lagrade officiella Škoda API-nyckeln (en ny skapas automatiskt om din inloggning stöder det)",
@@ -338,6 +341,7 @@
           "read_only_mode": "När aktiverat skapas endast statussensorer — inga brytare, knappar, lås, klimat eller reglage som skickar kommandon. Användbart om du vill ha fordonstelemetri utan risk för oavsiktlig aktivering. Ladda om integrationen efter ändring.",
           "companion_wake_sleep": "Endast Companion (ADB). Väcker telefonens skärm före varje hämtning och släcker den igen efteråt, så att en låst eller sovande telefon visar appen under avläsningen utan att skärmen är tänd hela tiden. Av som standard. Ladda om efter ändring.",
           "companion_close_app": "Endast Companion (ADB). Tvångsstoppar (stänger) bil-appen efter varje avläsning, så att nästa läsning startar om den från början i stället för att läsa en skärm som appen lämnat i cache. Hjälper på enheter där appen fryser sina värden mellan avläsningar. Av som standard — en kall omstart är långsammare. Ladda om efter ändring.",
+          "companion_allow_lock": "Endast Companion (ADB), VW-appen 4.12.3 på engelska. Av som standard. Lägger till ett lås som skriver in din S-PIN i appen. ⚠️ Om en S-PIN är sparad i fältet ovan kan alla och allt med åtkomst till Home Assistant (personer, automationer, röstassistenter) låsa upp bilen utan kod, och S-PIN-koden finns i klartext i Home Assistants konfiguration och säkerhetskopior. Lämna fältet tomt för att bli tillfrågad varje gång; Home Assistants databas sparar ändå koden du skriver in. En nekad S-PIN skrivs aldrig in igen, eftersom Volkswagen spärrar den efter flera felaktiga försök. Ladda om efter aktivering. Avaktivering gäller direkt.",
           "force_ppe_climate": "Endast Audi. Tvingar det nya PPE/PPC body-formatet vid klimatstart. Aktivera bara om du äger en Q6 e-tron, A6 e-tron, RS e-tron GT Facelift eller A3 2024+ PHEV — annars svarar API:t med 400. Ladda om integrationen efter aktivering.",
           "enable_push_mqtt": "EXPERIMENTELLT: Endast Skoda. Aktiverar MQTT-push i realtid från Skodas mysmob-backend (kräver Python-paketen aiomqtt + firebase-messaging — importeras för närvarande lazy, inte förinstallerade). Grundläggningsfas i v1.18.0; live-aktivering väntar på validering av community-testare. Om push inte är tillgängligt faller integrationen tyst tillbaka till pollning. Ladda om integrationen efter att du växlat inställningen.",
           "enable_push_fcm": "EXPERIMENTELLT: Endast CUPRA/SEAT. Aktiverar Firebase Cloud Messaging-push i realtid från OLA-backend (kräver Python-paketet firebase-messaging — samma lazy-import som Skoda MQTT-växlingen i v1.18.0). Grundläggningsfas i v1.19.0; live-aktivering väntar på validering av community-testare. Om push inte är tillgängligt faller integrationen tyst tillbaka till pollning. Ladda om integrationen efter att du växlat inställningen.",
@@ -354,6 +358,7 @@
           "test_cohort": "Avstängt som standard. Slå på det här så får integrationen prova experimentella avläsningar från din bil — till exempel det pågående försöket att få fram GPS-position för Volkswagen-bilar i EU — och då och då visa en avisering, som du enkelt kan stänga, där du ombeds dela en diagnostikfil så att en ny funktion kan bekräftas för just din modell. 5.2.1+: inget VIN, ingen GPS, inga tokens och ingen e-post skickas någonsin med. Det är så nya funktioner låses upp — för din bil och för alla andra som kör samma modell — och du kan stänga av det igen när du vill.",
           "vwde_cred_relogin": "Av som standard. Påverkar bara Volkswagen.de-läskanalen. När den tysta återupptagningen av sessionen misslyckas loggar integrationen in igen med lösenordet du redan har sparat i stället för att be dig lägga till kanalen på nytt. Det kan få Volkswagen att skicka högst en e-postkod var 15:e minut; om en kod krävs kan den inte anges automatiskt, och du blir ombedd att lägga till kanalen på nytt.",
           "vweu_device_grant": "Endast Volkswagen, BETA. Lägger till tvåvägsstyrning (lås/lås upp, klimat, laddning) och live-CARIAD-avläsningar genom att du loggar in med ditt Volkswagen ID. Volkswagen utfärdar bara en 1-timmestoken här, så ditt lösenord lagras för att förnya den automatiskt — det skickas endast till Volkswagens egen inloggningsserver och skrivs aldrig till loggar eller diagnostik. Om du hellre inte vill lagra ett lösenord, använd de skrivskyddade kanalerna istället. Om du kryssar i detta öppnas inloggningssteget.",
+          "mbb_eudp_command_optin_vins": "Endast Volkswagen/Car-Net, EXPERIMENTELL. För en bil vars tjänstelista kommer från EU Data Act-servern förblir fjärrkommandon som kräver S-PIN blockerade som standard — en felaktig S-PIN på den servern kan låsa fordonets PIN. Ange din egen bils VIN här (flera separeras med mellanslag eller kommatecken) för att tillåta S-PIN-kommandon för den, och endast för en bil som du själv kan bekräfta. Stoppkommandot som inte kräver S-PIN blockeras aldrig och ignorerar detta. Lämna tomt för att hålla S-PIN-kommandon blockerade.",
           "spritmonitor_setup": "För in varje avslutad laddning som en post i ditt fordons loggbok på Spritmonitor.de. Inget skickas förrän du i nästa steg väljer ett Spritmonitor-fordon för en bil."
         }
       },
@@ -625,6 +630,18 @@
       },
       "battery_12v_current_a": {
         "name": "12V-batteriets ström"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12V-batteriets inre resistans"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V-batteriets inre resistans (referensvärde)"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V-batteriets effekthälsa"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V-batteriets inlärda kapacitet"
       },
       "outside_humidity_pct": {
         "name": "Luftfuktighet ute"

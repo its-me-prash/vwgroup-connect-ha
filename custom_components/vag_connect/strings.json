@@ -179,6 +179,7 @@
           "adb_host": "The phone's address on your network, e.g. 192.168.1.42.",
           "adb_port": "Usually 5555 for ADB over Wi-Fi.",
           "vin": "The 17-character VIN of the car shown in the app.",
+          "spin": "Only used if you allow locking in the options. ⚠️ It is stored in plain text in Home Assistant's configuration and backups, and the car can then be unlocked from Home Assistant without a code. Leave it empty to be asked every time.",
           "companion_use_addon": "Tick this for an Android 11 or newer phone, which only offers wireless debugging. Then enter the ADD-ON's address above instead of the phone's.",
           "companion_addon_token": "Required for new add-on connections. Set the same api_token in the add-on. The bridge uses plain HTTP; use a trusted network.",
           "companion_use_relay": "Tick this when the phone runs the companion agent app. The phone then calls Home Assistant, so no ADB, no wireless debugging and no fixed phone IP are needed — leave the address field empty.",
@@ -296,6 +297,7 @@
           "read_only_mode": "Read-only Mode",
           "companion_wake_sleep": "Companion: wake screen to poll, sleep after",
           "companion_close_app": "Companion: close car app after each read",
+          "companion_allow_lock": "Companion: allow locking and unlocking (EXPERIMENTAL)",
           "force_ppe_climate": "Audi PPE/PPC Climate body (Q6/A6 e-tron, RS e-tron GT Facelift, A3 2024+ PHEV)",
           "enable_push_mqtt": "Skoda push updates (MQTT, EXPERIMENTAL)",
           "enable_push_fcm": "CUPRA/SEAT push updates (FCM, EXPERIMENTAL)",
@@ -304,6 +306,7 @@
           "eu_data_act_auto_kickoff": "EU Data Act: auto-kickoff Custom Data Request",
           "supplementary_authproxy": "Add or refresh a Volkswagen.de read channel (merge extra data)",
           "vweu_device_grant": "Add VW EU Two-Way — commands + live reads (BETA)",
+          "mbb_eudp_command_optin_vins": "Opt in a VIN to MBB remote commands (EXPERIMENTAL)",
           "hide_empty_entities": "Hide entities without data",
           "supplementary_eu_portal": "Add or refresh the EU Data Act portal read channel",
           "remove_supplementary_authproxy": "Remove the vw.de read channel",
@@ -338,6 +341,7 @@
           "read_only_mode": "When enabled, only status sensors are created — no switches, buttons, locks, climate or sliders that send commands. Useful if you want vehicle telemetry without any risk of accidental actuation. Reload the integration after toggling.",
           "companion_wake_sleep": "Companion (ADB) only. Wakes the phone display before each poll and puts it back to sleep afterwards, so a locked or sleeping phone shows the app during the read without keeping the screen on permanently. Off by default. Reload after toggling.",
           "companion_close_app": "Companion (ADB) only. Force-stops (closes) the car app after each poll, so the next read relaunches it fresh instead of scraping a screen the app left cached. Helps on devices where the app freezes its values between reads. Off by default — a cold relaunch is slower. Reload after toggling.",
+          "companion_allow_lock": "Companion (ADB) only, VW app 4.12.3 in English. Off by default. Adds a lock entity that types your S-PIN into the app. It asks for the S-PIN every time and never uses a stored one, so a stored S-PIN alone cannot unlock the car. Because a typed code is required, the lock/unlock service and the lock switch do not work for companion cars — use the lock entity. ⚠️ Home Assistant's database records the code you type. A refused S-PIN is never typed again, because Volkswagen blocks it after several wrong tries. Reload after turning this on. Turning it off works at once.",
           "force_ppe_climate": "Audi-only. Uses the PPE/PPC climate start: the start carries the climatisation settings the car reports, or no settings when it reports none, and settings picked in Start Climate Control (Rich) are added on top. Enable only if you own a Q6 e-tron, A6 e-tron, RS e-tron GT Facelift or A3 2024+ PHEV — climate-start otherwise returns 400. Reload the integration after toggling.",
           "enable_push_mqtt": "EXPERIMENTAL: Skoda-only. Enables real-time MQTT push from Skoda mysmob backend (requires aiomqtt + firebase-messaging Python packages — currently lazy-imported, not pre-installed). Foundation phase in v1.18.0; live activation pending community-tester validation. If push is unavailable, the integration silently falls back to polling. Reload the integration after toggling.",
           "enable_push_fcm": "EXPERIMENTAL: CUPRA/SEAT only. Enables real-time Firebase Cloud Messaging push from OLA backend (requires firebase-messaging Python package — same lazy-import as v1.18.0 Skoda MQTT toggle). Foundation phase in v1.19.0; live activation pending community-tester validation. If push is unavailable, the integration silently falls back to polling. Reload the integration after toggling.",
@@ -348,6 +352,7 @@
           "abrp_api_key": "A developer/partner key you register with iternio (we don't ship one). Identifies the integration. Never logged.",
           "abrp_user_token": "The 'Generic' token from the ABRP app: Settings -> your car -> Live Data. Never logged.",
           "vweu_device_grant": "Volkswagen only, BETA. Adds two-way control (lock/unlock, climate, charging) and live CARIAD reads by signing in with your Volkswagen ID. Volkswagen only issues a 1-hour token here, so your password is stored to renew it automatically — it is sent only to Volkswagen's own login server and is never written to logs or diagnostics. If you would rather not store a password, use the read-only channels instead. Ticking this opens the sign-in step.",
+          "mbb_eudp_command_optin_vins": "Volkswagen/Car-Net, EXPERIMENTAL. For a car whose service list comes from the EU Data Act host, remote commands that need the S-PIN stay blocked by default — a wrong S-PIN on that host can lock the vehicle PIN. Enter the VIN(s) of your own car, separated by spaces or commas, to allow S-PIN commands for them, and only for a car you can confirm yourself. The no-S-PIN stop (auxiliary heating) is always allowed and ignores this. Leave empty to keep S-PIN commands blocked.",
           "keep_raw_datasets": "Only useful on the EU Data Act portal channel. When on, the last few raw dataset ZIPs the portal delivers are kept on disk (under .storage, per vehicle and size-capped) so a wrong or missing value can be reproduced from the exact bytes your car sent. These files contain your GPS, VIN and telemetry, so it is off by default; turn it on only while troubleshooting.",
           "cache_render_images": "Off by default. When on, copies of the car pictures are saved in the www/vehicles folder of your Home Assistant, so your own dashboard cards can show them at /local/vehicles/. Home Assistant serves that folder without any login, so anyone who can reach your Home Assistant can open these files. The car picture entities do not need the copies and work either way. When off, nothing is saved and copies this integration saved earlier are removed. A change takes effect after the integration reloads or Home Assistant restarts.",
           "show_maintainer_notices": "Shows notices from the project as Repairs cards, for example when an update fixes a broken sign-in. The signed list is fetched from this project's GitHub repository about twice a day, after Home Assistant starts, and when you switch this on, change an entry's brand, or add, remove, enable or disable an entry. No data from the integration is sent; GitHub sees your IP address and the time. Turning this off on any entry turns it off for all entries.",
@@ -742,6 +747,18 @@
       },
       "battery_12v_current_a": {
         "name": "12V battery current"
+      },
+      "battery_12v_resistance_mohm": {
+        "name": "12V battery internal resistance"
+      },
+      "battery_12v_resistance_reference_mohm": {
+        "name": "12V battery reference internal resistance"
+      },
+      "battery_12v_power_health_pct": {
+        "name": "12V battery power health"
+      },
+      "battery_12v_taught_capacity_ah": {
+        "name": "12V battery taught-in capacity"
       },
       "outside_humidity_pct": {
         "name": "Outside humidity"
