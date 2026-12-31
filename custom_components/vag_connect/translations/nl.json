@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Direct laden",
           "profile": "Laden met profiel",
+          "single_departure": "Eenmalig vertrek",
           "manual": "Handmatig",
           "timer": "Timer",
           "preferred_charging_times": "Voorkeurslaadtijden",

@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Přímé nabíjení",
           "profile": "Nabíjení podle profilu",
+          "single_departure": "Jednorázový odjezd",
           "manual": "Ruční",
           "timer": "Časovač",
           "preferred_charging_times": "Preferované časy nabíjení",

@@ -392,7 +392,12 @@ class TestPlainStatusRead:
 
 
 @pytest.mark.asyncio
-async def test_calendar_departures_by_date_and_weekday(monkeypatch):
+@pytest.mark.parametrize(("model", "title"), [
+    ("Porsche Cayenne Electric", "Porsche Cayenne Electric planned departure"),
+    ("Cayenne Electric", "Porsche Cayenne Electric planned departure"),
+    (None, "Porsche planned departure"),
+])
+async def test_calendar_departures_by_date_and_weekday(monkeypatch, model, title):
     from datetime import datetime, timedelta
     from types import SimpleNamespace
     from zoneinfo import ZoneInfo
@@ -410,11 +415,15 @@ async def test_calendar_departures_by_date_and_weekday(monkeypatch):
     assert data.departure_timer_1_repeat is False
     cal = VagChargingScheduleCalendar.__new__(VagChargingScheduleCalendar)
     cal._vin = _VIN
-    cal.coordinator = SimpleNamespace(data={_VIN: data.to_dict()})
+    data.model = model
+    cal.coordinator = SimpleNamespace(
+        data={_VIN: data.to_dict()}, entry=SimpleNamespace(data={"brand": "porsche"})
+    )
     start = datetime(2026, 10, 19, tzinfo=tz)
     end = datetime(2026, 11, 1, tzinfo=tz)
     events = await cal.async_get_events(None, start, end)
-    assert {e.summary for e in events} == {"Departure timer 1", "Departure timer 2"}
+    assert {e.summary for e in events} == {title}
+    assert len({e.uid for e in events}) == len(events)
     assert sorted(e.start.astimezone(tz).isoformat() for e in events) == [
         "2026-10-23T07:15:00+02:00",
         "2026-10-25T09:30:00+01:00",

@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Direkte opladning",
           "profile": "Opladning med profil",
+          "single_departure": "Engangsafgang",
           "manual": "Manuel",
           "timer": "Timer",
           "preferred_charging_times": "Foretrukne ladetidspunkter",

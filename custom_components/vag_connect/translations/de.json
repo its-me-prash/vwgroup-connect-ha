@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Direktladen",
           "profile": "Laden mit Profil",
+          "single_departure": "Einmalige Abfahrt",
           "manual": "Manuell",
           "timer": "Timer",
           "preferred_charging_times": "Bevorzugte Ladezeiten",

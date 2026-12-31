@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Ładowanie bezpośrednie",
           "profile": "Ładowanie według profilu",
+          "single_departure": "Jednorazowy wyjazd",
           "manual": "Ręczny",
           "timer": "Harmonogram",
           "preferred_charging_times": "Preferowane godziny ładowania",

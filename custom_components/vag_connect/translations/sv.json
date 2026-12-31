@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Direktladdning",
           "profile": "Laddning med profil",
+          "single_departure": "Engångsavresa",
           "manual": "Manuell",
           "timer": "Timer",
           "preferred_charging_times": "Föredragna laddningstider",

@@ -1935,6 +1935,7 @@
         "state": {
           "direct": "Direct charging",
           "profile": "Charging profile",
+          "single_departure": "One-time departure",
           "manual": "Manual",
           "timer": "Timer",
           "preferred_charging_times": "Preferred charging times",

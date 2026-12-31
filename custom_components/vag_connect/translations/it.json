@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Ricarica diretta",
           "profile": "Ricarica con profilo",
+          "single_departure": "Partenza singola",
           "manual": "Manuale",
           "timer": "Timer",
           "preferred_charging_times": "Orari di ricarica preferiti",
