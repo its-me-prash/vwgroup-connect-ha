@@ -1947,6 +1947,8 @@ class VehicleData:
     # v4.7.8 (#1337) — Porsche Connect contract state; None = not reported.
     connect_contract_active: bool | None = None
     last_trip_timestamp: str | None = None
+    long_term_trip_ended_at: str | None = None
+    cyclic_trip_ended_at: str | None = None
     # v2.10.0 - last-trip reset timestamp. audi_connect_ha v2.1.0 surfaces
     # this as `shortterm_reset`. Read-only: records WHEN the user last
     # reset the short-term trip data from the vehicle's head unit. Useful
@@ -2276,7 +2278,7 @@ class VehicleData:
     spoiler_open: bool | None = None
     # C. Trip odometer endpoints (km).
     # Distance covered in the long-term trip window. sensor (TOTAL_INCREASING).
-    lifetime_trip_distance_km: int | None = None
+    lifetime_trip_distance_km: float | None = None
     # Odometer when the long-term window began — LOW. sensor, diagnostic.
     lifetime_trip_start_odometer_km: int | None = None
     # #2136: energy / fuel used over the same long-term window (the app's
