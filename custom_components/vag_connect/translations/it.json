@@ -754,6 +754,12 @@
       "total_charged_energy_kwh": {
         "name": "Energia caricata totale"
       },
+      "charging_warning_threshold": {
+        "name": "Soglia di avviso di ricarica"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Potenza media dell’ultima ricarica"
+      },
       "last_charging_session_kwh": {
         "name": "Energia ultima sessione di ricarica"
       },
@@ -1891,6 +1897,8 @@
       "companion_charge_mode": {
         "name": "Modalità di ricarica",
         "state": {
+          "direct": "Ricarica diretta",
+          "profile": "Ricarica con profilo",
           "manual": "Manuale",
           "timer": "Timer",
           "preferred_charging_times": "Orari di ricarica preferiti",

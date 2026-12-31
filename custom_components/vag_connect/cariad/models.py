@@ -626,7 +626,8 @@ class VehicleData:
     charging_station_address: str | None = None
     charging_station_kw: float | None = None
     charging_station_operator: str | None = None
-    charge_mode: str | None = None  # MANUAL | TIMER | PREFERRED_CHARGING_TIMES | IMMEDIATE_DISCHARGING
+    # Raw backend mode, including DIRECT and PROFILE on Porsche.
+    charge_mode: str | None = None
     # v1.27.2 — Cariad scout #181 (Audi): pending charging-settings change
     # requests count. Useful diagnostic for "did my putChargingSettings POST
     # actually queue?" Plus visual feedback signals from plugStatus.
@@ -1797,6 +1798,9 @@ class VehicleData:
     # ``recent_sessions`` (last 5) lives in attributes to avoid the HA
     # 255-char state limit.
     total_charged_energy_kwh: float | None = None
+    charging_warning_threshold: int | None = None
+    departure_options: dict[str, dict[str, Any]] | None = None
+    last_charging_session_avg_kw: float | None = None
     last_charging_session_kwh: float | None = None
     last_charging_session_duration_min: int | None = None
     last_charging_session_current_type: str | None = None

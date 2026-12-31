@@ -754,6 +754,12 @@
       "total_charged_energy_kwh": {
         "name": "Ladattu energia yhteensä"
       },
+      "charging_warning_threshold": {
+        "name": "Latauksen varoitusraja"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Viime latauksen keskiteho"
+      },
       "last_charging_session_kwh": {
         "name": "Viimeisen lataustapahtuman energia"
       },
@@ -1891,6 +1897,8 @@
       "companion_charge_mode": {
         "name": "Lataustapa",
         "state": {
+          "direct": "Suora lataus",
+          "profile": "Lataus profiilin mukaan",
           "manual": "Manuaalinen",
           "timer": "Ajastin",
           "preferred_charging_times": "Ensisijaiset latausajat",
