@@ -5886,7 +5886,7 @@ class VagCompanionChargeModeSensor(VagConnectEntity, SensorEntity):
     def options(self) -> list[str]:
         from .select import _CHARGE_MODE_OPTIONS  # noqa: PLC0415
 
-        return ["direct", "profile"] if self._porsche else list(_CHARGE_MODE_OPTIONS)
+        return ["direct", "profile", "single_departure"] if self._porsche else list(_CHARGE_MODE_OPTIONS)
 
     @property
     def native_value(self) -> str | None:
@@ -6104,6 +6104,16 @@ async def async_setup_entry(
                 and desc.key not in _REPORTER_KEYS
                 and desc.data_key
                 and desc.key not in _SPAWN_WITHOUT_DATA
+                # [Inference] After a completed charge the Cayenne can return an
+                # empty CHARGING_RATE. Let the existing idle logic show zero
+                # on startup just as it does at the end of a live session.
+                and not (
+                    brand == "porsche"
+                    and desc.key in ("charging_power_kw", "charging_rate_kmh")
+                    and vehicle.get("charging_state") == "CHARGING_COMPLETED"
+                    and vehicle.get("plug_connected") is True
+                    and vehicle.get("is_charging") is False
+                )
                 # A Porsche can report service components without a distance.
                 and not (desc.key == "service_km" and vehicle.get("service_predictions"))
             ):

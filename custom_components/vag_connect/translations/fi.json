@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Suora lataus",
           "profile": "Lataus profiilin mukaan",
+          "single_departure": "Kertaluonteinen lähtö",
           "manual": "Manuaalinen",
           "timer": "Ajastin",
           "preferred_charging_times": "Ensisijaiset latausajat",

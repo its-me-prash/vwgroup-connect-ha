@@ -59,6 +59,24 @@ async def test_live_charging_sensors_and_stop():
     assert "session_max_charging_power_kw" not in (power.extra_state_attributes or {})
 
 
+async def test_completed_charge_at_startup():
+    data = await read({}, status="CHARGING_COMPLETED")
+    assert data["charging_power_kw"] is data["charging_rate_kmh"] is None
+    sensors = await setup(data)
+    for key in ("charging_power_kw", "charging_rate_kmh"):
+        assert sensors[key].native_value == 0
+    data.update(await read({"chargingPowerkW": 7.1, "chargingRatekmPerMin": 0.74}))
+    assert sensors["charging_power_kw"].native_value == 7.1
+    assert sensors["charging_rate_kmh"].native_value == 44.4
+
+
+@pytest.mark.parametrize("status", ["NOT_PLUGGED", "PAUSED", "CHARGING", "UNKNOWN", None])
+async def test_no_idle_sensors_without_completed_charge(status):
+    sensors = await setup(await read({}, status=status))
+    assert "charging_power_kw" not in sensors
+    assert "charging_rate_kmh" not in sensors
+
+
 async def test_dc_and_zero_rate():
     data = await read({"chargingPower": 50, "chargingRatekmPerMin": 0, "chargingRate": 8,
                        "maxChargingPowerkW": 100}, status="CHARGING_DC", kind="dc")
@@ -92,3 +110,20 @@ async def test_disabled_and_legacy_measurements():
     data = await read({"chargingRate": 1.2, "chargingPower": 4.1}, kind="UNKNOWN")
     assert data["charging_rate_kmh"] is data["charging_type"] is None
     assert data["charging_power_kw"] == 4.1
+
+
+@pytest.mark.parametrize(("kind", "expected"), [
+    ("AC", "AC"), ("dc", "DC"), ("UNKNOWN", None), (None, None), ({}, None),
+])
+async def test_completed_charge_type(kind, expected):
+    data = await read({"chargingRatekmPerMin": 1, "maxChargingPowerkW": 11},
+                      status="CHARGING_COMPLETED", kind=kind)
+    assert data["charging_type"] == expected
+    assert data["charging_rate_kmh"] is data["session_max_charging_power_kw"] is None
+    sensors = await setup(data)
+    if expected is None:
+        assert "charging_type" not in sensors
+    else:
+        assert sensors["charging_type"].native_value == expected
+        data.update(await read({}, status="NOT_PLUGGED", kind=kind))
+        assert sensors["charging_type"].native_value is None

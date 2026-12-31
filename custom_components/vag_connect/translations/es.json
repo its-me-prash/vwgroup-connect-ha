@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Carga directa",
           "profile": "Carga con perfil",
+          "single_departure": "Salida única",
           "manual": "Manual",
           "timer": "Temporizador",
           "preferred_charging_times": "Horarios de carga preferidos",

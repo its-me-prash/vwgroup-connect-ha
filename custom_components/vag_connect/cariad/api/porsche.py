@@ -233,6 +233,54 @@ def _read_departures(data: VehicleData, value: object) -> None:
             setattr(data, f"departure_timer_{slot}_weekdays", ",".join(days) or None)
 
 
+def _read_departure_climate(
+    data: VehicleData, charging_at: Any, hvac_at: Any, temperature: Any,
+) -> None:
+    """[Inference] A Cayenne reported both targets at departure with HVAC off.
+
+    This is a scheduled target, not a running climate ETA. Keep it on the
+    matching timer so the calendar does not create another event.
+    """
+    if not data.departure_options:
+        return
+    targets: set[datetime] = set()
+    for raw in (charging_at, hvac_at):
+        if raw is None:
+            continue
+        if not isinstance(raw, str):
+            return
+        try:
+            target = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return
+        if target.tzinfo is None or target.year <= 1970:
+            return
+        targets.add(target)
+    if len(targets) != 1:
+        return
+
+    # Compare instants across offsets, but preserve the departure's local time.
+    matches = []
+    for slot, details in data.departure_options.items():
+        when = getattr(data, f"departure_timer_{slot}_at")
+        if (
+            details.get("climate_enabled") is True
+            and getattr(data, f"departure_timer_{slot}_enabled")
+            and when and datetime.fromisoformat(when) in targets
+        ):
+            matches.append((details, when))
+    if len(matches) != 1:
+        return
+    details, when = matches[0]
+    details["climate_target_at"] = when
+
+    # [Inference] The scheduled value matched HVAC_SUMMARY in Kelvin.
+    # Only use it as a fallback within the climate control's 16–30 °C range.
+    kelvin = _reading(temperature)
+    if data.target_temperature is None and kelvin is not None and 289.15 <= kelvin <= 303.15:
+        data.target_temperature = k_to_c(kelvin)
+
+
 def _read_vehicle_status(data: VehicleData, measurements: dict[str, Any]) -> None:
     """Read #2865 status fields without inferring commands or update availability.
 
@@ -1111,7 +1159,9 @@ class PorscheClient:
             # DIRECT_CHARGING.status can be HIDDEN during active DIRECT AC charging.
             # The charging mode is independent of both status and AC/DC type.
             mode = v(ch, "mode")
-            if mode in ("DIRECT", "PROFILE"):
+            # [Inference] SINGLE_DEPARTURE was reported even after charging
+            # finished. It describes the mode and does not identify a timer.
+            if mode in ("DIRECT", "PROFILE", "SINGLE_DEPARTURE"):
                 d.charge_mode = mode
             # v2.0.1 (#131 follow-up) — defensive parsing.
             if isinstance(d.charging_state, str):
@@ -1162,11 +1212,16 @@ class PorscheClient:
                 _charge_kw = v(m, "CHARGING_RATE", "chargingPower")
             d.charging_power_kw = _charge_kw
             # Cayenne Electric Scout and cached overview. The charging type
-            # (AC/DC) is independent of the selected mode (DIRECT/PROFILE).
-            if d.is_charging:
+            # (AC/DC) is independent of the selected mode. [Inference] A
+            # completed charge can still report its type until unplugged.
+            if d.is_charging or (
+                isinstance(d.charging_state, str)
+                and d.charging_state.upper() == "CHARGING_COMPLETED"
+            ):
                 current_type = v(ch, "type")
                 if isinstance(current_type, str) and current_type.upper() in ("AC", "DC"):
                     d.charging_type = current_type.upper()
+            if d.is_charging:
                 # Legacy chargingRate has no confirmed unit. Never guess its scale.
                 per_min = _charge_reading(v(m, "CHARGING_RATE", "chargingRatekmPerMin"))
                 if per_min is not None and math.isfinite(per_min * 60):
@@ -1308,6 +1363,12 @@ class PorscheClient:
                 _target_k = v(clim, "targetTemperature")
             if isinstance(_target_k, (int, float)) and not isinstance(_target_k, bool):
                 d.target_temperature = round(_target_k - 273.15, 1)
+            _read_departure_climate(
+                d,
+                v(ch, "climatization", "targetDateTimeWithOffset"),
+                v(hvac, "targetDateTimeWithOffset"),
+                v(ch, "climatization", "temperature"),
+            )
             _read_cyclic_trip(d, m.get("TRIP_STATISTICS_CYCLIC"))
             # Keep the raw state. Update availability requires a separate enum mapping.
             update = v(m, "OTA_UPDATE_DETAILS", "updateState")

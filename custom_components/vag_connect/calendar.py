@@ -23,7 +23,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import VagConnectCoordinator
-from .entity_base import VagConnectEntity, register_dynamic_spawner
+from .entity_base import VagConnectEntity, _device_name, register_dynamic_spawner
 
 _BLOCK = timedelta(minutes=15)  # non-zero duration for instant/timer events
 
@@ -222,13 +222,16 @@ class VagChargingScheduleCalendar(VagConnectEntity, CalendarEntity):
                 continue
             trigger = _parse_dt(v.get(f"departure_timer_{n}_at"))
             if trigger is not None:
+                # Keep the VIN suffix out of calendar summaries.
+                brand = self.coordinator.entry.data.get("brand", "vag")
+                name = _device_name({"model": v.get("model")}, brand)
                 weekdays = set()
                 if v.get(f"departure_timer_{n}_repeat"):
                     weekdays = set((v.get(f"departure_timer_{n}_weekdays") or "").split(","))
                 for instant, finish in _dated_departures(trigger, weekdays, start, end):
                     day = instant.astimezone(tz).date()
                     events.append(CalendarEvent(
-                        start=instant, end=finish, summary=f"Departure timer {n}",
+                        start=instant, end=finish, summary=f"{name} planned departure",
                         uid=f"{self._vin}-departure{n}-{day.isoformat()}"))
                 continue
 

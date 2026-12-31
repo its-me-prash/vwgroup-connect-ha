@@ -1902,6 +1902,7 @@
         "state": {
           "direct": "Direktelading",
           "profile": "Lading med profil",
+          "single_departure": "Engangsavreise",
           "manual": "Manuell",
           "timer": "Tidsur",
           "preferred_charging_times": "Foretrukne ladetider",

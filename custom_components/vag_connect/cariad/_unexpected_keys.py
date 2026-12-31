@@ -302,6 +302,9 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             "CHARGING_SUMMARY.reason.pause", "CHARGING_SUMMARY.chargingProfile.minSoC",
             # Known forecast and departure fields (#2854 and #2850).
             "CHARGING_SUMMARY.targetDateTimeWithOffset",
+            "CHARGING_SUMMARY.climatization.temperature",
+            "CHARGING_SUMMARY.climatization.targetDateTimeWithOffset",
+            "HVAC_SUMMARY.targetDateTimeWithOffset",
             "DEPARTURES.list.id", "DEPARTURES.list.isEnabled",
             "DEPARTURES.list.triggerDateTimeWithOffset", "DEPARTURES.list.repeatOn",
             "CHARGING_SUMMARY.showTimestamp",
