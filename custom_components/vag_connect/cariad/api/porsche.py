@@ -21,7 +21,7 @@ from typing import Any
 
 from aiohttp import ClientSession, ClientTimeout
 
-from .._util import drop_odometer_sentinel
+from .._util import drop_odometer_sentinel, safe_float
 from .._util import mask_vin as _mask_vin
 from ..auth.porsche import PorscheAuth
 from ..exceptions import APIError, AuthenticationError, SpinError, TokenExpiredError, VehicleCommandError
@@ -458,6 +458,14 @@ def _read_service_predictions(data: VehicleData, value: Any) -> None:
     if items or not rows:
         data.service_predictions = items
         data.service_item_count = count
+
+
+def _charge_reading(value: Any) -> float | None:
+    """Accept only finite, non-negative JSON numbers from CHARGING_RATE."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = safe_float(value)
+    return number if number is not None and math.isfinite(number) and number >= 0 else None
 
 
 def _mf_number(value: Any, candidate_keys: tuple[str, ...]) -> float | None:
@@ -1122,6 +1130,21 @@ class PorscheClient:
             if _charge_kw is None:
                 _charge_kw = v(m, "CHARGING_RATE", "chargingPower")
             d.charging_power_kw = _charge_kw
+            # Cayenne Electric Scout and cached overview. The charging type
+            # (AC/DC) is independent of the selected mode (DIRECT/PROFILE).
+            if d.is_charging:
+                current_type = v(ch, "type")
+                if isinstance(current_type, str) and current_type.upper() in ("AC", "DC"):
+                    d.charging_type = current_type.upper()
+                # Legacy chargingRate has no confirmed unit. Never guess its scale.
+                per_min = _charge_reading(v(m, "CHARGING_RATE", "chargingRatekmPerMin"))
+                if per_min is not None and math.isfinite(per_min * 60):
+                    d.charging_rate_kmh = round(per_min * 60, 6)
+                # [Inference] The reported maximum accompanies the live reading.
+                # It does not identify which device limits power or a measured peak.
+                d.session_max_charging_power_kw = _charge_reading(
+                    v(m, "CHARGING_RATE", "maxChargingPowerkW")
+                )
             # Plug — CHARGING_SUMMARY.plugState does not exist. The real capture
             # carries a combined status enum ("CHARGING"/"NOT_PLUGGED"/…) on
             # CHARGING_SUMMARY.status; derive plug-connected from it (a BEV only

@@ -6305,6 +6305,10 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             modes = self._vehicle.get("available_charge_modes")
             if isinstance(modes, list) and modes:
                 return json_safe_dict({"available_modes": modes})
+        if self.entity_description.key == "charging_power_kw":
+            maximum = self._vehicle.get("session_max_charging_power_kw")
+            if maximum is not None and self._vehicle.get("is_charging") is True:
+                return json_safe_dict({"session_max_charging_power_kw": maximum})
         # Škoda (MyŠkoda 8.16.0) ships a qualitative State-of-Health verdict
         # next to the percentage. It belongs to the same reading, so it rides as
         # an attribute of the existing battery_soh_pct sensor instead of adding a
