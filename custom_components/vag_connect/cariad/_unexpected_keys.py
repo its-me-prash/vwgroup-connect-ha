@@ -319,6 +319,10 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
               for member in ("days", "remainingDays", "daysRemaining", "value", "time")),
             *(f"{key}.{member}" for key in ("OIL_LEVEL_CURRENT", "OIL_LEVEL_MAX")
               for member in ("percent", "percentage", "currentValue", "value", "level", "current")),
+            "TRIP_STATISTICS_CYCLIC.tripEndTime",
+            *(f"TRIP_STATISTICS_{period}.{field}"
+              for period in ("SHORT_TERM", "LONG_TERM")
+              for field in ("distanceKm", "avgSpeedKmh", "drivingTimeMinutes", "avgKwhPerHundredKm", "tripEndTime")),
             *(f"TIRE_PRESSURE_{corner}.{member}"
               for corner in ("FRONT_LEFT", "FRONT_RIGHT", "REAR_LEFT", "REAR_RIGHT")
               for member in ("actualPressureBar", "differenceBar", "currentPressure", "warning")),

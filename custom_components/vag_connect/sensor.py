@@ -3672,6 +3672,34 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         suggested_display_precision=1,
         condition="combustion",
     ),
+    # My Porsche overview (#2865).
+    VagSensorDescription(
+        key="short_term_trip_ended_at",
+        translation_key="short_term_trip_ended_at",
+        data_key="last_trip_timestamp",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        icon="mdi:clock-end",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="long_term_trip_ended_at",
+        translation_key="long_term_trip_ended_at",
+        data_key="long_term_trip_ended_at",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        icon="mdi:clock-end",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagSensorDescription(
+        key="cyclic_trip_ended_at",
+        translation_key="cyclic_trip_ended_at",
+        data_key="cyclic_trip_ended_at",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        icon="mdi:clock-end",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
     # v4.10.0 (Scout #1655/#1578/#1579/#1681/#1687/#1492/#1592/#1603 — 10
     # reports, 7 accounts) — the trip memory the manufacturer's app labels
     # "From refuelling", in km (see models.py for the grounding and the one
@@ -4954,6 +4982,9 @@ _SPAWN_WITHOUT_DATA: frozenset[str] = frozenset({"plug_state"})
 # legitimately start as None and populate later, so they should NOT be
 # gated this way.
 _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
+    "short_term_trip_ended_at",
+    "long_term_trip_ended_at",
+    "cyclic_trip_ended_at",
     # Škoda only (garage document, MyŠkoda 8.18.0); most cars never report it.
     "connectivity_sunset_impact",
     # Škoda only (vehicle-information specification, MyŠkoda 8.18.0).
@@ -5561,6 +5592,19 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
 # whose clients don't expose trip data — don't get "unknown" sensors per VIN.
 # Capability gating (Phase 3, #56) further hides them when the subscription is
 # absent.
+# #2865: Porsche reports trip memories inline. Keep shared entity keys but
+# label the windows explicitly (a resettable long-term average is not lifetime).
+_PORSCHE_TRIP_LABELS = {
+    "last_trip_distance_km": "short_term_trip_distance_km",
+    "last_trip_avg_speed_kmh": "short_term_trip_avg_speed_kmh",
+    "last_trip_duration_min": "short_term_trip_duration_min",
+    "lifetime_trip_distance_km": "long_term_trip_distance_km",
+    "lifetime_avg_speed_kmh": "long_term_trip_avg_speed_kmh",
+    "lifetime_travel_time_min": "long_term_trip_duration_min",
+    "lifetime_avg_electric_consumption_kwh_100km": "long_term_trip_avg_electric_consumption_kwh_100km",
+}
+
+
 _TRIP_STATS_KEYS: frozenset[str] = frozenset({
     "last_trip_distance_km",
     "last_trip_avg_speed_kmh",
@@ -5983,7 +6027,17 @@ async def async_setup_entry(
                     or (isinstance(_present, dict) and not _present)
                 ):
                     continue
-            if desc.key in _TRIP_STATS_KEYS:
+            if brand == "porsche" and desc.key in _PORSCHE_TRIP_LABELS:
+                if vehicle.get(desc.data_key) is None:
+                    continue
+                desc = replace(
+                    desc, translation_key=_PORSCHE_TRIP_LABELS[desc.key],
+                    entity_registry_enabled_default=False,
+                )
+            elif desc.key == "short_term_trip_ended_at" and brand != "porsche":
+                # Some other clients store a day, not a trip end instant.
+                continue
+            elif desc.key in _TRIP_STATS_KEYS:
                 if not trip_stats_supported:
                     continue
                 # b7 (grounded audit P1-7) — the tripStatistics capability gate only

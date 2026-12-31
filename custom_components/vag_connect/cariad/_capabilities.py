@@ -416,7 +416,7 @@ DECLARED_CAPABILITIES: dict[str, dict[str, bool]] = {
     "porsche": {
         "charging": True,
         "climatisation": True,
-        "trip_statistics": False,
+        "trip_statistics": True,  # Inline overview, no BFF trip fetch.
         "brake_service": False,
         "ola_push": False,
         "fcm_push": False,

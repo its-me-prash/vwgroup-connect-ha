@@ -1590,6 +1590,36 @@
       "battery_care_score_threshold": {
         "name": "Drempel batterijzorg-score"
       },
+      "short_term_trip_distance_km": {
+        "name": "Afstand (Korte termijn)"
+      },
+      "short_term_trip_avg_speed_kmh": {
+        "name": "Gemiddelde snelheid (Korte termijn)"
+      },
+      "short_term_trip_duration_min": {
+        "name": "Rijtijd (Korte termijn)"
+      },
+      "short_term_trip_ended_at": {
+        "name": "Einde rit (Korte termijn)"
+      },
+      "long_term_trip_distance_km": {
+        "name": "Afstand (Lange termijn)"
+      },
+      "long_term_trip_avg_speed_kmh": {
+        "name": "Gemiddelde snelheid (Lange termijn)"
+      },
+      "long_term_trip_duration_min": {
+        "name": "Rijtijd (Lange termijn)"
+      },
+      "long_term_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Gemiddeld stroomverbruik (Lange termijn)"
+      },
+      "long_term_trip_ended_at": {
+        "name": "Einde rit (Lange termijn)"
+      },
+      "cyclic_trip_ended_at": {
+        "name": "Einde rit (Huidige cyclus)"
+      },
       "cyclic_trip_distance_km": {
         "name": "Afstand sinds tanken"
       },

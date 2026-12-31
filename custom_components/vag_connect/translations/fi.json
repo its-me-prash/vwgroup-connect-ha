@@ -1590,6 +1590,36 @@
       "battery_care_score_threshold": {
         "name": "Akun säästötilan pistemäärän raja"
       },
+      "short_term_trip_distance_km": {
+        "name": "Matka (Lyhyt aikaväli)"
+      },
+      "short_term_trip_avg_speed_kmh": {
+        "name": "Keskinopeus (Lyhyt aikaväli)"
+      },
+      "short_term_trip_duration_min": {
+        "name": "Ajoaika (Lyhyt aikaväli)"
+      },
+      "short_term_trip_ended_at": {
+        "name": "Matkan päättyminen (Lyhyt aikaväli)"
+      },
+      "long_term_trip_distance_km": {
+        "name": "Matka (Pitkä aikaväli)"
+      },
+      "long_term_trip_avg_speed_kmh": {
+        "name": "Keskinopeus (Pitkä aikaväli)"
+      },
+      "long_term_trip_duration_min": {
+        "name": "Ajoaika (Pitkä aikaväli)"
+      },
+      "long_term_trip_avg_electric_consumption_kwh_100km": {
+        "name": "Keskimääräinen sähkönkulutus (Pitkä aikaväli)"
+      },
+      "long_term_trip_ended_at": {
+        "name": "Matkan päättyminen (Pitkä aikaväli)"
+      },
+      "cyclic_trip_ended_at": {
+        "name": "Matkan päättyminen (Nykyinen jakso)"
+      },
       "cyclic_trip_distance_km": {
         "name": "Matka viime tankkauksesta"
       },

@@ -270,6 +270,53 @@ def _mf_is_open(value: Any) -> bool | None:
     return None
 
 
+def _read_trip_memories(data: VehicleData, measurements: dict[str, Any]) -> None:
+    """Read #2865 in final units, following the VW and EU Data Act windows."""
+    from math import isfinite
+
+    # [Inference] The current short-term record matches the newest history
+    # entry on the Cayenne. Follow the portal's last-trip convention. Keep
+    # trip memory distance separate from lifetime_distance_km (odometer).
+    for period, end_field in (
+        ("SHORT_TERM", "last_trip_timestamp"),
+        ("LONG_TERM", "long_term_trip_ended_at"),
+        ("CYCLIC", "cyclic_trip_ended_at"),
+    ):
+        trip = measurements.get(f"TRIP_STATISTICS_{period}")
+        if not isinstance(trip, dict):
+            continue
+        end = trip.get("tripEndTime")
+        if isinstance(end, str):
+            try:
+                stamp = datetime.fromisoformat(end)
+            except ValueError:
+                pass
+            else:
+                if stamp.tzinfo is not None:
+                    setattr(data, end_field, stamp.isoformat())
+        if period == "CYCLIC":
+            continue
+        for key, short, long in (
+            ("distanceKm", "last_trip_distance_km", "lifetime_trip_distance_km"),
+            ("avgSpeedKmh", "last_trip_avg_speed_kmh", "lifetime_avg_speed_kmh"),
+            ("drivingTimeMinutes", "last_trip_duration_min", "lifetime_travel_time_min"),
+            ("avgKwhPerHundredKm", "short_term_avg_electric_consumption_kwh_100km",
+             "lifetime_avg_electric_consumption_kwh_100km"),
+        ):
+            value = trip.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                continue
+            if isinstance(value, float) and not isfinite(value):
+                continue
+            if key != "avgKwhPerHundredKm" and value < 0:
+                continue
+            if key == "drivingTimeMinutes":
+                if value != int(value):
+                    continue
+                value = int(value)
+            setattr(data, short if period == "SHORT_TERM" else long, value)
+
+
 def _mf_is_on(value: Any) -> bool | None:
     """PARKING_BRAKE / PARKING_LIGHT → bool. Real shape ``{"isOn": bool}``."""
     if isinstance(value, dict):
@@ -767,6 +814,8 @@ class PorscheClient:
                         d.subscription_days_remaining = (
                             _cc_end - datetime.now(tz=timezone.utc)
                         ).days
+
+            _read_trip_memories(d, m)
 
             d.battery_soc   = v(m, "BATTERY_LEVEL", "percent")
             # v2.2.1 Phase 8 PR #3 — split electric / combustion range
