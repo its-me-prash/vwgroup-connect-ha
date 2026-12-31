@@ -21,6 +21,7 @@ from typing import Any
 
 from aiohttp import ClientSession, ClientTimeout
 
+from .._normalize import k_to_c
 from .._util import drop_odometer_sentinel, safe_float
 from .._util import mask_vin as _mask_vin
 from ..auth.porsche import PorscheAuth
@@ -327,6 +328,16 @@ def _departure_trigger(current: object, wanted: str) -> str:
 # unverified behind the defensive numeric reader. Every helper fail-softs to
 # ``None`` so a not-yet-seen shape degrades to "unknown", never a crash or a
 # wrong reading.
+
+
+def _battery_temperature_c(value: Any) -> float | None:
+    """Convert a My Porsche BATTERY_CONDITION reading, excluding placeholders."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    # Reject implausible Kelvin readings (including zero, NaN and infinity).
+    if not 173.15 <= value <= 473.15:
+        return None
+    return k_to_c(value)
 
 
 def _mf_is_open(value: Any) -> bool | None:
@@ -1051,6 +1062,18 @@ class PorscheClient:
             _read_trip_memories(d, m)
 
             d.battery_soc   = v(m, "BATTERY_LEVEL", "percent")
+            # Cayenne Electric Scout and cached overview (follow-up to #2910).
+            battery = m.get("BATTERY_CONDITION", {})
+            d.battery_temp_c = _battery_temperature_c(v(battery, "batteryTemperatureK"))
+            # [Inference] The reported endpoints stayed fixed as the temperature
+            # changed. Keep them separate from measured cell extrema and ABRP.
+            if d.battery_temp_c is not None:
+                d.battery_reported_min_temperature_c = _battery_temperature_c(
+                    v(battery, "minBatteryTemperatureK")
+                )
+                d.battery_reported_max_temperature_c = _battery_temperature_c(
+                    v(battery, "maxBatteryTemperatureK")
+                )
             # v2.2.1 Phase 8 PR #3 — split electric / combustion range
             # for Porsche cross-brand parity. Before this PR Porsche
             # only populated the aggregate `range_km` (or-fallback);
