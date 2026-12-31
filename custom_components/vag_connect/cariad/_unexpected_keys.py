@@ -321,6 +321,9 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             "INSTRUMENT_CLUSTER_ALERTS.infos", "INSTRUMENT_CLUSTER_ALERTS.warnings",
             "INSTRUMENT_CLUSTER_ALERTS.criticals",
             "MAIN_SERVICE_RANGE.kilometers", "OIL_SERVICE_RANGE.kilometers",
+            *(f"SERVICE_PREDICTIONS.list.{field}" for field in (
+                "id", "criticality", "isActive", "isVisible", "odometerLastReset", "timestampLastReset",
+            )),
             "OIL_LEVEL_MAX.max", "OIL_LEVEL_MAX.maximum",
             *(f"{key}.{member}" for key in ("MAIN_SERVICE_TIME", "OIL_SERVICE_TIME")
               for member in ("days", "remainingDays", "daysRemaining", "value", "time")),

@@ -6094,6 +6094,8 @@ async def async_setup_entry(
                 and desc.key not in _REPORTER_KEYS
                 and desc.data_key
                 and desc.key not in _SPAWN_WITHOUT_DATA
+                # A Porsche can report service components without a distance.
+                and not (desc.key == "service_km" and vehicle.get("service_predictions"))
             ):
                 _v = vehicle.get(desc.data_key)
                 if _v is None or (isinstance(_v, (list, dict)) and not _v):
@@ -6198,6 +6200,13 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         """
         from .cariad._util import json_safe_dict  # noqa: PLC0415
 
+        if self.entity_description.key == "service_km":
+            items = self._vehicle.get("service_predictions")
+            if isinstance(items, list):
+                return json_safe_dict({
+                    "service_item_count": self._vehicle.get("service_item_count"),
+                    "service_predictions": items,
+                })
         if self.entity_description.key == "last_trip_distance_km":
             recent = self._vehicle.get("recent_trips")
             if isinstance(recent, list) and recent:

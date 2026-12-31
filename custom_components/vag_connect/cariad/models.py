@@ -1054,6 +1054,10 @@ class VehicleData:
     data_stale: bool | None = None
 
     # Service
+    # Service items are component records, distinct from campaigns and
+    # distance to service. Keep the count separate from the capped detail list.
+    service_item_count: int | None = None
+    service_predictions: list[dict[str, Any]] | None = None
     service_km: int | None = None
     service_due_at: Any | None = None
     oil_service_km: int | None = None
