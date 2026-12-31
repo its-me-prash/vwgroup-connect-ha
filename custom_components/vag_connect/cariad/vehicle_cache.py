@@ -1722,6 +1722,36 @@ def reconcile(
         # #1917 — the kept value keeps its owner too.
         _restore_last_seen_owner(merged, previous)
 
+    # #2894 (romainth, ID.4 EU Data Act) — position_captured_at is the parked
+    # position's own capture time and only moves forward. The portal can replay an
+    # older or cached fix out of order (a block captured 40+ h earlier arriving
+    # minutes after a newer one), which walked "Parked since" backwards and could
+    # pair this poll's coordinates with a different record's time. A poll whose
+    # position is stamped strictly OLDER than the one already held must not replace
+    # it: keep the newer fix together with the coordinates that belong to it, so a
+    # newer valid position is never silently replaced by an older one. Only an own
+    # capture time on both sides counts; a genuinely newer fix (>= recorded) still
+    # wins. Mirror of the last_seen_at (#465) and climate (#1881) older-sample
+    # guards. A recorded fix without coordinates cannot be kept, so the guard waits
+    # for a real pin on both sides.
+    _fresh_pos_at = _as_aware_dt(merged.get("position_captured_at"))
+    _prev_pos_at = _as_aware_dt(previous.get("position_captured_at"))
+    if (
+        _fresh_pos_at is not None
+        and _prev_pos_at is not None
+        and _fresh_pos_at < _prev_pos_at
+        and previous.get("latitude") is not None
+        and previous.get("longitude") is not None
+    ):
+        notes.append(
+            f"position_captured_at is an older sample "
+            f"{merged.get('position_captured_at')} than the recorded "
+            f"{previous.get('position_captured_at')}; kept the newer fix (#2894)"
+        )
+        for field in (*POSITION_FIELDS, "position_captured_at"):
+            if previous.get(field) is not None:
+                merged[field] = previous[field]
+
     # #1881 — never replace a climate reading with an older one. Only an own
     # capture time on both sides counts; equal times change nothing (the
     # tie-break is a later part of #1881). The state keeps the fields that
