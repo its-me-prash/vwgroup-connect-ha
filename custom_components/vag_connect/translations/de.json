@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Lichthupe"
       },
+      "scout_report": {
+        "name": "Vehicle Data Scout-Bericht erstellen"
+      },
       "refresh_button": {
         "name": "Daten aktualisieren"
       },
@@ -2801,6 +2804,10 @@
         "name": "Serviceplan"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Keine neuen Fahrzeugdaten gefunden.",
+    "scout_pending": "Noch keine Fahrzeugdaten verfügbar. Bitte nach der nächsten automatischen Aktualisierung erneut versuchen."
   },
   "issues": {
     "skoda_official_manual_key": {

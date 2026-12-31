@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Lichtsignaal"
       },
+      "scout_report": {
+        "name": "Vehicle Data Scout-rapport maken"
+      },
       "refresh_button": {
         "name": "Gegevens vernieuwen"
       },
@@ -2801,6 +2804,10 @@
         "name": "Serviceschema"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Geen nieuwe voertuiggegevens gevonden.",
+    "scout_pending": "Er zijn nog geen voertuiggegevens beschikbaar. Probeer het opnieuw na de volgende automatische update."
   },
   "issues": {
     "skoda_official_manual_key": {

@@ -2692,6 +2692,9 @@
       "flash_button": {
         "name": "Flash Headlights"
       },
+      "scout_report": {
+        "name": "Generate Vehicle Data Scout report"
+      },
       "refresh_button": {
         "name": "Refresh Data"
       },
@@ -2801,6 +2804,10 @@
         "name": "Central Locking"
       }
     }
+  },
+  "common": {
+    "scout_empty": "No new vehicle data found.",
+    "scout_pending": "No vehicle data available yet. Try again after the next automatic update."
   },
   "issues": {
     "skoda_official_manual_key": {

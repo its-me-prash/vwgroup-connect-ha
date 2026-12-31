@@ -7,11 +7,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .cariad._reporter_pipeline import reopen_scout_issue
 from .const import DOMAIN
 from .coordinator import VagConnectCoordinator
-from .entity_base import VagConnectEntity, register_dynamic_spawner
+from .entity_base import VagConnectEntity, _device_name, register_dynamic_spawner
 
 # v1.13.0 (#56 Phase 3) — capability filtering moved to coordinator's
 # ``command_capability_supported(vin, command_id)`` helper, which uses
@@ -45,7 +47,7 @@ async def async_setup_entry(
     read_only = coordinator.is_read_only()
 
     def _build_for_vin(vin: str, vehicle: dict) -> list:  # noqa: ARG001
-        entities: list = []
+        entities: list = [VagScoutReportButton(coordinator, vin)]
         # Refresh button never gates — coordinator-level operation.
         if coordinator.is_companion():
             entities.append(VagCompanionRefreshButton(coordinator, vin))
@@ -121,6 +123,47 @@ class VagFlashButton(VagConnectEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_flash_lights(self._vin)
+
+
+class VagScoutReportButton(VagConnectEntity, ButtonEntity):
+    """Scan the selected vehicle and open the regular Scout repair."""
+
+    _attr_translation_key = "scout_report"
+    _attr_icon = "mdi:file-search-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: VagConnectCoordinator, vin: str) -> None:
+        super().__init__(coordinator, vin, "scout_report")
+
+    async def async_press(self) -> None:
+        from homeassistant.components import persistent_notification  # noqa: PLC0415
+
+        coordinator = self.coordinator
+        scanned = coordinator.scan_cached_scout_data(self._vin)
+        notification_id = f"{DOMAIN}_scout_{self.entity_id}"
+        # Only polling should delete a stale repair when the buffer is empty.
+        if coordinator.reporter_findings_count() and coordinator._refresh_scout_issue():
+            reopen_scout_issue(self.hass, coordinator.entry.entry_id)
+            persistent_notification.async_dismiss(self.hass, notification_id)
+            return
+
+        translations = await async_get_translations(
+            self.hass, self.hass.config.language, "common", [DOMAIN]
+        )
+        key = "scout_empty" if scanned else "scout_pending"
+        message = translations[f"component.{DOMAIN}.common.{key}"]
+        # Keep the device label, but never fall back to a VIN suffix.
+        model = coordinator.vehicles.get(self._vin, {}).get("model")
+        vehicle_name = _device_name(
+            {"model": model if isinstance(model, str) else ""},
+            coordinator.entry.data.get("brand", "vag"),
+        )
+        persistent_notification.async_create(
+            self.hass,
+            message,
+            title=f"Vehicle Data Scout · {vehicle_name}",
+            notification_id=notification_id,
+        )
 
 
 class VagRefreshButton(VagConnectEntity, ButtonEntity):

@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Blikání světel"
       },
+      "scout_report": {
+        "name": "Vytvořit zprávu Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Aktualizovat data"
       },
@@ -2801,6 +2804,10 @@
         "name": "Plán servisu"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Nebyly nalezeny žádné nové údaje o vozidle.",
+    "scout_pending": "Údaje o vozidle zatím nejsou k dispozici. Zkuste to znovu po příští automatické aktualizaci."
   },
   "issues": {
     "skoda_official_manual_key": {
