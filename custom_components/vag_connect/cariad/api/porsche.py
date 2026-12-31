@@ -1138,6 +1138,14 @@ class PorscheClient:
                     if isinstance(_why, str) and _why:
                         d.charging_reason = _why
                         break
+            # [Inference] Cayenne Electric Scout and cached overview: this
+            # optional maximum can differ from maxChargingPowerkW. The
+            # limiting device is unknown. Never substitute one for the other.
+            current_max = v(m, "CHARGING_RATE", "currentMaxChargingPowerkW")
+            if d.is_charging and isinstance(current_max, (int, float)) and not isinstance(current_max, bool):
+                kw = safe_float(current_max)
+                if kw is not None and math.isfinite(kw) and kw >= 0:
+                    d.current_max_charging_power_kw = kw
             # chargingPower lives on CHARGING_RATE, not CHARGING_SUMMARY (real
             # capture: CHARGING_RATE={"chargingPower","chargingRate"}) — the old
             # read from CHARGING_SUMMARY never returned a value.

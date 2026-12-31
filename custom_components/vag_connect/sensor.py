@@ -6194,7 +6194,12 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
         hook. So the behaviour here is unchanged, including the precedence:
         key-specific attributes still win on the (unlikely) name clash, because
         they are merged last."""
-        return self._key_platform_attributes()
+        attrs = self._key_platform_attributes()
+        if self.entity_description.key == "charging_power_kw" and self._vehicle.get("is_charging") is True:
+            current_max = self._vehicle.get("current_max_charging_power_kw")
+            if current_max is not None:
+                return {**(attrs or {}), "current_max_charging_power_kw": current_max}
+        return attrs
 
     def _key_platform_attributes(self) -> dict[str, Any] | None:
         """v1.14.0 (#24) — Surface ``recent_trips`` (last 5 short-term
