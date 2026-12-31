@@ -609,6 +609,8 @@ class VehicleData:
     plug_state: str | None = None
     plug_connected: bool | None = None
     charging_power_kw: float | None = None
+    # Maximum reported for the current charge, separate from the factory specification.
+    session_max_charging_power_kw: float | None = None
     charging_rate_kmh: float | None = None
     charge_complete_eta: Any | None = None
     charging_type: str | None = None
