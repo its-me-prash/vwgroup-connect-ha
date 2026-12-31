@@ -1937,7 +1937,7 @@ class VehicleData:
     # Consumption fields come back from the API as integers ×10
     # (averageFuelConsumption: 68 ⇒ 6.8 l/100 km); the parser divides
     # by 10 so the value stored here is already the human number.
-    # ``recent_trips`` holds the last 5 short-term trips for the
+    # ``recent_trips`` holds short-term trips (all returned rows on Porsche) for the
     # ``last_trip_distance_km`` sensor's ``extra_state_attributes`` —
     # avoids state-string-too-long (255 char limit).
     last_trip_distance_km: float | None = None
@@ -1970,6 +1970,9 @@ class VehicleData:
     lifetime_distance_km: float | None = None
     lifetime_avg_fuel_consumption_l_100km: float | None = None
     lifetime_avg_electric_consumption_kwh_100km: float | None = None
+    long_term_trip_history: list[dict[str, Any]] | None = None
+    cyclic_trip_history: list[dict[str, Any]] | None = None
+    recent_alarms: list[dict[str, Any]] | None = None
     recent_trips: list[dict[str, Any]] = field(default_factory=list)
     # Audi plug&play (acpp) trip logbook + fuel log extras — acpp-only, so every
     # other brand leaves them None and the sensors are phantom-protected via
