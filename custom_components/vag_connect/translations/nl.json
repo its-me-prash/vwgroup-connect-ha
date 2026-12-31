@@ -1280,6 +1280,9 @@
       "portal_delivery_trigger": {
         "name": "Trigger van gegevenslevering"
       },
+      "bem_status": {
+        "name": "Energiebeheer van de accu (BEM)"
+      },
       "climate_mode": {
         "name": "Klimaatmodus"
       },
@@ -2236,6 +2239,12 @@
       },
       "external_power": {
         "name": "Externe voeding beschikbaar"
+      },
+      "global_privacy_mode": {
+        "name": "Privacymodus van voertuig"
+      },
+      "ota_consent_given": {
+        "name": "Toestemming voor draadloze updates"
       },
       "battery_care": {
         "name": "Batterijbeschermingsmodus"

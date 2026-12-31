@@ -1280,6 +1280,9 @@
       "portal_delivery_trigger": {
         "name": "Tiedonvälityksen laukaisin"
       },
+      "bem_status": {
+        "name": "Akun energianhallinta (BEM)"
+      },
       "climate_mode": {
         "name": "Ilmastointitila"
       },
@@ -2236,6 +2239,12 @@
       },
       "external_power": {
         "name": "Ulkoinen virta käytettävissä"
+      },
+      "global_privacy_mode": {
+        "name": "Auton yksityisyystila"
+      },
+      "ota_consent_given": {
+        "name": "Lupa langattomiin päivityksiin"
       },
       "battery_care": {
         "name": "Akkusuojatila"

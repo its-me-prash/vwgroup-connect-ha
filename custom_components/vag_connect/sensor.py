@@ -2850,7 +2850,7 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         data_key="fuel_type", icon="mdi:fuel",
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
-    # "Datenstand" — when the dongle last synced its snapshot. Renders as a
+    # "Datenstand" — dongle or My Porsche snapshot timestamp. Renders as a
     # relative age in HA, so users see how fresh the reading is.
     VagSensorDescription(
         key="data_captured_at", translation_key="data_captured_at",
@@ -4344,6 +4344,15 @@ SENSOR_DESCRIPTIONS: tuple[VagSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     ),
+    # My Porsche overview (#2865).
+    VagSensorDescription(
+        key="bem_status",
+        translation_key="bem_status",
+        data_key="bem_status",
+        icon="mdi:car-battery",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
     # v2.16.2 (#671 audi Q6 Scout) — climatisationSettings.value.climatisationMode
     # readback (e.g. "comfort"). Diagnostic, disabled-by-default. Data-present
     # gated so cars that don't ship it never get a phantom "unknown" entity.
@@ -5008,6 +5017,7 @@ _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
     "cyclic_trip_ended_at",
     "charging_warning_threshold",
     "last_charging_session_avg_kw",
+    "bem_status",
     # Škoda only (garage document, MyŠkoda 8.18.0); most cars never report it.
     "connectivity_sunset_impact",
     # Škoda only (vehicle-information specification, MyŠkoda 8.18.0).
@@ -6207,6 +6217,25 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
                     "service_item_count": self._vehicle.get("service_item_count"),
                     "service_predictions": items,
                 })
+        # Porsche overview (#2865). Keep metadata with the existing readings,
+        # including the read-only climate state when controls are unavailable.
+        key = self.entity_description.key
+        if key == "electric_range_km":
+            route_based = self._vehicle.get("route_based_range")
+            if isinstance(route_based, bool):
+                return {"route_based_range": route_based}
+        if key == "climatisation_state":
+            system_type = self._vehicle.get("climate_system_type")
+            if system_type is not None:
+                return {"climate_system_type": system_type}
+        if key == "data_captured_at":
+            offset = self._vehicle.get("vehicle_utc_offset")
+            if offset is not None:
+                return {"vehicle_utc_offset": offset}
+        if key == "bem_status":
+            supported = self._vehicle.get("bem_supported_statuses")
+            if isinstance(supported, list):
+                return json_safe_dict({"supported_statuses": supported})
         if self.entity_description.key == "last_trip_distance_km":
             recent = self._vehicle.get("recent_trips")
             if isinstance(recent, list) and recent:

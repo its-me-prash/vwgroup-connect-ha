@@ -556,9 +556,9 @@ def _capture_age_basis(data: dict[str, Any]) -> tuple[float | None, str | None]:
                     # strictly newer: on an exact tie the stamp field stays
                     return live_age, "last_seen_at"
             return stamp_age, stamp_key
-    # ``data_captured_at`` is deliberately NOT consulted. It is written in
-    # exactly one place -- the KWP2000 dongle (``plugandplay.py``) -- and that
-    # client documents it as refreshing "only when the car is driven / on
+    # ``data_captured_at`` is deliberately NOT consulted. The My Porsche
+    # overview stamp can lag individual readings. The KWP2000 dongle
+    # documents its sync as refreshing "only when the car is driven / on
     # ignition". Anchoring the verdict on it would flag every dongle car parked
     # longer than the threshold, which is a parked car rather than a frozen
     # feed: the indicator exists to say the feed broke, not that the owner took

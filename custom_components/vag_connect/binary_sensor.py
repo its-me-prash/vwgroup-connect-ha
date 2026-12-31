@@ -399,6 +399,23 @@ _NEW_BINARY: tuple[VagBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.POWER,
         icon="mdi:power-plug",
     ),
+    # My Porsche overview (#2865).
+    VagBinarySensorDescription(
+        key="global_privacy_mode",
+        translation_key="global_privacy_mode",
+        data_key="global_privacy_mode",
+        icon="mdi:shield-lock",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    VagBinarySensorDescription(
+        key="ota_consent_given",
+        translation_key="ota_consent_given",
+        data_key="ota_consent_given",
+        icon="mdi:update",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
     VagBinarySensorDescription(
         key="battery_care",
         translation_key="battery_care",
@@ -1208,6 +1225,8 @@ _SPAWN_WITHOUT_DATA: frozenset[str] = frozenset({"plug_connected"})
 
 # v1.11.0 — same phantom-entity-prevention pattern as sensor.py.
 _DATA_PRESENT_REQUIRED: frozenset[str] = frozenset({
+    "global_privacy_mode",
+    "ota_consent_given",
     # Companion (ADB) only: the timer page's Repeat switch. No cloud parser fills it.
     "departure_timer_1_repeat",
     "departure_timer_2_repeat",

@@ -232,6 +232,54 @@ def _read_departures(data: VehicleData, value: object) -> None:
             setattr(data, f"departure_timer_{slot}_weekdays", ",".join(days) or None)
 
 
+def _read_vehicle_status(data: VehicleData, measurements: dict[str, Any]) -> None:
+    """Read #2865 status fields without inferring commands or update availability.
+
+    [Inference] The EU data catalogue associates BEM with the auxiliary
+    battery. Porsche supplies an enum, so keep the raw management status
+    independent of charge percentages, voltage and low-battery warnings.
+    """
+    def value(key: str, member: str) -> Any:
+        item = measurements.get(key)
+        return item.get(member) if isinstance(item, dict) else None
+
+    for source, member, target in (
+        ("GLOBAL_PRIVACY_MODE", "isEnabled", "global_privacy_mode"),
+        ("OTA_CONSENT_STATUS", "isConsentGiven", "ota_consent_given"),
+        ("E_RANGE", "isRouteBasedRange", "route_based_range"),
+    ):
+        flag = value(source, member)
+        if isinstance(flag, bool):
+            setattr(data, target, flag)
+    offset = value("TIMEZONE", "offset")
+    if isinstance(offset, str) and re.fullmatch(r"[+-](?:0[0-9]|1[0-3]):[0-5][0-9]|[+-]14:00", offset):
+        data.vehicle_utc_offset = offset
+    stamp = value("GLOBAL_TIMESTAMP", "timestamp")
+    if isinstance(stamp, str):
+        try:
+            parsed = datetime.fromisoformat(stamp)
+        except ValueError:
+            pass
+        else:
+            if parsed.tzinfo is not None:
+                # [Inference] #2865: timestamp of the overview snapshot.
+                # Individual fields may be newer. Do not advance last_seen_at
+                # (vehicle contact) or last_updated_at (local poll).
+                data.data_captured_at = parsed.isoformat()
+    for source, member, target in (
+        ("BEM_LEVEL", "status", "bem_status"),
+        ("HVAC_SUMMARY", "type", "climate_system_type"),
+    ):
+        code = value(source, member)
+        if isinstance(code, str) and 0 < len(code.strip()) <= 64:
+            setattr(data, target, code.strip())
+    supported = value("BEM_LEVEL", "supportedStatuses")
+    if isinstance(supported, list):
+        data.bem_supported_statuses = [
+            s.strip() for s in supported[:32] if isinstance(s, str) and 0 < len(s.strip()) <= 64
+        ]
+
+
 def _departure_trigger(current: object, wanted: str) -> str:
     """Return the ``triggerDateTimeWithOffset`` for a requested departure time.
 
@@ -958,6 +1006,8 @@ class PorscheClient:
                 d.electric_range_km = int(electric_range)
             if isinstance(combustion_range, (int, float)):
                 d.combustion_range_km = int(combustion_range)
+            _read_vehicle_status(d, m)
+
             d.range_km      = electric_range or combustion_range
             d.fuel_level    = v(m, "FUEL_LEVEL", "percent")
             d.odometer_km   = drop_odometer_sentinel(v(m, "MILEAGE", "kilometers"))
