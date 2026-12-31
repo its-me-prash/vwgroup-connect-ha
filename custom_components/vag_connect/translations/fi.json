@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Vilkuta ajovaloja"
       },
+      "scout_report": {
+        "name": "Luo Vehicle Data Scout -raportti"
+      },
       "refresh_button": {
         "name": "Päivitä tiedot"
       },
@@ -2801,6 +2804,10 @@
         "name": "Huoltoaikataulu"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Uusia ajoneuvotietoja ei löytynyt.",
+    "scout_pending": "Ajoneuvotietoja ei ole vielä saatavilla. Yritä uudelleen seuraavan automaattisen päivityksen jälkeen."
   },
   "issues": {
     "skoda_official_manual_key": {

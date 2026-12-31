@@ -594,21 +594,11 @@ def ensure_unexpected_keys_issue(
     model_year: int | None = None,
     firmware: str | None = None,
     integration_version: str = "",
-) -> None:
-    """Create or refresh the Vehicle Data Scout repair issue for one entry.
+) -> bool:
+    """Return whether the entry has a reportable Scout repair.
 
-    Called from the coordinator after each successful poll *only* when
-    new findings have been added since the last call. The HA registry
-    deduplicates by ``(DOMAIN, issue_id)`` — re-raising with the same ID
-    just refreshes the card.
-
-    If ``findings`` is empty we delete the existing issue (the user
-    cleared the buffer, or the API surface stabilised).
-
-    ``learn_more_url`` points to a pre-filled GitHub issue URL so
-    "Learn more" in the HA UI sends the user straight into a 1-click
-    report. The Markdown body is also embedded in the description so
-    Facebook/forum users can copy-paste without leaving HA.
+    Polling and the diagnostic button share the same issue ID and prefilled
+    GitHub link. Updating an existing repair preserves its dismissal.
     """
     # Drop the intentional-skip set from the REPAIR only (they stay in
     # raw_unmapped_fields / diagnostics) — no more per-user spam for
@@ -635,10 +625,9 @@ def ensure_unexpected_keys_issue(
         # reappearing therefore kept re-nagging someone who had already said
         # no. A refresh is safe (``async_get_or_create`` replaces the entry
         # without touching ``dismissed_version``); only the delete is not.
-        if all_findings:
-            return
-        ir.async_delete_issue(hass, DOMAIN, issue_id)
-        return
+        if not all_findings:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return False
 
     body = build_unexpected_keys_report(
         findings_list,
@@ -675,6 +664,12 @@ def ensure_unexpected_keys_issue(
         },
         learn_more_url=url,
     )
+    return True
+
+
+def reopen_scout_issue(hass: HomeAssistant, entry_id: str) -> None:
+    """Make an existing Scout repair visible again on explicit request."""
+    ir.async_ignore_issue(hass, DOMAIN, f"{entry_id}_{ISSUE_ID_UNEXPECTED_KEYS}", False)
 
 
 def ensure_error_reporter_issue(

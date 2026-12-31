@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Blink med forlygterne"
       },
+      "scout_report": {
+        "name": "Opret Vehicle Data Scout-rapport"
+      },
       "refresh_button": {
         "name": "Opdater data"
       },
@@ -2801,6 +2804,10 @@
         "name": "Serviceplan"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Der blev ikke fundet nye køretøjsdata.",
+    "scout_pending": "Der er endnu ingen køretøjsdata. Prøv igen efter næste automatiske opdatering."
   },
   "issues": {
     "skoda_official_manual_key": {

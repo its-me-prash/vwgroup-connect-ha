@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Lampeggia i fari"
       },
+      "scout_report": {
+        "name": "Genera rapporto Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Aggiorna dati"
       },
@@ -2801,6 +2804,10 @@
         "name": "Programmazione assistenza"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Nessun nuovo dato del veicolo trovato.",
+    "scout_pending": "I dati del veicolo non sono ancora disponibili. Riprova dopo il prossimo aggiornamento automatico."
   },
   "issues": {
     "skoda_official_manual_key": {

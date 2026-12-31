@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Mignięcie światłami"
       },
+      "scout_report": {
+        "name": "Utwórz raport Vehicle Data Scout"
+      },
       "refresh_button": {
         "name": "Odśwież dane"
       },
@@ -2801,6 +2804,10 @@
         "name": "Harmonogram serwisowy"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Nie znaleziono nowych danych pojazdu.",
+    "scout_pending": "Dane pojazdu nie są jeszcze dostępne. Spróbuj ponownie po następnej automatycznej aktualizacji."
   },
   "issues": {
     "skoda_official_manual_key": {

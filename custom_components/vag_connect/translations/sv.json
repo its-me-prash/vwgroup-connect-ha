@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Ljussignal"
       },
+      "scout_report": {
+        "name": "Skapa Vehicle Data Scout-rapport"
+      },
       "refresh_button": {
         "name": "Uppdatera data"
       },
@@ -2801,6 +2804,10 @@
         "name": "Serviceschema"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Inga nya fordonsdata hittades.",
+    "scout_pending": "Det finns inga fordonsdata ännu. Försök igen efter nästa automatiska uppdatering."
   },
   "issues": {
     "skoda_official_manual_key": {

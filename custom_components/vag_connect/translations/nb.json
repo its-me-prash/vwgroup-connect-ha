@@ -2659,6 +2659,9 @@
       "flash_button": {
         "name": "Blink med lysene"
       },
+      "scout_report": {
+        "name": "Opprett Vehicle Data Scout-rapport"
+      },
       "refresh_button": {
         "name": "Oppdater data"
       },
@@ -2801,6 +2804,10 @@
         "name": "Serviceplan"
       }
     }
+  },
+  "common": {
+    "scout_empty": "Fant ingen nye kjøretøydata.",
+    "scout_pending": "Ingen kjøretøydata er tilgjengelige ennå. Prøv igjen etter neste automatiske oppdatering."
   },
   "issues": {
     "skoda_official_manual_key": {
