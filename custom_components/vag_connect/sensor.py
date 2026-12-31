@@ -6112,6 +6112,8 @@ async def async_setup_entry(
                     continue
             if desc.key in _REPORTER_KEYS:
                 entities.append(ReporterSensor(coordinator, vin, desc))
+            elif brand == "porsche" and desc.key in _PORSCHE_HISTORY_KEYS:
+                entities.append(PorscheHistorySensor(coordinator, vin, desc))
             elif desc.key == "raw_api_fields":
                 entities.append(VagRawApiFieldsSensor(coordinator, vin, desc))
             elif desc.key == "equipment_count":
@@ -6579,6 +6581,32 @@ class VagConnectSensor(VagConnectEntity, SensorEntity):
             return coerced
 
         return val
+
+
+# #2865: keep each list on one existing sensor. Current values and entity
+# availability still come from the parent measurement, never from an old row.
+_PORSCHE_HISTORY_KEYS = {
+    "last_trip_distance_km": "recent_trips",
+    "lifetime_trip_distance_km": "long_term_trip_history",
+    "cyclic_trip_distance_km": "cyclic_trip_history",
+    "last_alarm_at": "recent_alarms",
+}
+
+
+class PorscheHistorySensor(VagConnectSensor):
+    """Expose the full Porsche window live without copying it into every recorder row."""
+
+    _unrecorded_attributes = frozenset({"recent_trips", "recent_alarms"})
+
+    def _key_platform_attributes(self) -> dict[str, Any] | None:
+        from .cariad._util import json_safe_dict  # noqa: PLC0415
+
+        field = _PORSCHE_HISTORY_KEYS[self.entity_description.key]
+        rows = self._vehicle.get(field)
+        if not isinstance(rows, list) or not rows:
+            return None
+        name = "recent_alarms" if field == "recent_alarms" else "recent_trips"
+        return json_safe_dict({name: rows, "history_count": len(rows)})
 
 
 class VagRawApiFieldsSensor(VagConnectSensor):
