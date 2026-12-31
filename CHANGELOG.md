@@ -46,6 +46,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+## [5.18.0] - 2026-12-31 — "Porsche aboard / Porsche an Bord"
+
 ### Behoben / Fixed
 
 - **Read Porsche departure timers (follow-up to #2188).** The three timer slots now show the enabled state and time reported by My Porsche. The charging calendar shows a one-off departure once and recurring departures on their selected weekdays. Verified a one-off departure on a Cayenne Electric. Thanks @dei79.
