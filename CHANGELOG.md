@@ -56,6 +56,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 - **Vehicle Data Scout for Porsche (#64).** During regular polling, the Scout checks enabled measurements and reports unmapped field names and types without including their values. It skips nested keys containing digits or punctuation to keep identifiers and coordinates out of public reports. Thanks @dei79.
 - **Vehicle Data Scout reports (follow-up to #409 and #412).** When a report and its encoded issue URL fit within GitHub's limit, the full field table is kept as before. When they do not, the fields are grouped by endpoint and parent path and reduced to a masked sample per group before the existing truncation guard runs, so an oversized report stays within the URL limit while still showing a representative value for every brand and endpoint. Thanks @dei79.
 - **Porsche support for Charge Target Time (follow-up to #701).** While charging, the Charge Target Time sensor and charging calendar now show when My Porsche expects the battery to reach the selected charge level. Verified on a Cayenne Electric. Thanks @dei79.
+- **17 My Porsche measurements from the Cayenne Electric (#2865).** Read tyre pressure differences, outdoor temperature, climate zones and trigger, battery care, rear sunroof, software update state and cyclic trip values into the existing vehicle model. Thanks @dei79.
 
 ## [5.18.0b4] - 2026-12-30 — "Portal move / Der Portal-Umzug"
 

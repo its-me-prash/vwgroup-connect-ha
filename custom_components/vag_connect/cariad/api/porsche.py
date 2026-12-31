@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import math
 import re
 import time
 import uuid
@@ -143,14 +144,8 @@ _MEASUREMENTS = (
     "OTA_UPDATE_DETAILS", "SPEED_ALARMS", "SPEED_ALARMS_HISTORY",
     "TIMEZONE", "TRIP_STATISTICS_MONTHLY_REPORT", "VALET_ALARM",
     "VALET_ALARM_HISTORY",
-    # v4.7.12 — present in BOTH the 20.26.31 and the 20.26.37 measurement
-    # enums (so not a build-gated key that could 400 an older car), and
-    # raw-capture only: nothing below is parsed into a VehicleData field yet.
-    # The trip-statistics family is the obvious next sensor candidate but its
-    # inner value shape has never been captured from a live car. (Damper /
-    # tyre-sealant / tyre-pressure-warning names are NOT measurement keys —
-    # they are values inside SERVICE_PREDICTIONS / INSTRUMENT_CLUSTER_ALERTS,
-    # both requested above — so they are deliberately not listed here.)
+    # #2865: parse the current cyclic memory only. Short/long-term and
+    # historical records remain available for Scout discovery.
     "TRIP_STATISTICS_SHORT_TERM", "TRIP_STATISTICS_SHORT_TERM_HISTORY",
     "TRIP_STATISTICS_LONG_TERM", "TRIP_STATISTICS_LONG_TERM_HISTORY",
     "TRIP_STATISTICS_CYCLIC", "TRIP_STATISTICS_CYCLIC_HISTORY",
@@ -310,6 +305,33 @@ def _mf_number(value: Any, candidate_keys: tuple[str, ...]) -> float | None:
     if isinstance(src, (int, float)) and not isinstance(src, bool):
         return float(src)
     return None
+
+
+def _reading(value: Any) -> float | None:
+    """Accept finite JSON numbers, including zero and signed deltas."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _read_cyclic_trip(data: VehicleData, trip: Any) -> None:
+    """Read the current cycle in Porsche's published units, without rescaling."""
+    if not isinstance(trip, dict):
+        return
+    distance = _reading(trip.get("distanceKm"))
+    speed = _reading(trip.get("avgSpeedKmh"))
+    minutes = _reading(trip.get("drivingTimeMinutes"))
+    if distance is not None and distance >= 0:
+        data.cyclic_trip_distance_km = distance
+    if speed is not None and speed >= 0:
+        data.cyclic_trip_avg_speed_kmh = speed
+    if minutes is not None and minutes >= 0 and minutes.is_integer():
+        data.cyclic_trip_duration_min = int(minutes)
+    data.cyclic_trip_avg_electric_consumption_kwh_100km = _reading(trip.get("avgKwhPerHundredKm"))
 
 
 # ── v4.7.12 — CHARGING_SESSION_HISTORY → charging-session fields ─────────────
@@ -587,6 +609,10 @@ class PorscheClient:
     async def get_status(self, vin: str) -> VehicleData:
         """Fetch full vehicle status from Porsche API.
 
+        [Inference] Scout report #2865 identifies outdoorTemperature as a
+        float without a unit. The Kelvin conversion follows targetTemperature
+        and has not been verified against the My Porsche app.
+
         b19 (CJNE-comparison #1/#2, corrected 2026-09-07): switched from two
         separate calls (a bare ``/vehicles/{vin}`` for meta + a
         ``/vehicles/{vin}/measurements?fields=...`` for measurements) to
@@ -839,6 +865,9 @@ class PorscheClient:
             if target_soc is None and v(ch, "mode") == "PROFILE":
                 target_soc = v(ch, "chargingProfile", "minSoC")
             settings = m.get("CHARGING_SETTINGS", {})
+            battery_care = v(settings, "batteryCareMode")
+            if isinstance(battery_care, bool):
+                d.battery_care = battery_care
             # My Porsche 21.26.46: CHARGING_SETTINGS.acChargingCurrentLimitA,
             # set with CHARGING_SETTINGS_AC_CURRENT_LIMIT_EDIT.
             _ac_limit = v(settings, "acChargingCurrentLimitA")
@@ -884,6 +913,9 @@ class PorscheClient:
             sunroof = v(m, "OPEN_STATE_SUNROOF", "isOpen")
             if isinstance(sunroof, bool):
                 d.sunroof_open = sunroof
+            rear_open = _mf_is_open(m.get("OPEN_STATE_SUNROOF_REAR"))
+            if rear_open is not None:
+                d.sunroof_rear_closed = not rear_open
 
             # Climate — real capture: CLIMATIZER_STATE={"isOn": bool,
             # "targetTemperature": <Kelvin>, "climateZonesEnabled": {...}}, not a
@@ -896,6 +928,23 @@ class PorscheClient:
             # CLIMATIZER_STATE does as before.
             clim = m.get("CLIMATIZER_STATE", {})
             hvac = m.get("HVAC_SUMMARY", {})
+            # [Inference] #2865: outdoorTemperature follows the Kelvin scale
+            # used by targetTemperature. Reject placeholders and wrong units.
+            outdoor_k = _reading(v(hvac, "outdoorTemperature"))
+            if outdoor_k is not None and 173.15 <= outdoor_k <= 373.15:
+                d.outside_temp = round(outdoor_k - 273.15, 1)
+            trigger = v(hvac, "triggerType")
+            if isinstance(trigger, str) and trigger.strip():
+                d.climatisation_reason = trigger.strip()
+            for zone, field in (
+                ("frontLeft", "climate_zone_front_left"),
+                ("frontRight", "climate_zone_front_right"),
+                ("rearLeft", "climate_zone_rear_left"),
+                ("rearRight", "climate_zone_rear_right"),
+            ):
+                enabled = v(hvac, "climateZonesEnabled", zone)
+                if isinstance(enabled, bool):
+                    setattr(d, field, enabled)
             _hvac_status = v(hvac, "status")
             _hvac_status = _hvac_status.upper() if isinstance(_hvac_status, str) else None
             clim_on = v(clim, "isOn")
@@ -916,6 +965,12 @@ class PorscheClient:
                 _target_k = v(clim, "targetTemperature")
             if isinstance(_target_k, (int, float)) and not isinstance(_target_k, bool):
                 d.target_temperature = round(_target_k - 273.15, 1)
+            _read_cyclic_trip(d, m.get("TRIP_STATISTICS_CYCLIC"))
+            # Keep the raw state. Update availability requires a separate enum mapping.
+            update = v(m, "OTA_UPDATE_DETAILS", "updateState")
+            if isinstance(update, str) and update.strip():
+                d.software_update_status = update.strip()
+
             # Seat heating — NOT wired: no seat-heating levels exist in the real
             # capture. HEATING_STATE comes back {"isEnabled": false, "cause":
             # "NOT_SUPPORTED"} on both captured cars, HVAC_SUMMARY/HVAC_STATE
@@ -989,6 +1044,10 @@ class PorscheClient:
             d.tire_pressure_front_right_bar = _corner_bar(_tyre_keys[1])
             d.tire_pressure_rear_left_bar   = _corner_bar(_tyre_keys[2])
             d.tire_pressure_rear_right_bar  = _corner_bar(_tyre_keys[3])
+            # differenceBar is signed and already in bar, even without an
+            # absolute reading. Keep zero and do not infer a warning from it.
+            for key, corner in zip(_tyre_keys, ("fl", "fr", "rl", "rr"), strict=True):
+                setattr(d, f"tyre_pressure_diff_{corner}", _reading(v(m, key, "differenceBar")))
             # The per-corner value has no warning flag. The car's own tyre
             # warning is an INSTRUMENT_CLUSTER_ALERTS entry: lists ``infos`` /
             # ``warnings`` / ``criticals`` of alert names, among them
