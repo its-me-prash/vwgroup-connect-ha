@@ -60,8 +60,7 @@ class TestUnexpectedKeys:
         from custom_components.vag_connect.cariad._unexpected_keys import (
             detect_unexpected,
         )
-        # No EXPECTED_KEYS for "porsche" yet — must stay silent
-        findings = list(detect_unexpected("porsche", "anything", {"x": 1}))
+        findings = list(detect_unexpected("unknown", "anything", {"x": 1}))
         assert findings == []
 
     def test_seat_inherits_cupra_table(self):

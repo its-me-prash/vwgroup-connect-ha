@@ -279,6 +279,50 @@ class UnexpectedField:
 # paths. 12 promoted to T1 (parsed + entity, see vw_eu.py + sensor.py).
 # 55 documented as T2-T5 exempt with inline comments below.
 EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
+    # Paths relative to each named measurement in the My Porsche overview.
+    "porsche": {
+        "overview": {
+            "BATTERY_LEVEL.percent", "E_RANGE.kilometers", "MILEAGE.kilometers",
+            "FUEL_LEVEL.percent", "FUEL_LEVEL.distanceToEmpty",
+            "CONNECT_CONTRACT.isEnabled", "CONNECT_CONTRACT.until",
+            "HIBERNATION_MODE.isEnabled", "LOCK_STATE_VEHICLE.isLocked",
+            "PARKING_BRAKE.isOn", "PARKING_LIGHT.isOn",
+            "CHARGING_SUMMARY.status", "CHARGING_SUMMARY.mode",
+            "CHARGING_SUMMARY.targetSoC", "CHARGING_SUMMARY.targetSoc",
+            "CHARGING_SUMMARY.reason.error", "CHARGING_SUMMARY.reason.warning",
+            "CHARGING_SUMMARY.reason.pause", "CHARGING_SUMMARY.chargingProfile.minSoC",
+            # Known forecast and departure fields (#2854 and #2850).
+            "CHARGING_SUMMARY.targetDateTimeWithOffset",
+            "DEPARTURES.list.id", "DEPARTURES.list.isEnabled",
+            "DEPARTURES.list.triggerDateTimeWithOffset", "DEPARTURES.list.repeatOn",
+            "CHARGING_SUMMARY.showTimestamp",
+            "CHARGING_RATE.chargingPower", "CHARGING_RATE.chargingPowerkW",
+            "CHARGING_SETTINGS.targetSoc", "CHARGING_SETTINGS.acChargingCurrentLimitA",
+            *(f"CHARGING_SESSION_HISTORY.list.{field}" for field in (
+                "startChargingDateTimeWithOffset", "totalChargedEnergykWh", "netDurationS",
+                "startSoC", "endSoC", "peakChargingPowerkW", "chargeType",
+            )),
+            "CLIMATIZER_STATE.isOn", "CLIMATIZER_STATE.targetTemperature",
+            "HVAC_SUMMARY.status", "HVAC_SUMMARY.targetTemperature",
+            "INSTRUMENT_CLUSTER_ALERTS.infos", "INSTRUMENT_CLUSTER_ALERTS.warnings",
+            "INSTRUMENT_CLUSTER_ALERTS.criticals",
+            "MAIN_SERVICE_RANGE.kilometers", "OIL_SERVICE_RANGE.kilometers",
+            "OIL_LEVEL_MAX.max", "OIL_LEVEL_MAX.maximum",
+            *(f"{key}.{member}" for key in ("MAIN_SERVICE_TIME", "OIL_SERVICE_TIME")
+              for member in ("days", "remainingDays", "daysRemaining", "value", "time")),
+            *(f"{key}.{member}" for key in ("OIL_LEVEL_CURRENT", "OIL_LEVEL_MAX")
+              for member in ("percent", "percentage", "currentValue", "value", "level", "current")),
+            *(f"TIRE_PRESSURE_{corner}.{member}"
+              for corner in ("FRONT_LEFT", "FRONT_RIGHT", "REAR_LEFT", "REAR_RIGHT")
+              for member in ("actualPressureBar", "currentPressure", "warning")),
+            *(f"OPEN_STATE_{part}.isOpen" for part in (
+                "DOOR_FRONT_LEFT", "DOOR_FRONT_RIGHT", "DOOR_REAR_LEFT", "DOOR_REAR_RIGHT",
+                "WINDOW_FRONT_LEFT", "WINDOW_FRONT_RIGHT", "WINDOW_REAR_LEFT", "WINDOW_REAR_RIGHT",
+                "LID_FRONT", "LID_REAR", "SUNROOF", "SPOILER", "SERVICE_FLAP",
+                "CHARGE_FLAP_LEFT", "CHARGE_FLAP_RIGHT",
+            )),
+        },
+    },
     "skoda": {
         "vehicle-status": {
             "overall", "overall.doors", "overall.doorsLocked",
@@ -1682,6 +1726,72 @@ def mask_value(value: Any, *, max_len: int = 80, path_hint: str | None = None) -
 _PROVENANCE_SCOUT = "scout_unexpected_provenance_f4hzl5r8_2026"
 
 
+# Porsche paths leave the integration verbatim. Keep only the two observed
+# naming conventions. Prefer missing a versioned field to publishing an ID.
+_MEASUREMENT_NAME = re.compile(r"[A-Z]+(?:_[A-Z]+)*")
+_SCHEMA_NAME = re.compile(r"[a-z][A-Za-z]*")
+_SCHEMA_PRIVATE = re.compile(
+    r"gps|location|destination|position|latitude|longitude|address|password|"
+    r"credential|token|secret|signature|pairing|userid|vehicleid|^vin|^(?:lat|lon|lng)$|"
+    r"[a-f]{16}", re.I,
+)
+
+
+def _schema_name(name: Any, *, measurement: bool = False) -> bool:
+    """Reject an unsafe path segment before descending into its children."""
+    if not isinstance(name, str) or len(name) > 64:
+        return False
+    pattern = _MEASUREMENT_NAME if measurement else _SCHEMA_NAME
+    return bool(pattern.fullmatch(name)) and not _SCHEMA_PRIVATE.search(name.replace("_", ""))
+
+
+def _detect_measurements(
+    entries: list[Any], expected: set[str], max_depth: int,
+) -> Iterable[UnexpectedField]:
+    """Inspect enabled measurements by name, exposing only field paths and types."""
+    from datetime import datetime, timezone
+
+    def walk(value: Any, path: str, depth: int) -> Iterable[tuple[str, str]]:
+        if depth > max_depth or value is None:
+            return
+        if isinstance(value, dict):
+            for name, child in value.items():
+                if name != "lastModified" and _schema_name(name):
+                    yield from walk(child, f"{path}.{name}", depth + 1)
+        elif isinstance(value, list):
+            # Repeated objects can have different optional members. Scalar
+            # arrays carry no schema below the list and may contain private data.
+            for record in value:
+                if isinstance(record, (dict, list)):
+                    yield from walk(record, path, depth + 1)
+            if value and any(isinstance(v, (str, int, float)) for v in value):
+                yield path, "list"
+        elif isinstance(value, (str, int, float)):
+            yield path, type(value).__name__
+
+    now = datetime.now(tz=timezone.utc).isoformat()
+    seen: set[str] = set()
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        flags = item.get("status", {})
+        if not isinstance(flags, dict) or flags.get("isEnabled", True) is not True:
+            continue
+        key, value = item.get("key"), item.get("value")
+        if not isinstance(key, str) or not isinstance(value, dict):
+            continue
+        if key.startswith(("MDK_", "VTS_", "REMOTE_ACCESS_")) or not _schema_name(key, measurement=True):
+            continue
+        for path, kind in walk(value, key, 0):
+            if path in expected or path in seen:
+                continue
+            seen.add(path)
+            yield UnexpectedField(
+                path=f"measurements.{path}", sample_masked=f"<{kind}>",
+                endpoint="overview", first_seen_at=now,
+            )
+
+
 def detect_unexpected(
     brand: str,
     endpoint: str,
@@ -1696,7 +1806,8 @@ def detect_unexpected(
     Behaviour:
     - Returns nothing if the brand or endpoint is not registered (keeps
       old brand clients quiet until they opt in).
-    - Walks dicts only — list contents are not recursed (the list
+    - My Porsche uses named measurements with nested records and type-only samples.
+    - Other endpoints walk dicts only — list contents are not recursed (the list
       itself is reported if its parent path is unexpected).
     - Stops at ``max_depth`` to avoid pathological responses tying up
       the event loop.
@@ -1710,6 +1821,11 @@ def detect_unexpected(
     if expected is None:
         return  # brand/endpoint not registered for detection
     if not isinstance(response, dict):
+        return
+    if brand == "porsche" and endpoint == "overview":
+        entries = response.get("measurements")
+        if isinstance(entries, list):
+            yield from _detect_measurements(entries, expected, max_depth)
         return
     now = datetime.now(tz=timezone.utc).isoformat()
 
