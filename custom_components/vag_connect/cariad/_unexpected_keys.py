@@ -304,6 +304,13 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
             )),
             "CLIMATIZER_STATE.isOn", "CLIMATIZER_STATE.targetTemperature",
             "HVAC_SUMMARY.status", "HVAC_SUMMARY.targetTemperature",
+            "HVAC_SUMMARY.outdoorTemperature", "HVAC_SUMMARY.triggerType",
+            *(f"HVAC_SUMMARY.climateZonesEnabled.{zone}"
+              for zone in ("frontLeft", "frontRight", "rearLeft", "rearRight")),
+            "CHARGING_SETTINGS.batteryCareMode", "OTA_UPDATE_DETAILS.updateState",
+            *(f"TRIP_STATISTICS_CYCLIC.{field}" for field in (
+                "distanceKm", "avgSpeedKmh", "drivingTimeMinutes", "avgKwhPerHundredKm",
+            )),
             "INSTRUMENT_CLUSTER_ALERTS.infos", "INSTRUMENT_CLUSTER_ALERTS.warnings",
             "INSTRUMENT_CLUSTER_ALERTS.criticals",
             "MAIN_SERVICE_RANGE.kilometers", "OIL_SERVICE_RANGE.kilometers",
@@ -314,11 +321,11 @@ EXPECTED_KEYS: dict[str, dict[str, set[str]]] = {
               for member in ("percent", "percentage", "currentValue", "value", "level", "current")),
             *(f"TIRE_PRESSURE_{corner}.{member}"
               for corner in ("FRONT_LEFT", "FRONT_RIGHT", "REAR_LEFT", "REAR_RIGHT")
-              for member in ("actualPressureBar", "currentPressure", "warning")),
+              for member in ("actualPressureBar", "differenceBar", "currentPressure", "warning")),
             *(f"OPEN_STATE_{part}.isOpen" for part in (
                 "DOOR_FRONT_LEFT", "DOOR_FRONT_RIGHT", "DOOR_REAR_LEFT", "DOOR_REAR_RIGHT",
                 "WINDOW_FRONT_LEFT", "WINDOW_FRONT_RIGHT", "WINDOW_REAR_LEFT", "WINDOW_REAR_RIGHT",
-                "LID_FRONT", "LID_REAR", "SUNROOF", "SPOILER", "SERVICE_FLAP",
+                "LID_FRONT", "LID_REAR", "SUNROOF", "SUNROOF_REAR", "SPOILER", "SERVICE_FLAP",
                 "CHARGE_FLAP_LEFT", "CHARGE_FLAP_RIGHT",
             )),
         },
