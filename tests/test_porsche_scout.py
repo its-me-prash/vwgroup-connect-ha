@@ -164,3 +164,9 @@ def test_known_forecast_and_departure_fields_allow_nested_discovery() -> None:
         "measurements.CHARGING_SUMMARY.reason.newReason": "<bool>",
         "measurements.DEPARTURES.list.chargingOption.newOption": "<bool>",
     }
+
+
+def test_current_maximum_keeps_unknown_fields() -> None:
+    assert _scan({"key": "CHARGING_RATE", "value": {
+        "currentMaxChargingPowerkW": 0, "futureLimit": 7.5,
+    }}) == {"measurements.CHARGING_RATE.futureLimit": "<float>"}
