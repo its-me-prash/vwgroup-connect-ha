@@ -49,6 +49,7 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 ### Behoben / Fixed
 
 - **Read Porsche departure timers (follow-up to #2188).** The three timer slots now show the enabled state and time reported by My Porsche. The charging calendar shows a one-off departure once and recurring departures on their selected weekdays. Verified a one-off departure on a Cayenne Electric. Thanks @dei79.
+- **A server error from the brand-login servlet now retries on a migrated brand instead of falling back (#2890).** #2891 moved Volkswagen onto the migrated portal-login path, where the self-built old-host authorize URL is refused by the callback. A servlet timeout already surfaced as a transient outage for migrated brands, but a servlet that answered with a 5xx did not: it fell through to the self-built URL, so the login reported OK and then every following call returned 401. A 5xx from the servlet now surfaces the transient outage and the re-auth Repair for migrated brands (Audi, Škoda, Bentley, Volkswagen, VW Commercial Vehicles) and retries, while a non-5xx non-redirect such as 403 or 404 still falls back as before. Covered by `tests/test_465_portal_servlet_login_entry.py`. Thanks to @25zerotwo.
 
 ### Hinzugefügt / Added
 
