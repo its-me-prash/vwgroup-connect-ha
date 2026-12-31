@@ -187,6 +187,26 @@ def _read_departures(data: VehicleData, value: object) -> None:
         slot = str(entry.get("id"))
         if slot not in ("1", "2", "3"):
             continue
+        # #2865: keep local wall time separate from the offset-aware schedule.
+        details: dict[str, Any] = {}
+        option = entry.get("chargingOption")
+        if isinstance(option, str) and 0 < len(option.strip()) <= 64:
+            details["charging_option"] = option.strip()
+        climate = entry.get("isClimatizationEnabled")
+        if isinstance(climate, bool):
+            details["climate_enabled"] = climate
+        local = entry.get("triggerDateTime")
+        if isinstance(local, str) and "T" in local:
+            try:
+                stamp = datetime.fromisoformat(local)
+            except ValueError:
+                pass
+            else:
+                details["trigger_time"] = stamp.isoformat()
+        if details:
+            if data.departure_options is None:
+                data.departure_options = {}
+            data.departure_options[slot] = details
         enabled = entry.get("isEnabled")
         if isinstance(enabled, bool):
             setattr(data, f"departure_timer_{slot}_enabled", enabled)
@@ -462,6 +482,25 @@ def _compact_charging_session(session: dict[str, Any]) -> dict[str, Any] | None:
         "end_soc": _session_soc(session.get("endSoC")),
         "peak_kw": round(peak_kw, 2) if peak_kw is not None else None,
     }
+    from math import isfinite
+
+    average = session.get("averageChargingPowerkW")
+    if (isinstance(average, (float, int)) and not isinstance(average, bool) and average >= 0
+            and (isinstance(average, int) or isfinite(average))):
+        entry["average_kw"] = average
+    for source, target in (
+        ("endChargingDateTimeWithOffset", "ended_at"),
+        ("plugInDateTimeWithOffset", "plugged_in_at"),
+        ("plugOutDateTimeWithOffset", "unplugged_at"),
+    ):
+        raw = session.get(source)
+        if isinstance(raw, str):
+            try:
+                stamp = datetime.fromisoformat(raw)
+            except ValueError:
+                continue
+            if stamp.tzinfo is not None:
+                entry[target] = stamp.isoformat()
     if all(value is None for value in entry.values()):
         return None
     return entry
@@ -491,10 +530,17 @@ def _parse_charging_session_history(
     )
     sessions: list[dict[str, Any]] = []
     charge_type: str | None = None
+    seen: set[tuple[str, str]] = set()
     for item in ordered:
         compact = _compact_charging_session(item)
         if compact is None:
             continue
+        # Use the session ID only for deduplication. Never publish it in HA.
+        identifier, start = item.get("id"), compact["started_at"]
+        if isinstance(identifier, str) and identifier and isinstance(start, str):
+            if (identifier, start) in seen:
+                continue
+            seen.add((identifier, start))
         if not sessions:
             raw_type = item.get("chargeType")
             if isinstance(raw_type, str) and raw_type.upper() not in ("", "UNKNOWN"):
@@ -659,6 +705,9 @@ class PorscheClient:
         [Inference] Scout report #2865 identifies outdoorTemperature as a
         float without a unit. The Kelvin conversion follows targetTemperature
         and has not been verified against the My Porsche app.
+
+        [Inference] The automatic plug setting is interpreted from observed
+        Cayenne Electric behaviour after charging, pending app verification.
 
         b19 (CJNE-comparison #1/#2, corrected 2026-09-07): switched from two
         separate calls (a bare ``/vehicles/{vin}`` for meta + a
@@ -850,6 +899,11 @@ class PorscheClient:
             # Charging
             ch = m.get("CHARGING_SUMMARY", {})
             d.charging_state    = v(ch, "status")
+            # DIRECT_CHARGING.status can be HIDDEN during active DIRECT AC charging.
+            # The charging mode is independent of both status and AC/DC type.
+            mode = v(ch, "mode")
+            if mode in ("DIRECT", "PROFILE"):
+                d.charge_mode = mode
             # v2.0.1 (#131 follow-up) — defensive parsing.
             if isinstance(d.charging_state, str):
                 d.is_charging = d.charging_state.upper() in (
@@ -911,7 +965,7 @@ class PorscheClient:
             target_soc = v(ch, "targetSoC")
             if target_soc is None:
                 target_soc = v(ch, "targetSoc")
-            if target_soc is None and v(ch, "mode") == "PROFILE":
+            if target_soc is None and mode == "PROFILE":
                 target_soc = v(ch, "chargingProfile", "minSoC")
             settings = m.get("CHARGING_SETTINGS", {})
             battery_care = v(settings, "batteryCareMode")
@@ -931,9 +985,17 @@ class PorscheClient:
             if (
                 target_soc is None
                 and "DEPARTURES" not in m
-                and v(ch, "mode") == "DIRECT"
+                and mode == "DIRECT"
             ):
                 target_soc = 100
+            # [Inference] #2865: with LOCK the owner must release the plug
+            # manually after charging. Other settings have not been verified.
+            if v(settings, "automaticPlugState") == "LOCK":
+                d.auto_unlock_when_charged = False
+            warning = v(m, "CHARGING_SETTINGS", "warningThreshold")
+            # Cayenne Electric owner verified 80 as 80% in My Porsche.
+            if type(warning) is int and 0 <= warning <= 100:
+                d.charging_warning_threshold = warning
             d.target_soc = target_soc
 
             # Lock — real capture: LOCK_STATE_VEHICLE={"isLocked": bool}, not a
@@ -1234,6 +1296,7 @@ class PorscheClient:
             if sessions:
                 d.recent_charging_sessions = sessions
                 newest = sessions[0]
+                d.last_charging_session_avg_kw = newest.get("average_kw")
                 if newest["kwh"] is not None:
                     d.last_charging_session_kwh = newest["kwh"]
                 if newest["duration_min"] is not None:

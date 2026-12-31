@@ -1509,6 +1509,16 @@ class VagConnectBinarySensor(VagConnectEntity, BinarySensorEntity):
         list-shaped or freely-formed metadata lives here, not in the
         state string (which has a 255 char limit and is recorder-noisy).
         """
+        # #2865: keep settings with their own slot, even for an inactive
+        # timer. A configured timer is not necessarily an enabled timer.
+        if self.entity_description.key in (
+            "departure_timer_1_enabled", "departure_timer_2_enabled", "departure_timer_3_enabled",
+        ):
+            options = self._vehicle.get("departure_options")
+            if isinstance(options, dict):
+                details = options.get(self.entity_description.key.split("_")[2])
+                if isinstance(details, dict) and details:
+                    return dict(details)
         if self.entity_description.key == "ota_update_available":
             url = self._vehicle.get("ota_release_notes_url")
             status = self._vehicle.get("software_update_status")

@@ -754,6 +754,12 @@
       "total_charged_energy_kwh": {
         "name": "Total Charged Energy"
       },
+      "charging_warning_threshold": {
+        "name": "Charging warning threshold"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Last charge average power"
+      },
       "last_charging_session_kwh": {
         "name": "Last Charging Session Energy"
       },
@@ -1891,6 +1897,8 @@
       "companion_charge_mode": {
         "name": "Charging Mode",
         "state": {
+          "direct": "Direct charging",
+          "profile": "Charging profile",
           "manual": "Manual",
           "timer": "Timer",
           "preferred_charging_times": "Preferred charging times",

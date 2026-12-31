@@ -754,6 +754,12 @@
       "total_charged_energy_kwh": {
         "name": "Total ladet energi"
       },
+      "charging_warning_threshold": {
+        "name": "Varselgrense for lading"
+      },
+      "last_charging_session_avg_kw": {
+        "name": "Gjennomsnittseffekt ved siste lading"
+      },
       "last_charging_session_kwh": {
         "name": "Siste ladeøkt, energi"
       },
@@ -1891,6 +1897,8 @@
       "companion_charge_mode": {
         "name": "Lademodus",
         "state": {
+          "direct": "Direktelading",
+          "profile": "Lading med profil",
           "manual": "Manuell",
           "timer": "Tidsur",
           "preferred_charging_times": "Foretrukne ladetider",
