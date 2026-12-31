@@ -1280,6 +1280,9 @@
       "portal_delivery_trigger": {
         "name": "Spouštěč doručení dat"
       },
+      "bem_status": {
+        "name": "Řízení energie baterie (BEM)"
+      },
       "climate_mode": {
         "name": "Režim klimatizace"
       },
@@ -2236,6 +2239,12 @@
       },
       "external_power": {
         "name": "Externí napájení dostupné"
+      },
+      "global_privacy_mode": {
+        "name": "Režim soukromí vozidla"
+      },
+      "ota_consent_given": {
+        "name": "Souhlas s bezdrátovými aktualizacemi"
       },
       "battery_care": {
         "name": "Režim šetření baterie"
