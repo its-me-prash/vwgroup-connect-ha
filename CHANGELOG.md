@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **A refused Audi EU token refresh now logs why, instead of looping silently until the budget trips (#2928, @tgRCA).** The Audi EU browser sign-in mints an `auth0` token set; when the short-lived bearer expires the refresh runs at the Auth0 endpoint. A dead refresh token (`invalid_grant`) already logs a warning and prompts a new sign-in, but any other refusal — a public client refused a refresh, a 5xx, an odd body — was classed transient, retried on the next poll with no reauth prompt, and logged nothing at all. So it looped every poll until the hourly refresh budget tripped with "Token refresh budget spent", whose "see the errors above this line" pointed at an empty log, and the owner saw the token-backed entities go to `unknown` with no reason given. The first transient refusal of an episode now logs the HTTP status and OAuth error code once at warning level (visible in Home Assistant without debug logging), carrying neither the token nor the description body, and a later episode after a recovery is news again. This surfaces the cause; it does not by itself change a refusal the backend keeps returning. Covered by `tests/test_2928_audi_refresh_reason_is_logged.py`. Thanks @tgRCA.
+
 ## [5.18.0] - 2026-12-31 — "Porsche aboard / Porsche an Bord"
 
 ### Hinzugefügt / Added
