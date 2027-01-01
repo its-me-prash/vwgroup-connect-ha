@@ -2207,6 +2207,18 @@ class VagConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: i
             if self._dag_mbb:
                 # The flag is derived from the reason, never set on its own.
                 self._dag_mbb_ineligible = reason == "not_enrolled"
+            # #2752 (CUPRA Tavascan) — CUPRA's device-code grant is retired at the
+            # TOKEN step, not at /device_authorization: Phase 1 still issues a
+            # user_code, then /token answers 403 unauthorized_client ("grant type
+            # device_code not allowed for the client"). Phase 1's retirement flag
+            # (_do_request_device_code) never fires for it, so the brand picker
+            # dropped back with a bare "AuthenticationError (unknown)" instead of
+            # the honest device_grant_retired banner the other retired brands get.
+            # Mirror Phase 1 here, but only for the plain device-code path: the MBB
+            # mint keeps its own classification (``reason`` above), where an
+            # unauthorized_client is deliberately "undetermined", not a retirement.
+            if not self._dag_mbb and _is_grant_retired(err):
+                self._dag_grant_disabled = True
             _LOGGER.warning(
                 # #2752 — carry the error detail (``self._dag_error`` =
                 # ``str(err)``) so a reporter who pastes this WARNING gets the

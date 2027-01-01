@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **CUPRA's retired device-code login now shows the honest banner instead of dropping to the brand picker (#2752, @stevens-l, @skjkan).** VW has retired the device-code (QR) grant for CUPRA as it did for Audi, Porsche and Škoda, but CUPRA's rejection lands one step later than the others: Phase 1 still issues a user code, then the token exchange answers `403 unauthorized_client` ("grant type device_code not allowed for the client"). The retirement was only detected at the earlier `/device_authorization` step, so CUPRA fell through with a bare "AuthenticationError (unknown)" and Home Assistant bounced back to the brand picker with no explanation. The token-step rejection is now recognised as the same retirement (plain device-code path only; the MBB mint keeps its own classification), so the brand picker shows the honest "app device-login was switched off by the manufacturer" message. This does not restore a CUPRA login — the device-code grant is gone at VW, and the browser (Auth0) route still cannot complete the final `cupra:` app handoff in a desktop browser; both remain tracked here. Covered by `tests/test_2752_cupra_device_grant_retired_at_token_step.py`. Thanks @stevens-l and @skjkan.
+
 ## [5.18.0] - 2026-12-31 — "Porsche aboard / Porsche an Bord"
 
 ### Hinzugefügt / Added
