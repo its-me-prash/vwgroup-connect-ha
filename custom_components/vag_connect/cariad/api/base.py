@@ -407,6 +407,16 @@ class CariadBaseClient:
         # is live. Cleared the moment a refresh runs on a real token, so a later
         # episode is news again.
         self._cookie_session_refusal_reported: bool = False
+        # #2928 (@tgRCA) — whether the transient token-refresh refusal has
+        # already been logged this episode. The Audi EU browser sign-in refreshes
+        # at the Auth0 endpoint; a non-invalid_grant refusal is classified
+        # transient, so it retries every poll with no reauth prompt until the data
+        # budget trips — and the refusal itself logged nothing, so the budget's
+        # "see the errors above this line" pointed at an empty log. Same
+        # once-per-episode discipline as _refresh_budget_reported above: the first
+        # refusal is news, the rest is the same news every poll. Cleared in
+        # _notify_tokens_changed the moment a refresh or re-auth succeeds.
+        self._refresh_reason_reported: bool = False
         # v2.9.0 - VW account-lock detection sliding window. Tuples of
         # (monotonic_seconds, http_status). Coordinator drains via
         # ``self.account_lock_signal`` to decide whether to raise the
@@ -1361,6 +1371,11 @@ class CariadBaseClient:
         propagate, so a broken storage path can't break runtime
         polling.
         """
+        # #2928 — a token set just changed, so a refresh or re-auth just
+        # succeeded; the transient-refusal episode, if any, is over and the next
+        # refusal is news again. Set before the early return so it clears even
+        # when no persistence callback is registered.
+        self._refresh_reason_reported = False
         if self.on_tokens_changed is None or self._tokens is None:
             return
         try:
@@ -2484,11 +2499,37 @@ class CariadBaseClient:
                 and self._tokens.refresh_token
             ):
                 from ..auth._auth0 import Auth0Grant  # noqa: PLC0415
+                from ..exceptions import TokenRefreshRetryError  # noqa: PLC0415
 
                 auth0_grant = Auth0Grant(self._session, brand=self._brand.name)
-                self._tokens = await auth0_grant.refresh(
-                    self._tokens.refresh_token, id_token=self._tokens.id_token
-                )
+                try:
+                    self._tokens = await auth0_grant.refresh(
+                        self._tokens.refresh_token, id_token=self._tokens.id_token
+                    )
+                except TokenRefreshRetryError as err:
+                    # #2928 (@tgRCA) — a dead refresh token already logs a WARNING
+                    # and raises AuthenticationError (→ reauth) inside refresh().
+                    # A non-invalid_grant refusal is classed transient and retried
+                    # with no reauth prompt, and used to log nothing at all. On the
+                    # Audi EU browser sign-in that loops every poll until the data
+                    # budget trips, and the owner never sees why. Surface the cause
+                    # once per episode at WARNING — HA shows WARNING without debug
+                    # logging, so the reason is visible by default, and the budget
+                    # message's "see the errors above this line" now has this line
+                    # to point at. The error's text carries only the HTTP status
+                    # and OAuth error code (the description body is withheld by
+                    # refresh()); the token is never logged.
+                    if not self._refresh_reason_reported:
+                        self._refresh_reason_reported = True
+                        _LOGGER.warning(
+                            "Token refresh was refused for %s and will be retried "
+                            "on the next poll; the vehicle's token-backed entities "
+                            "hold their last values until it clears or a new "
+                            "sign-in is needed: %s",
+                            self._brand.name,
+                            err,
+                        )
+                    raise
                 await self._notify_tokens_changed()
                 self.account_lock_detected = False
                 self.refresh_storm_detected = False
