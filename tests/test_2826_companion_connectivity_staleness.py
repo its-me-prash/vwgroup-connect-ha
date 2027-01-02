@@ -134,3 +134,54 @@ def test_coordinator_to_sensor_connected_reads_on() -> None:
     cs = coord._compute_channel_status(VIN, _DATA)
     assert cs[TOKEN]["connected"] is True
     assert _sensor(TOKEN, cs).is_on is True
+
+
+# ── the RETAINED-DATA path (donjo3 re-confirmed on 5.18.0) ──────────────────
+# The sensor-state fix only bites when the success-path _compute_channel_status
+# runs. A companion no-data poll (the phone dropped off the ADB bridge) keeps
+# the last reading visible and `continue`s past that recompute, so channel_status
+# froze on the last "connected" and the sensor only ever updated after a
+# successful read — which never happens while the phone is gone, so it never
+# showed Disconnected until a reload. _refresh_retained_companion_status folds
+# the live /health verdict onto the retained data in the poll's retention
+# branches.
+
+_STALE_ON = {TOKEN: {"armed": True, "active": True, "connected": True}}
+
+
+def test_retained_status_restamps_off_when_phone_gone() -> None:
+    coord = _companion_coord({"connected": False, "connection_phase": "waiting"})
+    retained = {"field_sources": dict(_DATA["field_sources"]), "channel_status": dict(_STALE_ON)}
+    coord._refresh_retained_companion_status(VIN, retained)
+    assert retained["channel_status"][TOKEN]["connected"] is False
+    assert retained["channel_status"][TOKEN]["active"] is False
+    assert _sensor(TOKEN, retained["channel_status"]).is_on is False
+
+
+def test_retained_status_restamps_off_when_bridge_unreachable() -> None:
+    coord = _companion_coord({"unreachable": True})
+    retained = {"field_sources": dict(_DATA["field_sources"]), "channel_status": dict(_STALE_ON)}
+    coord._refresh_retained_companion_status(VIN, retained)
+    assert retained["channel_status"][TOKEN]["connected"] is False
+
+
+def test_retained_status_keeps_on_when_phone_still_present() -> None:
+    # A transient no-data read while the phone is still on the bridge must not
+    # flip the sensor off.
+    coord = _companion_coord({"connected": True})
+    retained = {
+        "field_sources": dict(_DATA["field_sources"]),
+        "channel_status": {TOKEN: {"armed": True, "active": False, "connected": False}},
+    }
+    coord._refresh_retained_companion_status(VIN, retained)
+    assert retained["channel_status"][TOKEN]["connected"] is True
+
+
+def test_retained_status_is_noop_for_non_companion_entry() -> None:
+    coord = _companion_coord({"connected": False})
+    # A cloud (non-companion) entry: the re-stamp must not touch its channel map.
+    coord.entry = SimpleNamespace(options={}, data={CONF_STRATEGY: "vw_eu", "brand": "vw"})
+    keep = {"skoda": {"armed": True, "active": True}}
+    retained = {"field_sources": {}, "channel_status": keep}
+    coord._refresh_retained_companion_status(VIN, retained)
+    assert retained["channel_status"] is keep  # untouched, same object
