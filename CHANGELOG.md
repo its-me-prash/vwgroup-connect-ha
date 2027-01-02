@@ -46,6 +46,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/)
 
 ## [Unreleased]
 
+### Behoben / Fixed
+
+- **The Companion (ADB) source connectivity sensor now turns off when the phone drops off the bridge, even across a no-data poll (#2826, @donjo3).** 5.18.0 made the sensor read the add-on's /health `connected` field, but that verdict was only folded in on a successful read. When the phone disconnects the companion read returns no data, so the poll keeps the last reading visible and skipped the channel-status recompute — the sensor froze on its last "connected" until the integration was reloaded. The retained-data path now re-stamps the connectivity map from the /health verdict refreshed each cycle, so the sensor reflects the real phone link without a reload. Also covers the rarer transport-error poll. Covered by `tests/test_2826_companion_connectivity_staleness.py`. Thanks @donjo3.
+
 ## [5.18.0] - 2026-12-31 — "Porsche aboard / Porsche an Bord"
 
 ### Hinzugefügt / Added

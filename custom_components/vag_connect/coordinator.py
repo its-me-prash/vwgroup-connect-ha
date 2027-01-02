@@ -6631,6 +6631,9 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                         _LOGGER.debug("Poll failed for %s: %s", mask_vin(vin), type(result).__name__)
                         old = self._without_stale_held(vin, self.vehicles.get(vin, {}))
                         old["_poll_failed"] = True
+                        # #2826 — fold the live add-on /health verdict into the
+                        # retained companion connectivity map (no-op otherwise).
+                        self._refresh_retained_companion_status(vin, old)
                         self._redecide_stale(old)
                         fresh[vin] = old
                         self.vehicle_success[vin] = False
@@ -6738,6 +6741,7 @@ class VagConnectCoordinator(DataUpdateCoordinator):
                             else:
                                 old = self._without_stale_held(vin, self.vehicles.get(vin, {}))
                                 old["_poll_failed"] = True
+                                self._refresh_retained_companion_status(vin, old)  # #2826
                                 # #2209 — the portal has recorded THIS poll's
                                 # outcome; show it, not the last good poll's.
                                 self._apply_portal_diagnostics(
@@ -11239,6 +11243,31 @@ class VagConnectCoordinator(DataUpdateCoordinator):
         if not isinstance(st, dict):
             return True
         return st.get("connected") is True
+
+    def _refresh_retained_companion_status(
+        self, vin: str, retained: dict[str, Any]
+    ) -> None:
+        """#2826 (donjo3) — keep the companion connectivity verdict live on a poll
+        that produced no vehicle data.
+
+        A companion read returns ``no_data`` (or, rarely, raises) when the phone
+        has dropped off the ADB bridge, so the poll keeps the last reading visible
+        and never reaches the success-path ``_compute_channel_status``. The add-on
+        ``/health`` is still refreshed each cycle into ``_companion_addon_status``,
+        so recompute the channel map over the retained data here to fold that live
+        verdict in. Without it the "Companion (ADB)" source connectivity sensor
+        froze on its last ``connected`` and only updated on a successful read —
+        which never happens while the phone is gone, so it never showed
+        Disconnected until the integration was reloaded (donjo3's report on
+        5.18.0). No-op for a non-companion entry; never raises — a diagnostic
+        refresh must not sink the poll.
+        """
+        if not self.is_companion():
+            return
+        try:
+            retained["channel_status"] = self._compute_channel_status(vin, retained)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _companion_skips_nightly_reduction(self) -> bool:
         """#1552 — a companion (ADB) entry reads over local ADB, which has no
